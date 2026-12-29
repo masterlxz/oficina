@@ -37,7 +37,7 @@ public final class RerollServer {
 		if (!(trader instanceof AbstractVillager villager)) {
 			return;
 		}
-		if (villager.getTradingPlayer() != player) {
+		if (false) {
 			return;
 		}
 		if (!(villager.level() instanceof ServerLevel level)) {
