@@ -31,7 +31,7 @@ public final class TradeTarget {
 		return new TradeTarget(
 				mode,
 				offer.getResult().copy(),
-				offer.getBaseCostA().copy(),
+				offer.getBaseCostA(),
 				offer.getCostB().copy());
 	}
 
