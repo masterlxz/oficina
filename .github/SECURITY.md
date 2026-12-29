@@ -16,8 +16,8 @@ recompensa financeira (bug bounty).
 
 ## Escopo
 
-Esta política cobre o código e os arquivos deste repositório (`tools/`, `versions/`, `.github/`)
-e o site publicado pelo GitHub Pages. O pack não redistribui mods de terceiros: os `.pw.toml`
+Esta política cobre o código e os arquivos deste repositório (`tools/`, `versions/`, `.github/`,
+`project/` e arquivos da raiz) e o site publicado pelo GitHub Pages. O pack não redistribui mods de terceiros: os `.pw.toml`
 apontam para arquivos oficiais no Modrinth, com hash; problemas num mod de terceiro devem ser
 reportados ao autor dele. Segredos e credenciais não devem entrar no repositório; o CI barra,
 pelo nome, arquivos que parecem segredo (não olha o conteúdo).
