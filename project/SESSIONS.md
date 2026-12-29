@@ -60,8 +60,8 @@
   `SERVER_STOPPED` depois de `storageSource.close()`, Restart gracioso, kill/timeout no meio do
   restore), Windows/container Docker, console/RCON (recusado por exigir jogador), ramo de falha
   no delete do pending e rollback falho, Etapa 2 (tela remota via rede, não implementada).
-- **Fica**: responder a redação dos textos visíveis (A/B/C do plano) antes de mesclar o PR #13;
-  instalar Fabric no servidor e testar a Etapa 1 (P-10); Etapa 2 depois.
+- **Fica**: instalar Fabric no servidor e testar a Etapa 1 no Crafty (P-10); Etapa 2 (tela
+  remota via rede) depois. Os textos escolhidos foram a opção A.
 
 ### 2026-12-29 — Sessão 4 (registro da confirmação do checkpoint no Prism)
 
