@@ -10,7 +10,7 @@ public record RerollRequestPayload() implements CustomPacketPayload {
 	public static final RerollRequestPayload INSTANCE = new RerollRequestPayload();
 
 	public static final CustomPacketPayload.Type<RerollRequestPayload> TYPE = new CustomPacketPayload.Type<>(
-			Identifier.fromNamespaceAndPath(SimpleButBetterMod.MOD_ID, "reroll"));
+			Identifier.fromNamespaceAndPath(SimpleButBetterMod.MOD_ID, "rerol"));
 
 	public static final StreamCodec<RegistryFriendlyByteBuf, RerollRequestPayload> CODEC = StreamCodec.of(
 			(buf, payload) -> {
