@@ -226,6 +226,25 @@ class SnapshotStoreTest {
 	}
 
 	@Test
+	void doesNotRunHooksOrUseNonEmptyInternalHooksDir() throws Exception {
+		writeWorldFiles();
+		SnapshotStore store = new SnapshotStore(worldDir);
+		assertTrue(store.saveSnapshot("Base").isPresent());
+
+		Path hook = worldDir.resolve(".git").resolve("hooks").resolve("post-commit");
+		write(hook, "#!/bin/sh\ntouch hook-ran\n");
+		Files.setPosixFilePermissions(hook, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
+		write(worldDir.resolve("level.dat"), "mundo novo");
+		assertTrue(store.saveSnapshot("Depois").isPresent());
+		assertFalse(Files.exists(worldDir.resolve("hook-ran")));
+
+		write(worldDir.resolve(".git").resolve("versoes-hooks").resolve("pre-commit"), "#!/bin/sh\nexit 1\n");
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+				() -> store.saveSnapshot("Tentativa"));
+		assertTrue(error.getMessage().contains("versoes-hooks"));
+	}
+
+	@Test
 	void restoreRefusesWhileSessionLockIsHeld() throws Exception {
 		writeWorldFiles();
 		SnapshotStore store = new SnapshotStore(worldDir);
