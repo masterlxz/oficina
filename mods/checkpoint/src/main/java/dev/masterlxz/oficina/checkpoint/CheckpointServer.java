@@ -23,12 +23,9 @@ public final class CheckpointServer {
 	}
 
 	static void onServerStarting(MinecraftServer server) {
-		if (!server.isDedicatedServer()) {
-			return;
-		}
 		Path pendingFile = PendingRestore.path(server.getServerDirectory());
 		try {
-			Optional<PendingRestore> pending = PendingRestore.read(pendingFile);
+			Optional<PendingRestore> pending = readPending(server.isDedicatedServer(), pendingFile);
 			if (pending.isPresent()) {
 				CheckpointMod.LOGGER.warn(
 						"Pending checkpoint restore found at {}; it will be applied when this server stops",
@@ -40,13 +37,10 @@ public final class CheckpointServer {
 	}
 
 	static void onServerStopped(MinecraftServer server) {
-		if (!server.isDedicatedServer()) {
-			return;
-		}
 		Path pendingFile = PendingRestore.path(server.getServerDirectory());
 		Path worldDir = server.getWorldPath(LevelResource.ROOT);
 		try {
-			var result = PendingRestoreApplier.apply(worldDir, pendingFile);
+			Optional<RestoreResult> result = applyPending(server.isDedicatedServer(), worldDir, pendingFile);
 			if (result.isPresent()) {
 				RestoreResult restored = result.get();
 				if (restored.alreadyAtTarget()) {
@@ -63,5 +57,19 @@ public final class CheckpointServer {
 					"If the pending restore file is still at {}, inspect the world and fix or remove it before the next stop",
 					pendingFile);
 		}
+	}
+
+	static Optional<PendingRestore> readPending(boolean dedicatedServer, Path pendingFile) throws IOException {
+		if (!dedicatedServer) {
+			return Optional.empty();
+		}
+		return PendingRestore.read(pendingFile);
+	}
+
+	static Optional<RestoreResult> applyPending(boolean dedicatedServer, Path worldDir, Path pendingFile) throws IOException {
+		if (!dedicatedServer) {
+			return Optional.empty();
+		}
+		return PendingRestoreApplier.apply(worldDir, pendingFile);
 	}
 }

@@ -22,23 +22,26 @@ public final class CheckpointCommand {
 	}
 
 	public static void register() {
-		CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) -> {
-			LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("checkpoint")
-					.executes(CheckpointCommand::help)
-					.then(Commands.literal("help")
-							.executes(CheckpointCommand::help))
-					.then(Commands.literal("save")
-							.then(Commands.argument("name", StringArgument.greedyString())
-									.executes(CheckpointCommand::save)))
-					.then(Commands.literal("list")
-							.executes(CheckpointCommand::list));
-			if (selection.includeDedicated) {
-				root = root.then(Commands.literal("restore")
+		CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) ->
+				dispatcher.register(buildCommandTree(selection.includeDedicated)));
+	}
+
+	static LiteralArgumentBuilder<CommandSourceStack> buildCommandTree(boolean dedicatedServer) {
+		LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("checkpoint")
+				.executes(CheckpointCommand::help)
+				.then(Commands.literal("help")
+						.executes(CheckpointCommand::help))
+				.then(Commands.literal("save")
 						.then(Commands.argument("name", StringArgument.greedyString())
-								.executes(CheckpointCommand::restore)));
-			}
-			dispatcher.register(root);
-		});
+								.executes(CheckpointCommand::save)))
+				.then(Commands.literal("list")
+						.executes(CheckpointCommand::list));
+		if (dedicatedServer) {
+			root = root.then(Commands.literal("restore")
+					.then(Commands.argument("name", StringArgument.greedyString())
+							.executes(CheckpointCommand::restore)));
+		}
+		return root;
 	}
 
 	private static boolean checkAccess(CommandSourceStack source) {
