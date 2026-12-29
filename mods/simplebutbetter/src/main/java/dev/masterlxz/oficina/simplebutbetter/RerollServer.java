@@ -54,8 +54,8 @@ public final class RerollServer {
 		returnTradeInputs(menu, player);
 
 		if (villager instanceof Villager normal) {
-			normal.setOffers(null);
 			normal.getOffers();
+			normal.setOffers(null);
 		} else if (villager instanceof WanderingTrader wandering) {
 			MerchantOffers offers = wandering.getOffers();
 			offers.clear();
