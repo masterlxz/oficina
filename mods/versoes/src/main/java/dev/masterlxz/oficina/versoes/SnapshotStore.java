@@ -282,7 +282,10 @@ public final class SnapshotStore {
 			requireOptionalCommonFile(dotGit.resolve("index"));
 			requireOptionalCommonFile(dotGit.resolve("packed-refs"));
 			requireOptionalCommonFile(dotGit.resolve("info").resolve("exclude"));
-			requireOptionalCommonFile(dotGit.resolve("versoes-empty-config"));
+			Path emptyConfig = dotGit.resolve("versoes-empty-config");
+			Path emptyAttributes = dotGit.resolve("versoes-empty-attributes");
+			requireOptionalCommonFile(emptyConfig);
+			requireOptionalCommonFile(emptyAttributes);
 			if (Files.exists(dotGit.resolve("info").resolve("attributes"), LinkOption.NOFOLLOW_LINKS)) {
 				throw new IllegalArgumentException("O repositório Git do mundo tem .git/info/attributes, que o mod versoes não usa; apague esse arquivo.");
 			}
@@ -299,11 +302,12 @@ public final class SnapshotStore {
 					throw new IllegalArgumentException("O .git/versoes-hooks do mundo não é um diretório vazio do mod; o mod versoes não mexe nele.");
 				}
 			}
-			Path attributes = dotGit.resolve("versoes-empty-attributes");
-			if (Files.exists(attributes, LinkOption.NOFOLLOW_LINKS)
-					&& (Files.isSymbolicLink(attributes) || !Files.isRegularFile(attributes, LinkOption.NOFOLLOW_LINKS))) {
-				throw new IllegalArgumentException("O .git/versoes-empty-attributes do mundo não é um arquivo comum; o mod versoes não mexe nele.");
-			}
+			Files.writeString(emptyAttributes, "", StandardCharsets.UTF_8,
+					StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
+					StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
+			Files.writeString(emptyConfig, "", StandardCharsets.UTF_8,
+					StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
+					StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
 			Path config = dotGit.resolve("config");
 			String currentConfig = Files.readString(config, StandardCharsets.UTF_8);
 			if (!CANONICAL_CONFIG.equals(currentConfig)) {
@@ -386,18 +390,6 @@ public final class SnapshotStore {
 			} else {
 				Files.createDirectory(hooks);
 			}
-			Path attributes = dotGit.resolve("versoes-empty-attributes");
-			Files.writeString(attributes, "", StandardCharsets.UTF_8,
-					StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE,
-					LinkOption.NOFOLLOW_LINKS);
-			Path emptyConfig = dotGit.resolve("versoes-empty-config");
-			if (Files.exists(emptyConfig, LinkOption.NOFOLLOW_LINKS)
-					&& (Files.isSymbolicLink(emptyConfig) || !Files.isRegularFile(emptyConfig, LinkOption.NOFOLLOW_LINKS))) {
-				throw new IllegalArgumentException("O .git/versoes-empty-config do mundo não é um arquivo comum; o mod versoes não mexe nele.");
-			}
-			Files.writeString(emptyConfig, "", StandardCharsets.UTF_8,
-					StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE,
-					LinkOption.NOFOLLOW_LINKS);
 		} catch (IOException e) {
 			throw new GitException("Não consegui preparar os arquivos internos do repositório do mundo: " + e.getMessage(), e);
 		}

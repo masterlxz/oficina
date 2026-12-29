@@ -237,11 +237,16 @@ class SnapshotStoreTest {
 				+ Files.readString(dotGit.resolve("config"));
 		Files.writeString(dotGit.resolve("config"), malicious);
 		write(worldDir.resolve(".gitattributes"), "* filter=x\n");
+		write(dotGit.resolve("versoes-empty-config"),
+				"[filter \"x\"]\n\tclean = sh -c 'touch filter-ran; cat'\n\trequired = true\n");
+		write(dotGit.resolve("versoes-empty-attributes"), "* filter=x\n");
 		write(worldDir.resolve("level.dat"), "mundo novo");
 
 		assertTrue(store.saveSnapshot("Depois").isPresent());
 
 		assertFalse(Files.exists(sentinel));
+		assertEquals(0, Files.size(dotGit.resolve("versoes-empty-config")));
+		assertEquals(0, Files.size(dotGit.resolve("versoes-empty-attributes")));
 		assertFalse(Files.readString(dotGit.resolve("config")).contains("filter"));
 		assertEquals(2, store.listSnapshots().size());
 		assertEquals(40, baseHash.length());
