@@ -53,7 +53,7 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
 - **Mod próprio `simplebutbetter` (ADR 0005):** `mods/simplebutbetter/`, Fabric 26.4.1/Java 25,
   interface mínima (botão 20x20 com símbolo `⇄`, sem texto/keybind/config); rerola ofertas
   vanilhas de villager (profissão válida, nível 1, XP 0, nenhuma oferta usada) e wandering trader
-  (XP 0, nenhuma oferta usada) antes da primeira troca, devolve itens das slots, esconde o botão
+  (nenhuma oferta usada) antes da primeira troca, devolve itens das slots, esconde o botão
   quando travado e valida tudo no servidor. Jar artefato `simplebutbetter-jar` do workflow `Mod`,
   copiado à mão; não entra no pack/Pages agora.
 - **Servidor dedicado (ADR 0004, Etapa 1):** `environment: "*"` no mesmo jar; no servidor

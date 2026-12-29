@@ -39,7 +39,8 @@ Nenhum é “um botão, só isso, villager + wandering trader, some quando trava
 - **Regras (servidor sempre revalida; cliente é só UX):**
   - villager normal: profissão válida (não `NONE`/`NITWIT`), nível 1, XP 0 e nenhuma oferta com
     uso; 
-  - wandering trader: XP 0 e nenhuma oferta com uso;
+  - wandering trader: nenhuma oferta com uso (o wandering trader do vanilla não tem XP de
+    villager);
   - só aceita se o jogador é o cliente atual do `AbstractVillager`, o menu é `MerchantMenu`, o
     `menu.stillValid(player)` passa e o menu aberto é o do jogador;
   - antes de rerolar, devolve ao inventário os itens das duas slots de pagamento (slot 2 é
@@ -76,7 +77,8 @@ Nenhum é “um botão, só isso, villager + wandering trader, some quando trava
 - **Mixin na `MerchantScreen`:** o botão usa `ScreenEvents.AFTER_INIT`/`beforeExtract` do Fabric
   API (já usado pelo `checkpoint`) para nascer/atualizar sem misturar na classe da tela; só há
   mixins de `@Accessor`/`@Invoker` (`MerchantMenu.trader`, `AbstractVillager.updateTrades`).
-- **Devolver o erro ao cliente / custo / cooldown:** não pedido nesta fatia; manter mínimo.
+- **Devolver o erro ao cliente / custo / limites configuráveis:** não pedido nesta fatia;
+  manter mínimo (o cooldown interno de 4 ticks existe só como proteção, não é configurável).
 
 ## Consequências
 

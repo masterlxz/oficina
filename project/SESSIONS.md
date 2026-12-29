@@ -24,7 +24,21 @@
 - **Testes/CI**: teste vermelho de `RerollRulesTest` no esqueleto `e35ecdf`: 3 falhas de
   asserção (`freshNoviceVillagerCanReroll`, `freshWanderingTraderCanReroll`,
   `buttonShowsOnlyWhenFreshAndHasOffers`, run `Mod` 52610184006; as três negativas já passavam
-  com o stub `false`). Implementação e CI final a registrar depois desta entrada.
+  com o stub `false`). Em `9a15ba0` a compilação falhou em `button.visible` protegido no
+  `AbstractWidget` (`Mod` 52610684206), corrigido com `setVisible` em `de54daa` (`Mod`
+  52610925605, `Pack` 52610925607 e `CI Private Files` 52610925802 verdes, 6 testes passando).
+  Em `45ecc1a`, após as revisões, `Mod` 52612866568, `Pack` 52612866441 e `CI Private Files`
+  52612866481 verdes (7 testes de `RerollRulesTest` passando no log).
+- **Revisões**: `security-auditor` (`/tmp/opencode/oficina-sbb/relatorio-security.md` e
+  `relatorio-security-delta.md`) e `adversarial-reviewer`
+  (`/tmp/opencode/oficina-sbb/relatorio-adversarial.md` e `relatorio-adversarial-delta.md`):
+  fechados perda de item em criativo (troca para `placeItemBackInInventory`), botão duplicado no
+  resize (`WeakHashMap<Screen, Button>`), nível 0 do wandering trader (envio de nível 1 e valores
+  do trader; cliente exige `level == 1`), cooldown de 4 ticks por jogador, chamada dupla de
+  `updateSpecialPrices`/`VillagerAccessor` removida e `remap = false` alinhado nos dois mixins.
+  Limites conhecidos (não corrigidos): testes só das regras puras — `RerollServer`/slots/botão/
+  resize/pacote sem asserção automatizada (P-12); `anyOfferUsed` duplicado com comentário; SESSIONS
+  e corpo do PR atualizados antes de sair de rascunho. Delta final sem achado crítico/importante.
 - **Não verificado**: execução real no Prism 26.4.1 (mixins, botão aparecer/sumir, reroll de
   villager e wandering trader, atualização da tela, devolução das slots, servidor dedicado),
   glifo `⇄` no fonte, compatibilidade com outros mods de trocas — P-12.

@@ -75,8 +75,8 @@ no `mmc-pack.json`; esse comportamento ainda não foi medido neste fluxo (P-03 d
 O mod `simplebutbetter` (`mods/simplebutbetter/`) começa com uma conveniência mínima: um botão
 com o símbolo `⇄` no canto superior direito da tela de troca que **rerola as ofertas vanilhas**
 de um villager ou wandering trader enquanto nenhuma troca foi feita ainda. Se já houve troca
-(ofertas usadas, XP > 0 ou nível > 1 no villager; oferta usada no wandering trader), o botão
-**não aparece**. Ele não tem texto, keybind, config nem mensagens; não quebra a bancada e não
+(ofertas usadas, XP > 0 ou nível diferente de 1 no villager; oferta usada no wandering trader),
+o botão **não aparece**. Ele não tem texto, keybind, config nem mensagens; não quebra a bancada e não
 inventa trocas — chama o gerador de ofertas do próprio Minecraft. Itens colocados nas slots de
 troca voltam ao inventário antes do reroll.
 
