@@ -24,6 +24,7 @@ public final class VersoesCommand {
 				return;
 			}
 			dispatcher.register(Commands.literal("versoes")
+					.requires(VersoesCommand::onlySoloSingleplayer)
 					.executes(VersoesCommand::help)
 					.then(Commands.literal("ajuda")
 							.executes(VersoesCommand::help))
@@ -35,6 +36,12 @@ public final class VersoesCommand {
 		});
 	}
 
+	private static boolean onlySoloSingleplayer(CommandSourceStack source) {
+		return source.getPlayer() != null
+				&& !source.getServer().isDedicatedServer()
+				&& source.getServer().getPlayerList().getPlayers().size() == 1;
+	}
+
 	private static int help(CommandContext<CommandSourceStack> context) {
 		CommandSourceStack source = context.getSource();
 		source.sendSuccess(() -> Component.literal(
@@ -44,15 +51,15 @@ public final class VersoesCommand {
 
 	private static int save(CommandContext<CommandSourceStack> context) {
 		CommandSourceStack source = context.getSource();
-		String name = StringArgumentType.getString(context, "nome");
+		String rawName = StringArgumentType.getString(context, "nome");
 		Path worldDir = source.getServer().getWorldPath(LevelResource.ROOT);
 		try {
+			String name = SnapshotStore.validateName(rawName);
 			source.getServer().saveEverything(false, true, true);
 			Optional<String> hash = new SnapshotStore(worldDir).saveSnapshot(name);
 			if (hash.isPresent()) {
-				String cleanName = name.strip();
 				source.sendSuccess(() -> Component.literal(
-						"Versão guardada: " + cleanName + " (" + shortHash(hash.get()) + ")"), false);
+						"Versão guardada: " + name + " (" + shortHash(hash.get()) + ")"), false);
 			} else {
 				source.sendSuccess(() -> Component.literal("Nada mudou desde a última versão."), false);
 			}

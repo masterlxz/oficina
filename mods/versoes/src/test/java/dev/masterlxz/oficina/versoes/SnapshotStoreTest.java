@@ -4,9 +4,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -171,6 +174,99 @@ class SnapshotStoreTest {
 
 		assertTrue(error.getMessage().contains("nenhuma versão"));
 		assertFalse(Files.exists(worldDir.resolve(".git")));
+	}
+
+	@Test
+	void snapshotIncludesFilesIgnoredByGitignoreButNotSessionLock() throws Exception {
+		writeWorldFiles();
+		write(worldDir.resolve(".gitignore"), "ignorado.bin\n");
+		write(worldDir.resolve("ignorado.bin"), "dado do mundo");
+		SnapshotStore store = new SnapshotStore(worldDir);
+
+		assertTrue(store.saveSnapshot("Com ignorado").isPresent());
+
+		List<String> tracked = lines(git("ls-files"));
+		assertTrue(tracked.contains("ignorado.bin"));
+		assertTrue(tracked.contains(".gitignore"));
+		assertFalse(tracked.contains("session.lock"));
+	}
+
+	@Test
+	void rejectsExistingGitRepoNotCreatedByMod() throws Exception {
+		writeWorldFiles();
+		Path gitDir = Files.createDirectories(worldDir.resolve(".git"));
+		write(gitDir.resolve("config"), "[core]\n\tworktree = " + worldDir + "\n");
+
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+				() -> new SnapshotStore(worldDir).saveSnapshot("Tentativa"));
+
+		assertTrue(error.getMessage().contains("não foi criado pelo mod"));
+		assertFalse(Files.exists(gitDir.resolve(SnapshotStore.MARKER_NAME)));
+		assertEquals("mundo", read(worldDir.resolve("level.dat")));
+	}
+
+	@Test
+	void rejectsSymlinkedGitDirAndTamperedConfig() throws Exception {
+		writeWorldFiles();
+		Path outside = Files.createDirectories(savesRoot());
+
+		Path linkedWorld = Files.createDirectories(savesRoot().resolve("mundo-link"));
+		write(linkedWorld.resolve("level.dat"), "mundo");
+		Files.createSymbolicLink(linkedWorld.resolve(".git"), outside);
+		IllegalArgumentException linkError = assertThrows(IllegalArgumentException.class,
+				() -> new SnapshotStore(linkedWorld).saveSnapshot("Tentativa"));
+		assertTrue(linkError.getMessage().contains(".git"));
+
+		SnapshotStore store = new SnapshotStore(worldDir);
+		assertTrue(store.saveSnapshot("Base").isPresent());
+		Path config = worldDir.resolve(".git").resolve("config");
+		Files.writeString(config, Files.readString(config) + "\n[filter \"x\"]\n\tclean = cat\n");
+		IllegalArgumentException configError = assertThrows(IllegalArgumentException.class, store::listSnapshots);
+		assertTrue(configError.getMessage().contains("configuração"));
+	}
+
+	@Test
+	void restoreRefusesWhileSessionLockIsHeld() throws Exception {
+		writeWorldFiles();
+		SnapshotStore store = new SnapshotStore(worldDir);
+		assertTrue(store.saveSnapshot("Base").isPresent());
+		write(worldDir.resolve("level.dat"), "mundo novo");
+		assertTrue(store.saveSnapshot("Depois").isPresent());
+
+		try (FileChannel channel = FileChannel.open(worldDir.resolve("session.lock"), StandardOpenOption.WRITE);
+				FileLock lock = channel.lock()) {
+			IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+					() -> store.restoreSnapshot("Base"));
+			assertTrue(error.getMessage().contains("aberto"));
+			assertEquals("mundo novo", read(worldDir.resolve("level.dat")));
+		}
+
+		RestoreResult result = store.restoreSnapshot("Base");
+		assertFalse(result.alreadyAtTarget());
+		assertEquals("mundo", read(worldDir.resolve("level.dat")));
+	}
+
+	@Test
+	void restoreWithLongVersionNameKeepsAutoMessagesWithinLimit() throws Exception {
+		writeWorldFiles();
+		SnapshotStore store = new SnapshotStore(worldDir);
+		String longName = "a".repeat(SnapshotStore.MAX_NAME_LENGTH);
+		String baseHash = store.saveSnapshot(longName).orElseThrow();
+		write(worldDir.resolve("level.dat"), "mundo novo");
+		assertTrue(store.saveSnapshot("Depois").isPresent());
+
+		RestoreResult result = store.restoreSnapshot(baseHash.substring(0, 7));
+
+		assertEquals(longName, result.target().message());
+		List<Snapshot> snapshots = store.listSnapshots();
+		assertTrue(snapshots.stream().allMatch(snapshot -> snapshot.message().length() <= SnapshotStore.MAX_NAME_LENGTH));
+		assertTrue(snapshots.get(0).message().startsWith("Volta para: "));
+		assertTrue(snapshots.get(1).message().startsWith("Antes de voltar para "));
+		assertEquals("mundo", read(worldDir.resolve("level.dat")));
+	}
+
+	private Path savesRoot() {
+		return worldDir.resolve("..").normalize();
 	}
 
 	@Test

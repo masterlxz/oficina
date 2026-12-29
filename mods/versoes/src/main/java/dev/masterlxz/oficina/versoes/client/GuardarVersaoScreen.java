@@ -77,15 +77,11 @@ public final class GuardarVersaoScreen extends Screen {
 			return;
 		}
 		String raw = nameField.getValue();
-		String name = raw == null ? "" : raw.strip();
-		if (name.isEmpty()) {
-			status = "Dê um nome para a versão.";
-			statusError = true;
-			rebuildWidgets();
-			return;
-		}
-		if (name.length() > SnapshotStore.MAX_NAME_LENGTH || name.indexOf('\n') >= 0 || name.indexOf('\r') >= 0) {
-			status = "Use até " + SnapshotStore.MAX_NAME_LENGTH + " caracteres, numa linha só.";
+		String name;
+		try {
+			name = SnapshotStore.validateName(raw == null ? "" : raw);
+		} catch (IllegalArgumentException e) {
+			status = e.getMessage();
 			statusError = true;
 			rebuildWidgets();
 			return;
