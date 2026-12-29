@@ -63,7 +63,7 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 				menu.getTraderXp(),
 				anyOfferUsed(offers),
 				!offers.isEmpty());
-		button.setVisible(show);
+		button.setVisible(true);
 		button.active = show;
 	}
 
