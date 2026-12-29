@@ -1,18 +1,17 @@
 package dev.masterlxz.oficina.simplebutbetter;
 
-import net.minecraft.core.component.DataComponents;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.trading.MerchantOffer;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class TradeTargetTest {
@@ -23,128 +22,199 @@ class TradeTargetTest {
 
 	@Test
 	void exactOfferMatchesSameResultAndBaseCosts() {
-		ItemStack result = stack(Items.BOOK, 1);
-		TradeTarget target = TradeTarget.capture(
-				offer(result, stack(Items.EMERALD, 5), stack(Items.DIAMOND, 1)),
-				TradeTarget.Mode.EXACT_OFFER);
+		try (MockedStatic<ItemStack> items = mockStatic(ItemStack.class)) {
+			Captured c = new Captured();
+			TradeTarget target = TradeTarget.capture(c.source, TradeTarget.Mode.EXACT_OFFER);
+			ItemStack result = mock(ItemStack.class);
+			ItemStack base = mock(ItemStack.class);
+			ItemStack bonus = mock(ItemStack.class);
+			items.when(() -> ItemStack.matches(c.resultCopy, result)).thenReturn(true);
+			items.when(() -> ItemStack.matches(c.baseCostACopy, base)).thenReturn(true);
+			items.when(() -> ItemStack.matches(c.costBCopy, bonus)).thenReturn(true);
 
-		assertEquals(TradeTarget.Mode.EXACT_OFFER, target.mode());
-		assertTrue(target.matches(offer(stack(Items.BOOK, 1), stack(Items.EMERALD, 5), stack(Items.DIAMOND, 1))));
-	}
-
-	@Test
-	void exactOfferRejectsDifferentBaseCostACount() {
-		TradeTarget target = TradeTarget.capture(
-				offer(stack(Items.BOOK, 1), stack(Items.EMERALD, 5), ItemStack.EMPTY),
-				TradeTarget.Mode.EXACT_OFFER);
-
-		assertFalse(target.matches(offer(stack(Items.BOOK, 1), stack(Items.EMERALD, 6), ItemStack.EMPTY)));
-	}
-
-	@Test
-	void exactOfferRejectsDifferentCostB() {
-		TradeTarget target = TradeTarget.capture(
-				offer(stack(Items.BOOK, 1), stack(Items.EMERALD, 5), stack(Items.DIAMOND, 1)),
-				TradeTarget.Mode.EXACT_OFFER);
-
-		assertFalse(target.matches(offer(stack(Items.BOOK, 1), stack(Items.EMERALD, 5), stack(Items.DIAMOND, 2))));
+			assertEquals(TradeTarget.Mode.EXACT_OFFER, target.mode());
+			assertTrue(target.matches(offer(result, base, bonus)));
+		}
 	}
 
 	@Test
 	void exactOfferRejectsDifferentResultComponents() {
-		ItemStack named = stack(Items.BOOK, 1);
-		named.set(DataComponents.CUSTOM_NAME, Component.literal("Mending"));
-		TradeTarget target = TradeTarget.capture(
-				offer(named, stack(Items.EMERALD, 5), ItemStack.EMPTY),
-				TradeTarget.Mode.EXACT_OFFER);
+		try (MockedStatic<ItemStack> items = mockStatic(ItemStack.class)) {
+			Captured c = new Captured();
+			TradeTarget target = TradeTarget.capture(c.source, TradeTarget.Mode.EXACT_OFFER);
+			ItemStack result = mock(ItemStack.class);
+			ItemStack base = mock(ItemStack.class);
+			ItemStack bonus = mock(ItemStack.class);
+			items.when(() -> ItemStack.matches(c.resultCopy, result)).thenReturn(false);
+			items.when(() -> ItemStack.matches(c.baseCostACopy, base)).thenReturn(true);
+			items.when(() -> ItemStack.matches(c.costBCopy, bonus)).thenReturn(true);
 
-		ItemStack plain = stack(Items.BOOK, 1);
-		plain.set(DataComponents.CUSTOM_NAME, Component.literal("Other"));
-		assertFalse(target.matches(offer(plain, stack(Items.EMERALD, 5), ItemStack.EMPTY)));
+			assertFalse(target.matches(offer(result, base, bonus)));
+		}
+	}
+
+	@Test
+	void exactOfferRejectsDifferentBaseCostACount() {
+		try (MockedStatic<ItemStack> items = mockStatic(ItemStack.class)) {
+			Captured c = new Captured();
+			TradeTarget target = TradeTarget.capture(c.source, TradeTarget.Mode.EXACT_OFFER);
+			ItemStack result = mock(ItemStack.class);
+			ItemStack base = mock(ItemStack.class);
+			ItemStack bonus = mock(ItemStack.class);
+			items.when(() -> ItemStack.matches(c.resultCopy, result)).thenReturn(true);
+			items.when(() -> ItemStack.matches(c.baseCostACopy, base)).thenReturn(false);
+			items.when(() -> ItemStack.matches(c.costBCopy, bonus)).thenReturn(true);
+
+			assertFalse(target.matches(offer(result, base, bonus)));
+		}
+	}
+
+	@Test
+	void exactOfferRejectsDifferentCostB() {
+		try (MockedStatic<ItemStack> items = mockStatic(ItemStack.class)) {
+			Captured c = new Captured();
+			TradeTarget target = TradeTarget.capture(c.source, TradeTarget.Mode.EXACT_OFFER);
+			ItemStack result = mock(ItemStack.class);
+			ItemStack base = mock(ItemStack.class);
+			ItemStack bonus = mock(ItemStack.class);
+			items.when(() -> ItemStack.matches(c.resultCopy, result)).thenReturn(true);
+			items.when(() -> ItemStack.matches(c.baseCostACopy, base)).thenReturn(true);
+			items.when(() -> ItemStack.matches(c.costBCopy, bonus)).thenReturn(false);
+
+			assertFalse(target.matches(offer(result, base, bonus)));
+		}
 	}
 
 	@Test
 	void maxPriceMatchesSameResultAndCheaperBaseCost() {
-		ItemStack named = namedBook("Mending");
-		TradeTarget target = TradeTarget.capture(
-				offer(named, stack(Items.EMERALD, 40), stack(Items.DIAMOND, 1)),
-				TradeTarget.Mode.RESULT_AT_MOST_PRICE);
+		try (MockedStatic<ItemStack> items = mockStatic(ItemStack.class)) {
+			Captured c = new Captured();
+			when(c.baseCostACopy.getCount()).thenReturn(40);
+			TradeTarget target = TradeTarget.capture(c.source, TradeTarget.Mode.RESULT_AT_MOST_PRICE);
+			ItemStack result = mock(ItemStack.class);
+			ItemStack base = mock(ItemStack.class);
+			when(base.getCount()).thenReturn(30);
+			ItemStack bonus = mock(ItemStack.class);
+			items.when(() -> ItemStack.matches(c.resultCopy, result)).thenReturn(true);
+			items.when(() -> ItemStack.isSameItemSameComponents(c.baseCostACopy, base)).thenReturn(true);
+			items.when(() -> ItemStack.matches(c.costBCopy, bonus)).thenReturn(true);
 
-		assertTrue(target.matches(offer(namedBook("Mending"), stack(Items.EMERALD, 30), stack(Items.DIAMOND, 1))));
+			assertTrue(target.matches(offer(result, base, bonus)));
+		}
 	}
 
 	@Test
 	void maxPriceRejectsMoreExpensiveBaseCost() {
-		TradeTarget target = TradeTarget.capture(
-				offer(namedBook("Mending"), stack(Items.EMERALD, 40), ItemStack.EMPTY),
-				TradeTarget.Mode.RESULT_AT_MOST_PRICE);
+		try (MockedStatic<ItemStack> items = mockStatic(ItemStack.class)) {
+			Captured c = new Captured();
+			when(c.baseCostACopy.getCount()).thenReturn(40);
+			TradeTarget target = TradeTarget.capture(c.source, TradeTarget.Mode.RESULT_AT_MOST_PRICE);
+			ItemStack result = mock(ItemStack.class);
+			ItemStack base = mock(ItemStack.class);
+			when(base.getCount()).thenReturn(41);
+			ItemStack bonus = mock(ItemStack.class);
+			items.when(() -> ItemStack.matches(c.resultCopy, result)).thenReturn(true);
+			items.when(() -> ItemStack.isSameItemSameComponents(c.baseCostACopy, base)).thenReturn(true);
+			items.when(() -> ItemStack.matches(c.costBCopy, bonus)).thenReturn(true);
 
-		assertFalse(target.matches(offer(namedBook("Mending"), stack(Items.EMERALD, 41), ItemStack.EMPTY)));
+			assertFalse(target.matches(offer(result, base, bonus)));
+		}
 	}
 
 	@Test
 	void maxPriceRejectsDifferentBaseCostItem() {
-		TradeTarget target = TradeTarget.capture(
-				offer(namedBook("Mending"), stack(Items.EMERALD, 40), ItemStack.EMPTY),
-				TradeTarget.Mode.RESULT_AT_MOST_PRICE);
+		try (MockedStatic<ItemStack> items = mockStatic(ItemStack.class)) {
+			Captured c = new Captured();
+			when(c.baseCostACopy.getCount()).thenReturn(40);
+			TradeTarget target = TradeTarget.capture(c.source, TradeTarget.Mode.RESULT_AT_MOST_PRICE);
+			ItemStack result = mock(ItemStack.class);
+			ItemStack base = mock(ItemStack.class);
+			when(base.getCount()).thenReturn(30);
+			ItemStack bonus = mock(ItemStack.class);
+			items.when(() -> ItemStack.matches(c.resultCopy, result)).thenReturn(true);
+			items.when(() -> ItemStack.isSameItemSameComponents(c.baseCostACopy, base)).thenReturn(false);
+			items.when(() -> ItemStack.matches(c.costBCopy, bonus)).thenReturn(true);
 
-		assertFalse(target.matches(offer(namedBook("Mending"), stack(Items.DIAMOND, 40), ItemStack.EMPTY)));
+			assertFalse(target.matches(offer(result, base, bonus)));
+		}
 	}
 
 	@Test
 	void maxPriceRejectsDifferentCostB() {
-		TradeTarget target = TradeTarget.capture(
-				offer(namedBook("Mending"), stack(Items.EMERALD, 40), stack(Items.DIAMOND, 1)),
-				TradeTarget.Mode.RESULT_AT_MOST_PRICE);
+		try (MockedStatic<ItemStack> items = mockStatic(ItemStack.class)) {
+			Captured c = new Captured();
+			when(c.baseCostACopy.getCount()).thenReturn(40);
+			TradeTarget target = TradeTarget.capture(c.source, TradeTarget.Mode.RESULT_AT_MOST_PRICE);
+			ItemStack result = mock(ItemStack.class);
+			ItemStack base = mock(ItemStack.class);
+			when(base.getCount()).thenReturn(30);
+			ItemStack bonus = mock(ItemStack.class);
+			items.when(() -> ItemStack.matches(c.resultCopy, result)).thenReturn(true);
+			items.when(() -> ItemStack.isSameItemSameComponents(c.baseCostACopy, base)).thenReturn(true);
+			items.when(() -> ItemStack.matches(c.costBCopy, bonus)).thenReturn(false);
 
-		assertFalse(target.matches(offer(namedBook("Mending"), stack(Items.EMERALD, 30), ItemStack.EMPTY)));
+			assertFalse(target.matches(offer(result, base, bonus)));
+		}
 	}
 
 	@Test
 	void resultOnlyMatchesSameResultDespiteDifferentCosts() {
-		TradeTarget target = TradeTarget.capture(
-				offer(namedBook("Mending"), stack(Items.EMERALD, 32), ItemStack.EMPTY),
-				TradeTarget.Mode.RESULT_ONLY);
+		try (MockedStatic<ItemStack> items = mockStatic(ItemStack.class)) {
+			Captured c = new Captured();
+			TradeTarget target = TradeTarget.capture(c.source, TradeTarget.Mode.RESULT_ONLY);
+			ItemStack result = mock(ItemStack.class);
+			items.when(() -> ItemStack.matches(c.resultCopy, result)).thenReturn(true);
 
-		assertTrue(target.matches(offer(namedBook("Mending"), stack(Items.EMERALD, 64), stack(Items.DIAMOND, 5))));
+			assertTrue(target.matches(offer(result, mock(ItemStack.class), mock(ItemStack.class))));
+		}
 	}
 
 	@Test
 	void resultOnlyRejectsDifferentCountOrComponents() {
-		TradeTarget target = TradeTarget.capture(
-				offer(namedBook("Mending"), stack(Items.EMERALD, 32), ItemStack.EMPTY),
-				TradeTarget.Mode.RESULT_ONLY);
+		try (MockedStatic<ItemStack> items = mockStatic(ItemStack.class)) {
+			Captured c = new Captured();
+			TradeTarget target = TradeTarget.capture(c.source, TradeTarget.Mode.RESULT_ONLY);
+			ItemStack result = mock(ItemStack.class);
+			items.when(() -> ItemStack.matches(c.resultCopy, result)).thenReturn(false);
 
-		assertFalse(target.matches(offer(stack(Items.BOOK, 2), stack(Items.EMERALD, 32), ItemStack.EMPTY)));
-		TradeTarget named = TradeTarget.capture(
-				offer(namedBook("Mending"), stack(Items.EMERALD, 32), ItemStack.EMPTY),
-				TradeTarget.Mode.RESULT_ONLY);
-		assertFalse(named.matches(offer(namedBook("Silk Touch"), stack(Items.EMERALD, 32), ItemStack.EMPTY)));
+			assertFalse(target.matches(offer(result, c.baseCostACopy, c.costBCopy)));
+		}
 	}
 
 	@Test
 	void captureCopiesStacksIndependentlyFromOriginalOffer() {
-		ItemStack result = stack(Items.BOOK, 1);
-		ItemStack base = stack(Items.EMERALD, 3);
-		TradeTarget target = TradeTarget.capture(
-				offer(result, base, ItemStack.EMPTY),
-				TradeTarget.Mode.EXACT_OFFER);
+		try (MockedStatic<ItemStack> items = mockStatic(ItemStack.class)) {
+			Captured c = new Captured();
+			TradeTarget target = TradeTarget.capture(c.source, TradeTarget.Mode.EXACT_OFFER);
+			ItemStack result = mock(ItemStack.class);
+			ItemStack base = mock(ItemStack.class);
+			ItemStack bonus = mock(ItemStack.class);
+			items.when(() -> ItemStack.matches(c.resultCopy, result)).thenReturn(true);
+			items.when(() -> ItemStack.matches(c.baseCostACopy, base)).thenReturn(true);
+			items.when(() -> ItemStack.matches(c.costBCopy, bonus)).thenReturn(true);
 
-		result.setCount(9);
-		base.setCount(7);
-
-		assertFalse(target.matches(offer(result, base, ItemStack.EMPTY)));
-		assertTrue(target.matches(offer(stack(Items.BOOK, 1), stack(Items.EMERALD, 3), ItemStack.EMPTY)));
+			assertTrue(target.matches(offer(result, base, bonus)));
+			verify(c.result).copy();
+			verify(c.baseCostA).copy();
+			verify(c.costB).copy();
+		}
 	}
 
-	private static ItemStack namedBook(String name) {
-		ItemStack stack = stack(Items.BOOK, 1);
-		stack.set(DataComponents.CUSTOM_NAME, Component.literal(name));
-		return stack;
-	}
+	private static final class Captured {
+		final ItemStack result = mock(ItemStack.class);
+		final ItemStack baseCostA = mock(ItemStack.class);
+		final ItemStack costB = mock(ItemStack.class);
+		final ItemStack resultCopy = mock(ItemStack.class);
+		final ItemStack baseCostACopy = mock(ItemStack.class);
+		final ItemStack costBCopy = mock(ItemStack.class);
+		final MerchantOffer source;
 
-	private static ItemStack stack(Item item, int count) {
-		return new ItemStack(item, count);
+		Captured() {
+			when(result.copy()).thenReturn(resultCopy);
+			when(baseCostA.copy()).thenReturn(baseCostACopy);
+			when(costB.copy()).thenReturn(costBCopy);
+			source = offer(result, baseCostA, costB);
+		}
 	}
 
 	private static MerchantOffer offer(ItemStack result, ItemStack baseCostA, ItemStack costB) {

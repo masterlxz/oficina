@@ -9,12 +9,12 @@ import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.trading.MerchantOffers;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -154,14 +155,18 @@ class SimpleButBetterClientTest {
 
 	@Test
 	void toggleAutoStartsWithSelectedOfferSnapshotAndCurrentMode() throws Exception {
-		Fixture f = new Fixture(1, 0, offers(freshOffer(), freshOffer()), 1, true);
-		f.state.mode = TradeTarget.Mode.RESULT_AT_MOST_PRICE;
+		try (MockedStatic<ItemStack> items = mockStatic(ItemStack.class)) {
+			items.when(() -> ItemStack.matches(any(), any())).thenReturn(true);
+			items.when(() -> ItemStack.isSameItemSameComponents(any(), any())).thenReturn(true);
+			Fixture f = new Fixture(1, 0, offers(freshOffer(), freshOffer()), 1, true);
+			f.state.mode = TradeTarget.Mode.RESULT_AT_MOST_PRICE;
 
-		assertTrue(SimpleButBetterClient.toggleAuto(f.state, f.screen));
-		assertTrue(f.state.auto.isActive());
-		assertNotNull(f.state.auto.target());
-		assertEquals(TradeTarget.Mode.RESULT_AT_MOST_PRICE, f.state.auto.target().mode());
-		assertTrue(f.state.auto.target().matches(f.offers.get(1)));
+			assertTrue(SimpleButBetterClient.toggleAuto(f.state, f.screen));
+			assertTrue(f.state.auto.isActive());
+			assertNotNull(f.state.auto.target());
+			assertEquals(TradeTarget.Mode.RESULT_AT_MOST_PRICE, f.state.auto.target().mode());
+			assertTrue(f.state.auto.target().matches(f.offers.get(1)));
+		}
 	}
 
 	@Test
@@ -289,11 +294,20 @@ class SimpleButBetterClientTest {
 
 	private static MerchantOffer offerWithUses(int uses) {
 		MerchantOffer offer = mock(MerchantOffer.class);
+		ItemStack result = mockStack();
+		ItemStack baseCostA = mockStack();
+		ItemStack costB = mockStack();
 		when(offer.getUses()).thenReturn(uses);
-		when(offer.getResult()).thenReturn(new ItemStack(Items.BOOK, 1));
-		when(offer.getBaseCostA()).thenReturn(new ItemStack(Items.EMERALD, 5));
-		when(offer.getCostB()).thenReturn(ItemStack.EMPTY);
+		when(offer.getResult()).thenReturn(result);
+		when(offer.getBaseCostA()).thenReturn(baseCostA);
+		when(offer.getCostB()).thenReturn(costB);
 		return offer;
+	}
+
+	private static ItemStack mockStack() {
+		ItemStack stack = mock(ItemStack.class);
+		when(stack.copy()).thenReturn(stack);
+		return stack;
 	}
 
 	private static MerchantOffers offers(MerchantOffer... offers) {
