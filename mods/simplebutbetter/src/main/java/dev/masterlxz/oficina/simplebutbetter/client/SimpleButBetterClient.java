@@ -64,7 +64,7 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 				anyOfferUsed(offers),
 				!offers.isEmpty());
 		button.setVisible(show);
-		button.active = show;
+		button.active = true;
 	}
 
 	private static boolean anyOfferUsed(MerchantOffers offers) {
