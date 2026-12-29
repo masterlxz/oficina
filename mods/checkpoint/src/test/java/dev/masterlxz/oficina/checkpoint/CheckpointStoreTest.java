@@ -639,9 +639,11 @@ class CheckpointStoreTest {
 		Files.writeString(fakeGit, script, StandardCharsets.UTF_8);
 		Files.setPosixFilePermissions(fakeGit, PosixFilePermissions.fromString("rwxr-xr-x"));
 		String javaBinary = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+		Path outputFile = root.resolve("runner-output-" + mode + "-" + System.nanoTime() + ".txt");
 		ProcessBuilder builder = new ProcessBuilder(javaBinary, "-cp", System.getProperty("java.class.path"),
 				RestoreRunner.class.getName(), worldDir.toString(), "Base");
 		builder.redirectErrorStream(true);
+		builder.redirectOutput(outputFile.toFile());
 		String oldPath = builder.environment().getOrDefault("PATH", "");
 		builder.environment().put("PATH", fakeDir + java.io.File.pathSeparator + oldPath);
 		builder.environment().put("FAKE_MODE", mode);
@@ -649,8 +651,9 @@ class CheckpointStoreTest {
 		builder.environment().put("FAKE_FAIL_TIMES", Integer.toString(failTimes));
 		Process child = builder.start();
 		try {
-			assertTrue(child.waitFor(60, java.util.concurrent.TimeUnit.SECONDS), "restore runner timed out");
-			String output = new String(child.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+			boolean finished = child.waitFor(60, java.util.concurrent.TimeUnit.SECONDS);
+			String output = Files.exists(outputFile) ? Files.readString(outputFile, StandardCharsets.UTF_8) : "";
+			assertTrue(finished, "restore runner timed out; output=" + output);
 			int exit = child.exitValue();
 			assertEquals(0, exit, "runner failed: " + output);
 			String count = Files.exists(countFile) ? Files.readString(countFile, StandardCharsets.UTF_8).strip() : "0";
@@ -664,22 +667,30 @@ class CheckpointStoreTest {
 	}
 
 	private static String realGitExecutable() throws Exception {
-		Process process = new ProcessBuilder("bash", "-c", "command -v git").redirectErrorStream(true).start();
+		Path outputFile = Files.createTempFile("checkpoint-git-lookup-", ".txt");
 		try {
-			if (!process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) {
-				process.destroyForcibly();
-				process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-				return "";
+			Process process = new ProcessBuilder("/bin/bash", "-c", "command -v git")
+					.redirectErrorStream(true)
+					.redirectOutput(outputFile.toFile())
+					.start();
+			try {
+				if (!process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) {
+					process.destroyForcibly();
+					process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+					return "";
+				}
+				String output = Files.readString(outputFile, StandardCharsets.UTF_8);
+				if (process.exitValue() != 0) {
+					return "";
+				}
+				return output.lines().findFirst().orElse("").strip();
+			} finally {
+				if (process.isAlive()) {
+					process.destroyForcibly();
+				}
 			}
-			String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-			if (process.exitValue() != 0) {
-				return "";
-			}
-			return output.lines().findFirst().orElse("").strip();
 		} finally {
-			if (process.isAlive()) {
-				process.destroyForcibly();
-			}
+			Files.deleteIfExists(outputFile);
 		}
 	}
 

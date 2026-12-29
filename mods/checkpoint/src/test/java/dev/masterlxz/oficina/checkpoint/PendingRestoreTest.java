@@ -180,6 +180,7 @@ class PendingRestoreTest {
 			assumeFalse(Files.isWritable(directory), "root ignores directory permissions");
 			assertThrows(IOException.class, () -> PendingRestore.write(file, HASH));
 			assertFalse(Files.exists(file));
+			assertFalse(Files.exists(file.resolveSibling(file.getFileName() + ".tmp")));
 		} finally {
 			Files.setPosixFilePermissions(directory, original);
 		}
