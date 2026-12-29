@@ -64,7 +64,8 @@ Nenhum é “um botão, só isso, villager + wandering trader, some quando trava
   não limpa `renderables`).
 - **Fase futura (fora desta fatia):** escolher troca/preço e re-rolar automaticamente. A regra
   continua sendo usar somente ofertas que o vanilla gera; o desenho cliente/servidor acima
-  permite acrescentar critérios ao request depois.
+  permite acrescentar critérios ao request depois. **Implementada na Sessão 10 (ADR 0006):**
+  alvo na oferta selecionada, três modos (`=`, `≤`, `*`), loop no cliente e servidor intacto.
 
 ## Alternativas descartadas
 

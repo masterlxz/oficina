@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-29 (Sessão 9)
+> Última atualização: 2026-12-29 (Sessão 10)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -19,7 +19,7 @@ extras); a medição em jogo e os candidatos adiados ficam no P-11. A Sessão 8 
 ofertas vanilhas de villager e wandering trader enquanto não houve troca, some quando travado;
 na Sessão 9 ganhou 39 testes unitários com Mockito cobrindo `RerollServer`, botão, payload e alvos
 dos mixins (46 testes no total; 39 mutações derrubadas); falta testar no Prism (P-12) e a seleção
-automática de troca/preço é fase futura.**
+automática foi implementada na Sessão 10 (ADR 0006): alvo snapshot da oferta selecionada, modos `=`/`≤`/`*`, loop no cliente a cada 4 ticks, servidor intacto; falta o teste no Prism (P-13).**
 
 ## O que é
 

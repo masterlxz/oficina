@@ -2,6 +2,30 @@
 
 > Mais recente no topo.
 
+### 2026-12-29 — Sessão 10 (mod `simplebutbetter`: auto-reroll com alvo na oferta selecionada)
+
+- **Pedido**: continuar o mod depois da primeira fatia (PR #27 mesclado em `0724f93`); o dono
+  respondeu às perguntas de produto: (1) todas as opções de alvo (item, item+preço, oferta
+  exata), (2) controles direto na `MerchantScreen`, (3) sem limite de tentativas mas sem deixar
+  pedir item impossível e cair em loop infinito; depois aprovou “alvo só de oferta selecionada”
+  e tooltips em inglês (“segue a recomendação”).
+- **Decisão (ADR 0006)**: alvo = snapshot (`TradeTarget`: `result`, `baseCostA`, `costB` copiados)
+  da oferta selecionada; modos `EXACT_OFFER` (`=`), `RESULT_AT_MOST_PRICE` (`≤`), `RESULT_ONLY`
+  (`*`), custos base (sem desconto temporário); `AutoReroll` manda o payload vazio existente a
+  cada 4 ticks do cliente, ignora a oferta de referência pela identidade da `MerchantOffers`,
+  para ao casar/tela inelegível/fechar/trocar modo/clicar de novo; servidor/payload intactos.
+- **Feito**: `TradeTarget.java`, `AutoReroll.java`, `MerchantScreenAccessor.java` (client mixin
+  em `simplebutbetter.mixins.json`), `SimpleButBetterClient` com estado por tela
+  (`WeakHashMap`), três botões em coluna `left+250` y 6/28/50, ciclo de modo, tooltips literais
+  em inglês, `ScreenEvents.afterTick`/`remove`, `updateButtons`/`cycleMode`/`toggleAuto`/`tick`
+  package-private testáveis; testes novos `TradeTargetTest` (12), `AutoRerollTest` (8),
+  `SimpleButBetterClientTest` ampliado, `MixinTargetsTest` + `selectedOfferIndex`/
+  `hasSelectedTrade`.
+- **Testes/CI**: rodada vermelha em `b3d4932` (run `Mod` `52638237279`): 78 testes, 18 falhas de
+  asserção (4 de `TradeTargetTest`, 7 de `AutoRerollTest`, 7 de `SimpleButBetterClientTest`
+  dependentes do esqueleto); implementação em `eab4d96` (run `Mod` `52638457573` verde) e
+  ajustes de caso/tooltips em `4f1079a` (run `Mod` `52638652998` verde). Mutações e revisões
+  ficam registradas abaixo depois de rodadas.
 ### 2026-12-29 — Sessão 9 (testes automatizados do `simplebutbetter`: RerollServer, botão, payload e alvos dos mixins)
 
 - **Pedido**: fechar a lacuna de testes da P-12 apontada na Sessão 8, com Mockito 5.18.0 só em
