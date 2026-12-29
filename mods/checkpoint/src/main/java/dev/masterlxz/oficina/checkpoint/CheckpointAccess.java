@@ -13,7 +13,7 @@ public final class CheckpointAccess {
 			return false;
 		}
 		if (dedicatedServer) {
-			return hasCheats;
+			return true;
 		}
 		return playerCount == 1;
 	}
