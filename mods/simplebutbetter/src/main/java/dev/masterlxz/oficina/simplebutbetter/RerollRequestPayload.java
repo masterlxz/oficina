@@ -15,7 +15,7 @@ public record RerollRequestPayload() implements CustomPacketPayload {
 	public static final StreamCodec<RegistryFriendlyByteBuf, RerollRequestPayload> CODEC = StreamCodec.of(
 			(buf, payload) -> {
 			},
-			buf -> INSTANCE);
+			buf -> new RerollRequestPayload());
 
 	@Override
 	public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
