@@ -104,7 +104,7 @@ public record PendingRestore(String hash) {
 		} catch (NoSuchFileException e) {
 			return;
 		}
-		if (attributes.isSymbolicLink() || !attributes.isRegularFile()) {
+		if (attributes.isDirectory()) {
 			throw new IllegalArgumentException("The pending restore file is not a normal file.");
 		}
 		Files.delete(file);
