@@ -30,7 +30,7 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 	private static final int BUTTON_X = 250;
 	private static final int MANUAL_BUTTON_Y = 6;
 	private static final int MODE_BUTTON_Y = 28;
-	private static final int AUTO_BUTTON_Y = 50;
+	private static final int AUTO_BUTTON_Y = 49;
 	private static final String MANUAL_GLYPH = "\u21C4";
 	private static final String AUTO_START_GLYPH = "\u25B6";
 	private static final String AUTO_STOP_GLYPH = "\u25A0";
