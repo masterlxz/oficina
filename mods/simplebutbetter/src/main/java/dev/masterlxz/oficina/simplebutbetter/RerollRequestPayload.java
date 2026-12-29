@@ -19,6 +19,6 @@ public record RerollRequestPayload() implements CustomPacketPayload {
 
 	@Override
 	public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
-		return TYPE;
+		return null;
 	}
 }
