@@ -368,6 +368,21 @@ class CheckpointStoreTest {
 	}
 
 	@Test
+	void resolveCheckpointFindsByNameAndPrefixWithoutChangingWorld() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String baseHash = store.saveCheckpoint("Base").orElseThrow();
+		write(worldDir.resolve("level.dat"), "new world");
+		assertTrue(store.saveCheckpoint("Later").isPresent());
+
+		assertEquals("Base", store.resolveCheckpoint("base").message());
+		assertEquals(baseHash, store.resolveCheckpoint(baseHash.substring(0, 7)).hash());
+		assertThrows(IllegalArgumentException.class, () -> store.resolveCheckpoint("missing"));
+		assertEquals("new world", read(worldDir.resolve("level.dat")));
+		assertEquals(2, store.listCheckpoints().size());
+	}
+
+	@Test
 	void restoreByShortHexNameKeepsNamePrecedenceOverHashPrefix() throws Exception {
 		writeWorldFiles();
 		CheckpointStore store = new CheckpointStore(worldDir);

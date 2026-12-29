@@ -10,6 +10,12 @@ public final class PendingRestoreApplier {
 	}
 
 	public static Optional<RestoreResult> apply(Path worldDir, Path pendingFile) throws IOException {
-		return Optional.empty();
+		Optional<PendingRestore> pending = PendingRestore.read(pendingFile);
+		if (pending.isEmpty()) {
+			return Optional.empty();
+		}
+		RestoreResult result = new CheckpointStore(worldDir).restoreCheckpoint(pending.get().hash());
+		PendingRestore.delete(pendingFile);
+		return Optional.of(result);
 	}
 }

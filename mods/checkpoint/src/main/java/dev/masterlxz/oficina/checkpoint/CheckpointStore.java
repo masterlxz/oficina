@@ -216,6 +216,19 @@ public final class CheckpointStore {
 		throw new IllegalArgumentException("Could not find checkpoint \"" + query + "\". Check the checkpoint timeline.");
 	}
 
+	/**
+	 * Resolves a checkpoint by name or hash (full hash first, then exact name,
+	 * then short hash prefix) without changing the world.
+	 */
+	public Checkpoint resolveCheckpoint(String nameOrHash) {
+		lock.lock();
+		try {
+			return resolve(listCheckpointsInternal(), nameOrHash);
+		} finally {
+			lock.unlock();
+		}
+	}
+
 	/** Lists saved checkpoints, newest first. */
 	public List<Checkpoint> listCheckpoints() {
 		lock.lock();

@@ -9,6 +9,12 @@ public final class CheckpointAccess {
 	}
 
 	public static boolean allowed(boolean hasPlayer, boolean dedicatedServer, int playerCount, boolean hasCheats) {
-		return false;
+		if (!hasPlayer) {
+			return false;
+		}
+		if (dedicatedServer) {
+			return hasCheats;
+		}
+		return playerCount == 1;
 	}
 }

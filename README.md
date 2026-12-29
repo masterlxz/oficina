@@ -100,6 +100,32 @@ Para gerar o jar localmente (precisa de Java 25 e Gradle 9.9, ou use o CI):
 `cd mods/checkpoint && gradle build` (o CI roda os testes com `gradle build` e publica o
 artefato `checkpoint-jar`).
 
+### No servidor dedicado (Fabric/Crafty)
+
+O mesmo jar `checkpoint-*.jar` funciona no cliente e no servidor (`environment: "*"`). Nesta
+etapa o gerenciamento no servidor é pelos comandos do chat; a tela remota no cliente está na
+Etapa 2.
+
+1. Instale **Fabric 26.4.1 + Fabric API** no servidor.
+2. Coloque `checkpoint-<versao>.jar` e `fabric-api-<versao>.jar` na pasta `mods/` da instância
+   do servidor no Crafty (File Manager ou SSH) e reinicie.
+3. Instale **`git`** na máquina (ou no container) que roda o servidor; ele precisa estar no
+   `PATH` do processo. No console deve aparecer `Oficina — Checkpoints loaded`.
+4. No chat do servidor (só jogador com **cheats/op**, nível de permissão gamemaster ou maior):
+   - `/checkpoint save <nome>`: salva o mundo atual no `world/.git` do servidor. Pode deixar o
+     servidor parado por alguns segundos em mundo grande.
+   - `/checkpoint list`: lista os checkpoints do servidor, do mais novo para o mais antigo.
+   - `/checkpoint restore <nome|hash>`: **agenda** a volta (não mexe no mundo aberto). O alvo é
+     validado na lista do servidor e o pedido fica em `config/checkpoint/pending-restore.txt`,
+     fora do mundo.
+5. Para aplicar a volta, clique em **Restart** no Crafty. Na subida, antes de carregar o mundo,
+   o mod salva o estado atual como `Before going back to <nome>`, aplica a versão escolhida e
+   registra `Back to: <nome>`; o pending é apagado. Se algo falhar, o log mostra o motivo, o
+   mundo fica como estava e o pending é mantido para inspeção/remoção manual.
+
+Quem não tem cheats recebe `You need cheats to use Checkpoints.` e não lista, não salva nem
+agenda restore. No singleplayer a regra anterior continua (jogador sozinho no mundo).
+
 ## Como o projeto é organizado
 
 ```text
