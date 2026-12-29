@@ -47,7 +47,7 @@ public final class AutoReroll {
 		if (!active) {
 			return Step.NONE;
 		}
-		if (!eligible || offers == null) {
+		if (offers == null) {
 			stop();
 			return Step.STOPPED;
 		}
