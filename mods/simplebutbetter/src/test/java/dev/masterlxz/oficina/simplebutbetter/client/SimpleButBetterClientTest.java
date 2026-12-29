@@ -17,7 +17,9 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 import java.lang.reflect.Field;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -143,6 +145,42 @@ class SimpleButBetterClientTest {
 	}
 
 	@Test
+	void updateButtonsSetsExactTooltipTextsPerButton() throws Exception {
+		Tooltip modeTooltip = mock(Tooltip.class);
+		Tooltip autoTooltip = mock(Tooltip.class);
+		Deque<Tooltip> tips = new ArrayDeque<>(List.of(modeTooltip, autoTooltip));
+		List<String> texts = new ArrayList<>();
+		Fixture f = new Fixture(1, 0, offers(freshOffer()), 0, true);
+		f.state.mode = TradeTarget.Mode.RESULT_ONLY;
+		try (MockedStatic<Tooltip> tooltips = mockStatic(Tooltip.class)) {
+			tooltips.when(() -> Tooltip.create(any(Component.class))).thenAnswer(invocation -> {
+				Component text = invocation.getArgument(0);
+				texts.add(text.getString());
+				return tips.removeFirst();
+			});
+
+			SimpleButBetterClient.updateButtons(f.state, f.screen, 0, true);
+
+			assertEquals(List.of(
+					"Reroll until the same item appears\nChange match mode",
+					"Start/stop auto-reroll"), texts);
+			verify(f.state.modeButton).setTooltip(modeTooltip);
+			verify(f.state.autoButton).setTooltip(autoTooltip);
+		}
+	}
+
+	@Test
+	void autoButtonStaysActiveWhileAutoRunsEvenWithoutSelection() throws Exception {
+		Fixture f = new Fixture(1, 0, offers(freshOffer()), 0, false);
+		assertTrue(f.state.auto.start(mock(TradeTarget.class), f.offers));
+
+		SimpleButBetterClient.updateButtons(f.state, f.screen, 0, false);
+
+		verify(f.state.autoButton).setVisible(true);
+		assertTrue(f.state.autoButton.active);
+	}
+
+	@Test
 	void updateButtonsShowsCurrentModeAndAutoStateGlyphs() throws Exception {
 		Fixture f = new Fixture(1, 0, offers(freshOffer()), 0, true);
 		assertTrue(f.state.auto.start(mock(TradeTarget.class), f.offers));
@@ -157,16 +195,20 @@ class SimpleButBetterClientTest {
 	@Test
 	void toggleAutoStartsWithSelectedOfferSnapshotAndCurrentMode() throws Exception {
 		try (MockedStatic<ItemStack> items = mockStatic(ItemStack.class)) {
-			items.when(() -> ItemStack.matches(any(), any())).thenReturn(true);
-			items.when(() -> ItemStack.isSameItemSameComponents(any(), any())).thenReturn(true);
-			Fixture f = new Fixture(1, 0, offers(freshOffer(), freshOffer()), 1, true);
+			OfferBundle first = new OfferBundle();
+			OfferBundle second = new OfferBundle();
+			items.when(() -> ItemStack.matches(second.result, second.result)).thenReturn(true);
+			items.when(() -> ItemStack.isSameItemSameComponents(second.base, second.base)).thenReturn(true);
+			items.when(() -> ItemStack.matches(second.bonus, second.bonus)).thenReturn(true);
+			Fixture f = new Fixture(1, 0, offers(first.offer, second.offer), 1, true);
 			f.state.mode = TradeTarget.Mode.RESULT_AT_MOST_PRICE;
 
 			assertTrue(SimpleButBetterClient.toggleAuto(f.state, f.screen));
 			assertTrue(f.state.auto.isActive());
 			assertNotNull(f.state.auto.target());
 			assertEquals(TradeTarget.Mode.RESULT_AT_MOST_PRICE, f.state.auto.target().mode());
-			assertTrue(f.state.auto.target().matches(f.offers.get(1)));
+			assertTrue(f.state.auto.target().matches(second.offer));
+			assertFalse(f.state.auto.target().matches(first.offer));
 		}
 	}
 
@@ -303,6 +345,21 @@ class SimpleButBetterClientTest {
 
 	private static MerchantOffer usedOffer() {
 		return offerWithUses(1);
+	}
+
+	private static final class OfferBundle {
+		final ItemStack result = mockStack();
+		final ItemStack base = mockStack();
+		final ItemStack bonus = mockStack();
+		final MerchantOffer offer;
+
+		OfferBundle() {
+			offer = mock(MerchantOffer.class);
+			when(offer.getUses()).thenReturn(0);
+			when(offer.getResult()).thenReturn(result);
+			when(offer.getBaseCostA()).thenReturn(base);
+			when(offer.getCostB()).thenReturn(bonus);
+		}
 	}
 
 	private static MerchantOffer offerWithUses(int uses) {

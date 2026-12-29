@@ -200,6 +200,16 @@ class TradeTargetTest {
 	}
 
 	@Test
+	void matchesNullOfferIsFalse() {
+		try (MockedStatic<ItemStack> items = mockStatic(ItemStack.class)) {
+			Captured c = new Captured();
+			TradeTarget target = TradeTarget.capture(c.source, TradeTarget.Mode.EXACT_OFFER);
+
+			assertFalse(target.matches(null));
+		}
+	}
+
+	@Test
 	void captureCopiesStacksIndependentlyFromOriginalOffer() {
 		try (MockedStatic<ItemStack> items = mockStatic(ItemStack.class)) {
 			Captured c = new Captured();

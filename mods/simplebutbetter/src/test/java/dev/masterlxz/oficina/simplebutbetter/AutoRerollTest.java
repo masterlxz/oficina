@@ -116,6 +116,17 @@ class AutoRerollTest {
 	}
 
 	@Test
+	void tickWithNullOffersStopsAuto() {
+		TradeTarget target = mock(TradeTarget.class);
+		AutoReroll auto = new AutoReroll();
+		assertTrue(auto.start(target, oldOffers));
+
+		assertEquals(AutoReroll.Step.STOPPED, auto.tick(null, true));
+		assertFalse(auto.isActive());
+		verify(target, never()).matches(any());
+	}
+
+	@Test
 	void stopClearsState() {
 		TradeTarget target = mock(TradeTarget.class);
 		AutoReroll auto = new AutoReroll();
