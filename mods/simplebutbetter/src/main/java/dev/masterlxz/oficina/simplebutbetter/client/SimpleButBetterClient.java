@@ -170,7 +170,7 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 		MerchantOffers offers = menu.getOffers();
 		MerchantScreenAccessor accessor = (MerchantScreenAccessor) screen;
 		int selectedIndex = accessor.getSelectedOfferIndex();
-		if (!accessor.hasSelectedTrade() || selectedIndex < 0 || selectedIndex >= offers.size()) {
+		if (selectedIndex < 0 || selectedIndex >= offers.size()) {
 			return false;
 		}
 		boolean eligible = RerollRules.canShowButton(
