@@ -14,7 +14,7 @@ public final class PendingRestoreApplier {
 		if (pending.isEmpty()) {
 			return Optional.empty();
 		}
-		RestoreResult result = new CheckpointStore(worldDir).restoreCheckpointByHash(pending.get().hash());
+		RestoreResult result = new CheckpointStore(worldDir).restoreCheckpoint(pending.get().hash());
 		try {
 			PendingRestore.delete(pendingFile);
 		} catch (IOException | RuntimeException e) {
