@@ -188,11 +188,7 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 	static void tick(ScreenState state, MerchantScreen screen, Runnable sendRequest) {
 		MerchantMenu menu = screen.getMenu();
 		MerchantOffers offers = menu.getOffers();
-		boolean eligible = RerollRules.canShowButton(
-				menu.getTraderLevel(),
-				menu.getTraderXp(),
-				anyOfferUsed(offers),
-				!offers.isEmpty());
+		boolean eligible = true;
 		if (state.auto.tick(offers, eligible) == AutoReroll.Step.SEND_REQUEST) {
 			sendRequest.run();
 		}
