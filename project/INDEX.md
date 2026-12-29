@@ -1,0 +1,20 @@
+# Oficina: estado do projeto
+
+## Como usar este arquivo
+
+| Para saber sobre | Leia |
+|---|---|
+| Requisitos, regras de módulo e como mudar o pack | `SPEC.md` |
+| Visão geral, decisões vigentes e stack | `OVERVIEW.md` |
+| Itens em aberto e o que não foi verificado | `PENDING.md` |
+| Decisões tomadas e seus motivos | `adr/` |
+| Log de sessões (mais recente no topo) | `SESSIONS.md` |
+
+**Ao começar uma sessão:** leia `OVERVIEW.md`, a última entrada de `SESSIONS.md` e `PENDING.md`.
+**Ao terminar:** atualize `SESSIONS.md`, `PENDING.md` e `OVERVIEW.md` se mudar o estado.
+**Fluxo:** branch por tarefa, PR por intenção, CI verde antes de mesclar.
+
+## Decisões vigentes
+
+- ADR 0001: layout modular (`versions/<mc>/` + `core/` + `modules/<id>/` + perfis), packwiz +
+  Prism, repo público MIT.

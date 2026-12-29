@@ -1,0 +1,112 @@
+# Oficina
+
+Modpack modular pessoal para **Minecraft Java 26.4.1** com **Fabric 0.20.1**, distribuído pelo
+GitHub Pages e sincronizado automaticamente pelo **Prism Launcher** antes de cada abertura.
+
+> **Estado: em construção.** O link do Pages desta página só responde depois que o PR do pack
+> inicial for mesclado e o workflow `Pack` publicar o site; até lá o passo 5 falha com 404.
+
+O repositório guarda só o nosso conteúdo (listas de mods, configs e, quando houver, texturas).
+Os mods de terceiros não são copiados para cá: cada `.pw.toml` referencia o arquivo oficial no
+Modrinth com URL e hash. Este repositório é licenciado em MIT (`LICENSE`); cada mod mantém a
+sua própria licença.
+
+- Estado do projeto: [`project/OVERVIEW.md`](project/OVERVIEW.md)
+- Decisões: [`project/adr/`](project/adr/)
+- Pendências: [`project/PENDING.md`](project/PENDING.md)
+
+## O que está no pack
+
+| Parte | Conteúdo |
+|---|---|
+| `core/` | Sempre incluído: **Fabric API** `0.170.1+26.4.1` |
+| `modules/performance/` | **Sodium** `0.9.4+mc26.4`, **Lithium** `0.27.1+mc26.4`, **ImmediatelyFast** `1.18.1+26.4.1` |
+| `modules/qol/` | **ModMenu** `22.0.0-rc.3` (beta), **Placeholder API** `3.3.0+26.4`, **Mouse Tweaks** `26.4-2.32`, **Jade** `26.4.3`, **AppleSkin** `3.0.10+mc26.4` |
+
+Perfil publicado agora: `padrao` = `performance` + `qol`, em
+`versions/26.4.1/profiles/padrao.toml`.
+
+## Jogar no Prism Launcher
+
+Pré-requisitos: Java 25 (o Minecraft 26.4.1 exige Java 25) e Prism Launcher 12 ou mais novo.
+
+1. **Criar a instância:** *Add Instance* → *Vanilla* → Minecraft **26.4.1** → *Install Loader* →
+   **Fabric** `0.20.1` → nome `oficina`.
+2. **Baixar e conferir os instaladores:** baixe estes dois jars e coloque-os na pasta
+   `minecraft/` da instância (*Edit* → *Folder*):
+   - [`packwiz-installer-bootstrap.jar` v0.0.3](https://github.com/packwiz/packwiz-installer-bootstrap/releases/download/v0.0.3/packwiz-installer-bootstrap.jar)
+     — SHA-256 `a8fbb24dc604278e97f4688e82d3d91a318b98efc08d5dbfcbcbcab6443d116c`
+   - [`packwiz-installer.jar` v0.5.14](https://github.com/packwiz/packwiz-installer/releases/download/v0.5.14/packwiz-installer.jar)
+     — SHA-256 `c9f646908d340d84773948a9a7d98bc1dae250d35e1016dc6e2b8459760b5598`
+
+   **Confira os hashes antes de usar** (no Linux: `sha256sum <arquivo>`; no Windows
+   PowerShell: `Get-FileHash -Algorithm SHA256 <arquivo>`). O comando abaixo usa
+   `--bootstrap-no-update` e `--bootstrap-main-jar`, então o bootstrap v0.0.3 **não** baixa a
+   versão "latest" do instalador: roda exatamente o `packwiz-installer.jar` v0.5.14 que você
+   conferiu. (Sem essas flags, o bootstrap consulta a release mais recente na internet a cada
+   abertura.)
+3. **Configurar o pré-lançamento:** *Edit* → *Settings* → *Custom commands* → marque
+   *Custom commands* e preencha *Pre-launch command* com:
+
+   ```text
+   "$INST_JAVA" -jar packwiz-installer-bootstrap.jar --bootstrap-no-update --bootstrap-main-jar packwiz-installer.jar https://masterlxz.github.io/oficina/v/26.4.1/padrao/pack.toml
+   ```
+
+4. **Java e memória:** em *Settings* → *Java*, selecione Java 25 e reserve 4–6 GB de memória.
+5. **Launch.** Na primeira abertura o instalador baixa os mods; nas seguintes ele sincroniza só
+   o que mudou. Para trocar de perfil ou versão do Minecraft, mude só a URL do comando.
+
+### Se o jogo não abrir
+
+Rode o mesmo comando com `-g` dentro da pasta `minecraft/` da instância para ver o erro no
+terminal:
+
+```bash
+<caminho-do-java-25>/bin/java -jar packwiz-installer-bootstrap.jar --bootstrap-no-update --bootstrap-main-jar packwiz-installer.jar -g https://masterlxz.github.io/oficina/v/26.4.1/padrao/pack.toml
+```
+
+Sem internet ou com o Pages fora do ar o pré-lançamento não consegue sincronizar; o erro aparece
+no terminal/Prism. Pelo código da v0.5.14, o instalador pergunta antes de alterar Minecraft/loader
+no `mmc-pack.json`; esse comportamento ainda não foi medido neste fluxo (P-03 do `project/PENDING.md`).
+
+## Como o projeto é organizado
+
+```text
+versions/<versao-minecraft>/
+  pack.toml                 # fonte: nome, versão do pack, Minecraft e loader (sem hashes)
+  core/                     # sempre incluído; mesmo layout de um módulo
+  modules/<id>/             # mods/ (só *.pw.toml), config/, resourcepacks/
+  profiles/<perfil>.toml    # lista de módulos habilitados
+tools/compose.py            # monta o pack em diretório descartável e roda packwiz refresh
+tools/tests/test_compose.py # testes do compositor (stdlib unittest)
+```
+
+Regras de módulo:
+
+- Módulo **não depende de módulo**. Se dois módulos precisam do mesmo mod, ele sobe para o
+  `core/`; se um só precisa, fica no módulo dele.
+- Colisão de caminho entre módulos (ou com o `core/`) falha no teste com as duas origens.
+- `.pw.toml` só aceita `https` em `cdn.modrinth.com`, hash `sha1`/`sha256`/`sha512` válido e
+  `update.modrinth`. Bloco `[option]` do packwiz é proibido: ligar/desligar módulo é pelo perfil.
+- Sem `.jar` de mod de terceiro no repositório.
+
+### Mudar o pack (desenvolvimento)
+
+- **Ligar/desligar módulo:** edite `profiles/padrao.toml` (lista `modules`).
+- **Adicionar mod:** crie `modules/<id>/mods/<slug>.pw.toml` com os dados da versão do Modrinth
+  (URL `cdn.modrinth.com`, hash, `update.modrinth`), compatível com Minecraft 26.4.1 + Fabric.
+- **Montar localmente:** `python3 tools/compose.py build-all --packwiz <caminho-do-packwiz> --out _site`
+  (Python 3.11+; o CI constrói o packwiz num commit fixado).
+- **Testes:** rodam no CI (`Pack`, job `test`) e localmente com
+  `python3 -m unittest discover -s tools/tests -v`.
+- **Publicação:** push/merge na `main` dispara o workflow `Pack`, que testa, monta o site
+  completo em `_site/v/<versao>/<perfil>/` e publica no GitHub Pages. O Prism sincroniza na
+  próxima abertura.
+
+## Licença e créditos
+
+Código, configurações e conteúdo próprio deste repositório: MIT (`LICENSE`). Mods referenciados
+pertencem aos seus autores e são baixados das páginas oficiais no Modrinth; as licenças de cada
+mod continuam valendo. O [packwiz](https://github.com/packwiz/packwiz) (MIT) e o
+[packwiz-installer-bootstrap](https://github.com/packwiz/packwiz-installer-bootstrap) (MIT) são
+ferramentas de terceiros usadas para montar e instalar o pack.
