@@ -1,0 +1,34 @@
+package dev.masterlxz.oficina.simplebutbetter;
+
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.npc.villager.AbstractVillager;
+import net.minecraft.world.inventory.MerchantMenu;
+import net.minecraft.world.item.trading.Merchant;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** Guards the Minecraft member names the mixin accessors/invokers rely on. */
+class MixinTargetsTest {
+	@BeforeAll
+	static void bootstrapMinecraft() {
+		MinecraftTestSupport.bootStrap();
+	}
+
+	@Test
+	void merchantMenuHasTraderFieldUsedByAccessor() throws Exception {
+		Field trader = MerchantMenu.class.getDeclaredField("trader");
+		assertTrue(Merchant.class.isAssignableFrom(trader.getType()), trader.getGenericType().toString());
+	}
+
+	@Test
+	void abstractVillagerHasUpdateTradesMethodUsedByInvoker() throws Exception {
+		Method updateTrades = AbstractVillager.class.getDeclaredMethod("updateTrades", ServerLevel.class);
+		assertEquals(void.class, updateTrades.getReturnType());
+	}
+}

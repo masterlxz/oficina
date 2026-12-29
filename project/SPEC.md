@@ -26,14 +26,18 @@ abertura; pedidos de mudança são feitos pelo chat e viram edições no reposit
    `id-token: write`), só na `main`; actions e fonte do packwiz fixadas; `guard` obrigatório pela
    ruleset.
 8. Mods próprios em Java vivem em `mods/<id>/` no mesmo repositório (ADR 0002, ADR 0003,
-   ADR 0004). O primeiro é `mods/checkpoint/` (Fabric 26.4.1, Java 25), interface em inglês e
+   ADR 0004, ADR 0005). O primeiro é `mods/checkpoint/` (Fabric 26.4.1, Java 25), interface em inglês e
    linha do tempo vertical, testado e compilado pelo workflow `Mod`; o mesmo jar funciona em
    cliente e servidor dedicado Fabric: `/checkpoint save|list` e, só no dedicado, `restore`
    (restrito a cheats/op; o pending restore é aplicado na parada graciosa do servidor, no
-   `SERVER_STOPPED`, e o start seguinte lê o mundo restaurado). O jar sai como
-   artefato do CI (`checkpoint-jar`) e, por enquanto, é copiado à mão para `mods/` da instância
-   no Prism ou no Crafty. O pack/Pages continua só com `.pw.toml` de `cdn.modrinth.com` até uma
-   etapa própria decidir a distribuição do mod.
+   `SERVER_STOPPED`, e o start seguinte lê o mundo restaurado). O segundo é
+   `mods/simplebutbetter/` (Fabric 26.4.1, Java 25): primeira fatia com botão-símbolo `⇄`
+   na tela de troca para rerolar ofertas vanilhas de villager/wandering trader antes da
+   primeira troca (sem quebrar bancada, some quando travado; interface mínima, sem texto/keybind/
+   config). Cada mod sai como artefato do CI (`checkpoint-jar`, `simplebutbetter-jar`) e, por
+   enquanto, é copiado à mão para `mods/` da instância no Prism ou no Crafty. O pack/Pages
+   continua só com `.pw.toml` de `cdn.modrinth.com` até uma etapa própria decidir a distribuição
+   dos mods.
 
 ## Fora de escopo agora
 

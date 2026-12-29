@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-29 (Sessão 7)
+> Última atualização: 2026-12-29 (Sessão 9)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -14,7 +14,12 @@ save|list` e, só no dedicado, `restore` restrito a cheats/op, com pending resto
 `ServerLifecycleEvents.SERVER_STOPPED` (mundo fechado e lock liberado; Restart do Crafty); falta
 testar no Crafty real (P-10) e a tela remota via rede é a Etapa 2. Na Sessão 7 o módulo
 `performance` ganhou FerriteCore e BadOptimizations (licenças permissivas, sem dependências
-extras); a medição em jogo e os candidatos adiados ficam no P-11.**
+extras); a medição em jogo e os candidatos adiados ficam no P-11. A Sessão 8 criou o mod próprio
+`simplebutbetter` (`mods/simplebutbetter/`): botão-símbolo `⇄` na tela de troca para rerolar
+ofertas vanilhas de villager e wandering trader enquanto não houve troca, some quando travado;
+na Sessão 9 ganhou 39 testes unitários com Mockito cobrindo `RerollServer`, botão, payload e alvos
+dos mixins (46 testes no total; 39 mutações derrubadas); falta testar no Prism (P-12) e a seleção
+automática de troca/preço é fase futura.**
 
 ## O que é
 
@@ -47,6 +52,12 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
   como artefato do workflow `Mod` (`checkpoint-jar`) e é copiado à mão para a instância no
   Prism ou no Crafty. Mundos com `.git` da versão anterior (`versoes`) continuam abrindo. Falta
   exercitar a tela nova no jogo real (P-06).
+- **Mod próprio `simplebutbetter` (ADR 0005):** `mods/simplebutbetter/`, Fabric 26.4.1/Java 25,
+  interface mínima (botão 20x20 com símbolo `⇄`, sem texto/keybind/config); rerola ofertas
+  vanilhas de villager (profissão válida, nível 1, XP 0, nenhuma oferta usada) e wandering trader
+  (nenhuma oferta usada) antes da primeira troca, devolve itens das slots, esconde o botão
+  quando travado e valida tudo no servidor. Jar artefato `simplebutbetter-jar` do workflow `Mod`,
+  copiado à mão; não entra no pack/Pages agora.
 - **Servidor dedicado (ADR 0004, Etapa 1):** `environment: "*"` no mesmo jar; no servidor
   Fabric o comando `/checkpoint save|list|restore` roda sobre o mundo do servidor e exige
   cheats/op (`Permissions.COMMANDS_GAMEMASTER`); `restore` agenda um `PendingRestore` fora do
