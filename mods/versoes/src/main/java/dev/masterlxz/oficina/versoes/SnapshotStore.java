@@ -514,8 +514,14 @@ public final class SnapshotStore {
 		command.add(key + "=" + value);
 	}
 
-	private static String systemNullFile() {
-		return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win") ? "NUL" : "/dev/null";
+	private static Path createEmptyConfigFile() {
+		try {
+			Path file = Files.createTempFile("versoes-vazio-", ".cfg");
+			file.toFile().deleteOnExit();
+			return file;
+		} catch (IOException e) {
+			throw new ExceptionInInitializerError(e);
+		}
 	}
 
 	private static String findGitExecutable() {
