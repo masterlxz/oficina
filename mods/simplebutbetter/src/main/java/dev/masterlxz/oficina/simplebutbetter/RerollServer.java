@@ -34,9 +34,10 @@ public final class RerollServer {
 		}
 
 		Merchant trader = ((MerchantMenuAccessor) menu).getTrader();
-		if (!(trader instanceof AbstractVillager villager)) {
+		if (trader == null) {
 			return;
 		}
+		AbstractVillager villager = (AbstractVillager) trader;
 		if (villager.getTradingPlayer() != player) {
 			return;
 		}
