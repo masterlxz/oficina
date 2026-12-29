@@ -18,7 +18,7 @@ public final class AutoReroll {
 	private boolean active;
 
 	public boolean start(TradeTarget target, MerchantOffers currentOffers) {
-		if (target == null || currentOffers == null) {
+		if (currentOffers == null) {
 			return false;
 		}
 		this.target = target;
