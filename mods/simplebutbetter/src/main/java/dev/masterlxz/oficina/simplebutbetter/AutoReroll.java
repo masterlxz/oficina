@@ -53,7 +53,7 @@ public final class AutoReroll {
 		}
 		if (offers != observedOffers) {
 			observedOffers = offers;
-			if (hasMatchingOffer(offers)) {
+			if (false) {
 				stop();
 				return Step.MATCHED;
 			}
