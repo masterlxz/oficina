@@ -88,31 +88,38 @@ public final class VersoesMundosScreen extends Screen {
 	private void startLoading() {
 		loading = true;
 		Minecraft client = this.minecraft;
-		Thread.ofVirtual().start(() -> {
-			List<WorldFolders.World> result = List.of();
-			String error = null;
-			try {
-				result = WorldFolders.list(savesDir);
-			} catch (Throwable t) {
-				VersoesMod.LOGGER.error("Falha ao listar mundos em {}", savesDir, t);
-				error = VersionText.error(t);
-			}
-			List<WorldFolders.World> finalResult = result;
-			String finalError = error;
-			try {
-				client.execute(() -> {
-					if (client.gui.screen() == this) {
-						worlds = finalResult;
-						loadError = finalError;
-						loaded = true;
-						loading = false;
-						rebuildWidgets();
-					}
-				});
-			} catch (RuntimeException e) {
-				VersoesMod.LOGGER.warn("Tela de mundos fechada antes de carregar", e);
-			}
-		});
+		try {
+			Thread.ofVirtual().start(() -> {
+				List<WorldFolders.World> result = List.of();
+				String error = null;
+				try {
+					result = WorldFolders.list(savesDir);
+				} catch (Throwable t) {
+					VersoesMod.LOGGER.error("Falha ao listar mundos em {}", savesDir, t);
+					error = VersionText.error(t);
+				}
+				List<WorldFolders.World> finalResult = result;
+				String finalError = error;
+				try {
+					client.execute(() -> {
+						if (client.gui.screen() == this) {
+							worlds = finalResult;
+							loadError = finalError;
+							loaded = true;
+							loading = false;
+							rebuildWidgets();
+						}
+					});
+				} catch (RuntimeException e) {
+					VersoesMod.LOGGER.warn("Tela de mundos fechada antes de carregar", e);
+				}
+			});
+		} catch (Throwable t) {
+			VersoesMod.LOGGER.error("Não consegui iniciar a leitura dos mundos", t);
+			loading = false;
+			loaded = true;
+			loadError = VersionText.error(t);
+		}
 	}
 
 	@Override

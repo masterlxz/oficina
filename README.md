@@ -78,10 +78,11 @@ simples. Ele ainda não é baixado pelo pack: por enquanto o jar sai como artefa
 `git` instalado no `PATH` do Minecraft.
 
 - **Na tela inicial:** botão **Versões** (canto superior esquerdo) → escolha o mundo → linha do
-  tempo com as versões guardadas. Com o mundo fechado, **Voltar** numa versão antiga pede
-  confirmação: antes de aplicar, o estado atual é guardado automaticamente como a versão
-  `Antes de voltar para <nome>`, e a volta em si vira a versão `Volta para: <nome>` (nada do
-  histórico é apagado).
+  tempo com as versões guardadas. Com o mundo fechado, **Voltar para esta versão** numa linha
+  pede confirmação: se houver mudanças não guardadas, elas viram antes a versão
+  `Antes de voltar para <nome>`; depois a volta vira a versão `Volta para: <nome>` (nada do
+  histórico é apagado). Com o mundo aberto em outra instância (ou com o `session.lock` preso), o
+  mod recusa a volta.
 - **No mundo (menu de pausa):** botão **Versões** mostra a linha do tempo e permite **Guardar
   versão agora** (o mundo é salvo e o git roda enquanto o jogo fica parado por alguns segundos).
   Para voltar a uma versão antiga, saia do mundo e use o botão na tela inicial.

@@ -34,11 +34,20 @@ Busca de pronto (passo 0) em 2026-12-29:
 - **Modelo de versões:** linear, sem branches/merge; cada versão é um commit com o nome escolhido
   como mensagem. Termos para o jogador: "Versão", "Linha do tempo", "Guardar versão agora",
   "Voltar para esta versão". Versão só manual por enquanto (sem snapshot automático).
-- **Git:** binário `git` do sistema via `ProcessBuilder` (sem shell, argumentos em lista), não
-  JGit. Repositório dentro de `saves/<mundo>/.git`, identidade local
-  `oficina-versoes <versoes@localhost>`, `commit.gpgsign=false`, `core.autocrlf=false`,
-  `core.filemode=false`; `session.lock` excluído em `.git/info/exclude` (não vira commit).
-  Nome da versão validado antes de criar o repositório (não vazio, uma linha, até 200 caracteres).
+- **Git:** binário `git` do sistema via `ProcessBuilder` (sem shell, argumentos em lista),
+  resolvido por caminho absoluto no `PATH` (ignora entradas relativas), não JGit. Repositório
+  dentro de `saves/<mundo>/.git`, identidade local `oficina-versoes <versoes@localhost>`,
+  `commit.gpgsign=false`, `core.autocrlf=false`, `core.filemode=false`; `session.lock` excluído
+  em `.git/info/exclude` (não vira commit). Nome da versão validado antes de criar o repositório
+  (não vazio, uma linha sem controle, até 200 caracteres).
+- **Segurança do repositório:** o mod só usa um `.git` criado por ele (marcador
+  `.git/versoes-oficina`); `.git` estranho, symlink ou config fora de `[core]`/`[user]`/`[commit]`
+  é recusado. Todo comando passa `-c core.hooksPath=<dir vazio do mod> -c core.worktree=<mundo>
+  -c core.fsmonitor=false -c core.excludesFile=<exclude do mod> -c core.attributesFile=<vazio>`,
+  e o commit usa `--no-verify`; hooks/filtros do mundo não executam. O `add` é
+  `git add -A --force -- . ':(exclude)session.lock'`, para `.gitignore`/excludes do sistema não
+  esconderem arquivos do mundo. O restore recusa com `session.lock` preso por outro processo
+  (`FileChannel.tryLock`).
 - **Snapshot:** no esqueleto, `/versoes salvar <nome>` chama `saveEverything(false, true, true)` e
   roda o git na thread do servidor (o jogo congela durante o commit); a pausa de saves
   automáticos via mixin e o trabalho em background ficam para a próxima fatia.
@@ -52,8 +61,12 @@ Busca de pronto (passo 0) em 2026-12-29:
 - **Telas:** botão **Versões** na tela inicial (lista os mundos de `saves/` com `level.dat` e
   abre a linha do tempo) e no menu de pausa do singleplayer (linha do tempo do mundo atual).
   Vocabulário: "Versão", "Versões guardadas", "Guardar versão agora", "Voltar para esta versão".
+  As listas são carregadas em thread virtual (a tela mostra "Carregando...") e erros voltam
+  para a tela com botão de sair; cores usam ARGB opaco (`VersoesColors`).
 - **Comando:** `/versoes`, `/versoes salvar <nome>`, `/versoes lista`, registrado só quando a
-  seleção inclui o servidor integrado (`selection.includeIntegrated`), ou seja, singleplayer.
+  seleção inclui o servidor integrado e restrito ao jogador sozinho no singleplayer
+  (`getPlayer() != null`, não dedicado, `getPlayerList().getPlayers().size() == 1`); em LAN com
+  convidados ninguém executa.
 
 ## Alternativas descartadas
 
@@ -73,6 +86,10 @@ Busca de pronto (passo 0) em 2026-12-29:
 
 - O `git` precisa estar no `PATH` do processo do Minecraft. Se um dia o mod for distribuído para
   quem não tem git, reavaliar (JGit ou exigir git documentado).
+- Mundo ou pasta `saves/` que seja symlink não aparece na tela (decisão de segurança); um mundo
+  com `.git` de outro programa é recusado até o `.git` ser movido/apagado. Editar o
+  `.git/config` para adicionar seções além de `[core]`/`[user]`/`[commit]` faz o mod recusar o
+  repositório.
 - O `mod.yml` é um workflow novo; o check `versoes` não é obrigatório na ruleset `protect-main`
   até decisão do dono.
 - `SPEC.md` e `OVERVIEW.md` passam a citar `mods/versoes/`; integração no pack/Pages e no

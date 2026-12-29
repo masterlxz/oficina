@@ -142,31 +142,38 @@ public final class VersoesHistoricoScreen extends Screen {
 	private void startLoading() {
 		loading = true;
 		Minecraft client = this.minecraft;
-		Thread.ofVirtual().start(() -> {
-			List<Snapshot> result = List.of();
-			String error = null;
-			try {
-				result = new SnapshotStore(worldDir).listSnapshots();
-			} catch (Throwable t) {
-				VersoesMod.LOGGER.error("Falha ao listar versões de {}", worldDir, t);
-				error = VersionText.error(t);
-			}
-			List<Snapshot> finalResult = result;
-			String finalError = error;
-			try {
-				client.execute(() -> {
-					if (client.gui.screen() == this) {
-						snapshots = finalResult;
-						loadError = finalError;
-						loaded = true;
-						loading = false;
-						rebuildWidgets();
-					}
-				});
-			} catch (RuntimeException e) {
-				VersoesMod.LOGGER.warn("Tela de versões fechada antes de carregar", e);
-			}
-		});
+		try {
+			Thread.ofVirtual().start(() -> {
+				List<Snapshot> result = List.of();
+				String error = null;
+				try {
+					result = new SnapshotStore(worldDir).listSnapshots();
+				} catch (Throwable t) {
+					VersoesMod.LOGGER.error("Falha ao listar versões de {}", worldDir, t);
+					error = VersionText.error(t);
+				}
+				List<Snapshot> finalResult = result;
+				String finalError = error;
+				try {
+					client.execute(() -> {
+						if (client.gui.screen() == this) {
+							snapshots = finalResult;
+							loadError = finalError;
+							loaded = true;
+							loading = false;
+							rebuildWidgets();
+						}
+					});
+				} catch (RuntimeException e) {
+					VersoesMod.LOGGER.warn("Tela de versões fechada antes de carregar", e);
+				}
+			});
+		} catch (Throwable t) {
+			VersoesMod.LOGGER.error("Não consegui iniciar a leitura das versões", t);
+			loading = false;
+			loaded = true;
+			loadError = VersionText.error(t);
+		}
 	}
 
 	private int totalPages() {
@@ -183,38 +190,46 @@ public final class VersoesHistoricoScreen extends Screen {
 		messageError = false;
 		rebuildWidgets();
 		Minecraft client = this.minecraft;
-		Thread.ofVirtual().start(() -> {
-			String result;
-			boolean error = false;
-			try {
-				RestoreResult restored = new SnapshotStore(worldDir).restoreSnapshot(target.hash());
-				String shownName = VersionText.truncate(target.message(), 60);
-				if (restored.alreadyAtTarget()) {
-					result = "O mundo já estava igual à versão \"" + shownName + "\".";
-				} else if (restored.backupHash().isPresent()) {
-					result = "Mundo voltado para \"" + shownName + "\". O estado anterior foi guardado como a versão \""
-							+ VersionText.truncate(restored.backupName(), 60) + "\".";
-				} else {
-					result = "Mundo voltado para \"" + shownName
-							+ "\". O estado anterior já estava guardado na linha do tempo.";
-				}
-			} catch (Throwable t) {
-				VersoesMod.LOGGER.error("Falha ao voltar o mundo para a versão {}", target.hash(), t);
-				error = true;
-				result = "Não foi possível voltar: " + VersionText.error(t);
-			}
-			String finalResult = result;
-			boolean finalError = error;
-			try {
-				client.execute(() -> {
-					if (client.gui.screen() == this) {
-						client.setScreenAndShow(new VersoesHistoricoScreen(parent, worldDir, worldClosed, finalResult, finalError));
+		try {
+			Thread.ofVirtual().start(() -> {
+				String result;
+				boolean error = false;
+				try {
+					RestoreResult restored = new SnapshotStore(worldDir).restoreSnapshot(target.hash());
+					String shownName = VersionText.truncate(target.message(), 60);
+					if (restored.alreadyAtTarget()) {
+						result = "O mundo já estava igual à versão \"" + shownName + "\".";
+					} else if (restored.backupHash().isPresent()) {
+						result = "Mundo voltado para \"" + shownName + "\". O estado anterior foi guardado como a versão \""
+								+ VersionText.truncate(restored.backupName(), 60) + "\".";
+					} else {
+						result = "Mundo voltado para \"" + shownName
+								+ "\". O estado anterior já estava guardado na linha do tempo.";
 					}
-				});
-			} catch (RuntimeException e) {
-				VersoesMod.LOGGER.warn("Jogo fechando; resultado da volta descartado", e);
-			}
-		});
+				} catch (Throwable t) {
+					VersoesMod.LOGGER.error("Falha ao voltar o mundo para a versão {}", target.hash(), t);
+					error = true;
+					result = "Não foi possível voltar: " + VersionText.error(t);
+				}
+				String finalResult = result;
+				boolean finalError = error;
+				try {
+					client.execute(() -> {
+						if (client.gui.screen() == this) {
+							client.setScreenAndShow(new VersoesHistoricoScreen(parent, worldDir, worldClosed, finalResult, finalError));
+						}
+					});
+				} catch (RuntimeException e) {
+					VersoesMod.LOGGER.warn("Jogo fechando; resultado da volta descartado", e);
+				}
+			});
+		} catch (Throwable t) {
+			VersoesMod.LOGGER.error("Não consegui iniciar a volta para a versão {}", target.hash(), t);
+			busy = false;
+			message = "Não foi possível começar a voltar: " + VersionText.error(t);
+			messageError = true;
+			rebuildWidgets();
+		}
 	}
 
 	private String fitRow(String text) {
