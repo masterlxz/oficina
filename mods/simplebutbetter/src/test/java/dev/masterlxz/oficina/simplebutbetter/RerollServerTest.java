@@ -333,7 +333,7 @@ class RerollServerTest {
 
 		@SuppressWarnings("unchecked")
 		static Holder<VillagerProfession> profession(ResourceKey<VillagerProfession> key) {
-			Holder<VillagerProfession> holder = mock(Holder.class);
+			Holder.Reference<VillagerProfession> holder = mock(Holder.Reference.class);
 			when(holder.unwrapKey()).thenReturn(Optional.ofNullable(key));
 			return holder;
 		}
