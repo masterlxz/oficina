@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 class PendingRestoreApplierTest {
 	@TempDir
@@ -100,6 +102,28 @@ class PendingRestoreApplierTest {
 		assertTrue(Files.exists(pendingFile));
 		assertEquals("new world", read(worldDir.resolve("level.dat")));
 		assertEquals("Later", store.listCheckpoints().get(0).message());
+	}
+
+	@Test
+	void restoreAppliedButPendingCleanupFailureReportsItAndKeepsPending() throws Exception {
+		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "chmod test is POSIX only");
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String baseHash = store.saveCheckpoint("Base").orElseThrow();
+		write(worldDir.resolve("level.dat"), "new world");
+		PendingRestore.write(pendingFile, baseHash);
+		Path directory = pendingFile.getParent();
+		var original = Files.getPosixFilePermissions(directory);
+		try {
+			Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("r-xr-xr-x"));
+			assumeFalse(Files.isWritable(directory), "root ignores directory permissions");
+			IOException error = assertThrows(IOException.class,
+					() -> PendingRestoreApplier.apply(worldDir, pendingFile));
+			assertTrue(error.getMessage().contains("Restore applied, but could not delete pending restore file"));
+			assertEquals("world", read(worldDir.resolve("level.dat")));
+			assertTrue(Files.exists(pendingFile));
+		} finally {
+			Files.setPosixFilePermissions(directory, original);
+		}
 	}
 
 	@Test

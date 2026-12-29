@@ -3,8 +3,10 @@ package dev.masterlxz.oficina.checkpoint;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Optional;
 
@@ -12,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 class PendingRestoreTest {
 	private static final String HASH = "0123456789abcdef0123456789abcdef01234567";
@@ -75,6 +78,7 @@ class PendingRestoreTest {
 
 	@Test
 	void writeRejectsSymlinkOrDirectoryTargetAndTemp() throws Exception {
+		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "symlink test is POSIX only");
 		Path symlinkTarget = PendingRestore.path(root.resolve("symlink-target"));
 		Files.createDirectories(symlinkTarget.getParent());
 		Path realTarget = root.resolve("real-target.txt");
@@ -97,6 +101,7 @@ class PendingRestoreTest {
 
 	@Test
 	void readRejectsSymlinkDirectoryAndOversizedFile() throws Exception {
+		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "symlink test is POSIX only");
 		Path symlinkDir = root.resolve("symlink-server");
 		Path symlinkFile = PendingRestore.path(symlinkDir);
 		Files.createDirectories(symlinkFile.getParent());
@@ -113,6 +118,72 @@ class PendingRestoreTest {
 		Files.createDirectories(bigFile.getParent());
 		Files.writeString(bigFile, "x".repeat(257));
 		assertThrows(IllegalArgumentException.class, () -> PendingRestore.read(bigFile));
+	}
+
+	@Test
+	void deleteRejectsSymlinkAndDirectory() throws Exception {
+		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "symlink test is POSIX only");
+		Path symlinkDir = root.resolve("delete-symlink");
+		Path symlinkFile = PendingRestore.path(symlinkDir);
+		Files.createDirectories(symlinkFile.getParent());
+		Path real = root.resolve("real-delete-target.txt");
+		Files.writeString(real, "keep");
+		Files.createSymbolicLink(symlinkFile, real);
+		assertThrows(IllegalArgumentException.class, () -> PendingRestore.delete(symlinkFile));
+		assertTrue(Files.exists(real));
+		assertTrue(Files.isSymbolicLink(symlinkFile));
+
+		Path directory = PendingRestore.path(root.resolve("delete-dir"));
+		Files.createDirectories(directory);
+		assertThrows(IllegalArgumentException.class, () -> PendingRestore.delete(directory));
+		assertTrue(Files.isDirectory(directory));
+	}
+
+	@Test
+	void readPropagatesPermissionErrorInsteadOfReturningEmpty() throws Exception {
+		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "chmod test is POSIX only");
+		Path file = PendingRestore.path(root);
+		PendingRestore.write(file, HASH);
+		var original = Files.getPosixFilePermissions(file);
+		try {
+			Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("---------"));
+			assumeFalse(Files.isReadable(file), "root ignores file permissions");
+			assertThrows(IOException.class, () -> PendingRestore.read(file));
+		} finally {
+			if (Files.exists(file)) {
+				Files.setPosixFilePermissions(file, original);
+			}
+		}
+	}
+
+	@Test
+	void writeOverwritesExistingRegularPendingFile() throws Exception {
+		Path file = PendingRestore.path(root);
+		PendingRestore.write(file, HASH);
+		String otherHash = "f".repeat(40);
+
+		PendingRestore.write(file, otherHash);
+
+		assertEquals(Optional.of(new PendingRestore(otherHash)), PendingRestore.read(file));
+		assertFalse(Files.exists(file.resolveSibling(file.getFileName() + ".tmp")));
+	}
+
+	@Test
+	void writePropagatesPermissionErrorWhenParentIsReadOnly() throws Exception {
+		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "chmod test is POSIX only");
+		Path file = PendingRestore.path(root);
+		Path directory = file.getParent();
+		Files.createDirectories(directory);
+		var original = Files.getPosixFilePermissions(directory);
+		try {
+			Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("r-xr-xr-x"));
+			assumeFalse(Files.isWritable(directory), "root ignores directory permissions");
+			assertThrows(IOException.class, () -> PendingRestore.write(file, HASH));
+			assertFalse(Files.exists(file));
+			assertFalse(Files.exists(file.resolveSibling(file.getFileName() + ".tmp")));
+		} finally {
+			Files.setPosixFilePermissions(directory, original);
+		}
 	}
 
 	@Test

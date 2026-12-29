@@ -2,6 +2,61 @@
 
 > Mais recente no topo.
 
+### 2026-12-29 — Sessão 6 (mais testes da Etapa 1; sem servidor real ainda)
+
+- **Pedido**: o dono não vai testar no Crafty agora e pediu o máximo de testes possível
+  para evitar erros na Etapa 1.
+- **Feito** (branch `test/checkpoint-server-hardening`, PR #19): 13 testes novos (59 → 72):
+  `CheckpointCommandTest` (árvore do comando: save/list/help nos dois modos, argumento `name`
+  e executor; `restore` só no dedicado), `CheckpointServerTest` (gate dedicado/não dedicado
+  sem tocar pending/mundo; dedicado lê/aplica; pending corrompido ignorado no não dedicado e
+  rejeitado com `Invalid pending restore file.`), `PendingRestoreTest` (delete recusa symlink/
+  diretório; erro de permissão de leitura propaga em vez de virar vazio; erro de permissão de
+  escrita do pending; sobrescrita de pending regular sem sobrar `.tmp`), `PendingRestoreApplierTest`
+  (restore aplicado + falha ao apagar pending reporta e mantém pending/mundo restaurado) e
+  `CheckpointStoreTest` (rollback com git falso em JVM filha: falha de `read-tree` com rollback
+  ok, falha de `read-tree` com rollback falho, falha no `diff` do restore, falha no `commit` do
+  restore; PATH só no filho, timeout de 60 s, contagem de chamadas e conteúdo do mundo).
+  Para testar sem MinecraftServer, extraí `CheckpointCommand.buildCommandTree(boolean)` e
+  `CheckpointServer.readPending/applyPending(boolean, ...)`; o early return de
+  `isDedicatedServer()` continua no chamador antes dos getters de path (comportamento igual).
+- **Testes/CI**: os testes novos são caracterização da Etapa 1 (não houve implementação de
+  produção nesta sessão; a rodada vermelha de `d6371a4` foi na Sessão 5). Em `6bc1696` o CI
+  caiu 1 teste por expectativa errada (`CheckpointServerTest` esperava `Before going back`
+  quando não havia mudança pendente), corrigido em `f3743b3`; em `76f3e4a` caiu 1 por
+  asserção errada no nó (`save` sem executor; o executor está no argumento `name`), corrigido
+  em `c261e10`. `7ea5a70` verde em `Mod`/`Pack`/`CI Private Files` com 72 testes (runs
+  52591182914/52591182902/52591182873).
+- **Revisões**: `security-auditor` (`/tmp/opencode/oficina-pr19/relatorio-security.md` e
+  `relatorio-security-delta.md`) e `adversarial-reviewer`
+  (`/tmp/opencode/oficina-pr19/relatorio-adversarial.md` e `relatorio-adversarial-delta.md`):
+  sem achado crítico/importante no delta final; fechados guardas POSIX/root, timeouts de
+  `waitFor`/lookup de git, early return restaurado, asserts de argumento/executor, mensagem do
+  pending corrompido e comentário no teste de rollback falho. Limites conhecidos (não bugs):
+  as linhas de fiação `CheckpointCommand.register` (`selection.includeDedicated`) e
+  `CheckpointServer.onServerStarting/onServerStopped` (`server.isDedicatedServer()` + eventos
+  Fabric) não têm asserção; logs/catch de `CheckpointServer`, ramo `RuntimeException` do
+  delete do pending e fallback `AtomicMoveNotSupportedException` não têm teste; o hook real do
+  Minecraft continua não executado (P-10).
+- **Mutações** (PRs descartáveis #20–#24, fechados com `fechar-mutacoes.sh`):
+  `mut/m1-gate` (`9aa846f`) previu `nonDedicatedServerNeverReadsOrAppliesPending` → 1 falha
+  (52591231858); `mut/m2-command-tree` (`f065fcc`) previu
+  `dedicatedCommandTreeHasRestoreAndBothHaveSaveListHelp` → 1 falha (52591248685);
+  `mut/m3-rollback` (`f937fb6`) previu `restoreRollbackRestoresPreAttemptFilesWhenFirstReadTreeFails`,
+  `restoreReportsRollbackFailureWhenSecondReadTreeAlsoFails`,
+  `restoreCommitFailureRollsBackToPreAttemptFiles`, `restoreDiffFailureRollsBackToPreAttemptFiles`
+  → 4 falhas (52591266482); `mut/m4-delete-check` (`1061ce7`) previu
+  `deleteRejectsSymlinkAndDirectory` → 1 falha (52591284352);
+  `mut/m5-cleanup` (`0a0fd48`) previu
+  `restoreAppliedButPendingCleanupFailureReportsItAndKeepsPending` → 1 falha (52591301713).
+  Todas caíram exatamente nos testes previstos.
+- **Não verificado**: tudo que depende de servidor real (P-10: Crafty/Fabric 26.4.1,
+  `SERVER_STOPPED` após `storageSource.close()`, Restart/kill/timeout, permissão op/não-op em
+  runtime), Windows/macOS (testes POSIX pulam via `assume`), logs/ramos de erro citados acima,
+  Etapa 2 (tela remota via rede).
+- **Fica**: PR #19 para mesclar; instalar/testar no Crafty quando o dono quiser (P-10);
+  Etapa 2 depois.
+
 ### 2026-12-29 — Sessão 5 (mod `checkpoint` em servidor dedicado: Etapa 1)
 
 - **Pedido**: com o mundo rodando num servidor separado gerenciado pelo Crafty, o dono quer os

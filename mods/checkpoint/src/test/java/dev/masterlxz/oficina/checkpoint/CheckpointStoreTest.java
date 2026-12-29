@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -21,6 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class CheckpointStoreTest {
 	@TempDir
@@ -532,6 +535,175 @@ class CheckpointStoreTest {
 				System.out.flush();
 				System.in.read();
 			}
+		}
+	}
+
+	@Test
+	void restoreRollbackRestoresPreAttemptFilesWhenFirstReadTreeFails() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+		write(worldDir.resolve("level.dat"), "new world");
+		assertTrue(store.saveCheckpoint("Later").isPresent());
+		write(worldDir.resolve("level.dat"), "unsaved change");
+
+		String output = runRestoreWithFakeGit("read-tree", 1);
+
+		assertTrue(output.contains("ERR GitException: Could not apply checkpoint \"Base\"; the world was left as it was before the attempt."), output);
+		assertTrue(output.endsWith("\nCOUNT=2"), output);
+		assertEquals("unsaved change", read(worldDir.resolve("level.dat")));
+	}
+
+	@Test
+	void restoreReportsRollbackFailureWhenSecondReadTreeAlsoFails() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+		write(worldDir.resolve("level.dat"), "new world");
+		assertTrue(store.saveCheckpoint("Later").isPresent());
+		write(worldDir.resolve("level.dat"), "unsaved change");
+
+		String output = runRestoreWithFakeGit("read-tree", 2);
+
+		assertTrue(output.contains("ERR GitException: Going back failed and the previous state could not be restored."), output);
+		// The fake exits before running the real read-tree, so this test proves the error report
+		// and that rollback was attempted (COUNT=2), not that a failed rollback preserves files.
+		assertTrue(output.endsWith("\nCOUNT=2"), output);
+	}
+
+	@Test
+	void restoreCommitFailureRollsBackToPreAttemptFiles() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+		write(worldDir.resolve("level.dat"), "new world");
+		assertTrue(store.saveCheckpoint("Later").isPresent());
+		write(worldDir.resolve("level.dat"), "unsaved change");
+
+		String output = runRestoreWithFakeGit("commit-restore", 0);
+
+		assertTrue(output.contains("ERR GitException: Could not record the restore to \"Base\"; the world was left as it was before the attempt."), output);
+		assertEquals("unsaved change", read(worldDir.resolve("level.dat")));
+	}
+
+	@Test
+	void restoreDiffFailureRollsBackToPreAttemptFiles() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+		write(worldDir.resolve("level.dat"), "new world");
+		assertTrue(store.saveCheckpoint("Later").isPresent());
+		write(worldDir.resolve("level.dat"), "unsaved change");
+
+		String output = runRestoreWithFakeGit("diff-restore", 0);
+
+		assertTrue(output.contains("ERR GitException: Could not check the restore to \"Base\"; the world was left as it was before the attempt."), output);
+		assertEquals("unsaved change", read(worldDir.resolve("level.dat")));
+	}
+
+	private String runRestoreWithFakeGit(String mode, int failTimes) throws Exception {
+		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "fake git shell is POSIX only");
+		assumeTrue(Files.isExecutable(Path.of("/bin/bash")), "/bin/bash needed for fake git");
+		String realGit = realGitExecutable();
+		assumeFalse(realGit.isEmpty(), "git not found");
+		assumeTrue(Files.isExecutable(Path.of(realGit)), "git is not executable: " + realGit);
+		Path fakeDir = Files.createDirectories(root.resolve("fake-bin-" + mode + "-" + System.nanoTime()));
+		Path fakeGit = fakeDir.resolve("git");
+		Path countFile = root.resolve("fake-count-" + mode + "-" + System.nanoTime());
+		String script = "#!/bin/bash\n"
+				+ "args=(\"$@\")\n"
+				+ "i=0\n"
+				+ "while [ \"$i\" -lt \"${#args[@]}\" ]; do\n"
+				+ "  if [ \"${args[$i]}\" = \"-c\" ]; then i=$((i+2)); else break; fi\n"
+				+ "done\n"
+				+ "cmd=\"${args[$i]:-}\"\n"
+				+ "msg=\"\"\n"
+				+ "for ((j=0; j<${#args[@]}; j++)); do\n"
+				+ "  if [ \"${args[$j]}\" = \"-m\" ] && [ $((j+1)) -lt ${#args[@]} ]; then msg=\"${args[$((j+1))]}\"; fi\n"
+				+ "done\n"
+				+ "case \"${FAKE_MODE:-}\" in\n"
+				+ "  read-tree)\n"
+				+ "    if [ \"$cmd\" = \"read-tree\" ] && [ -n \"${FAKE_COUNT_FILE:-}\" ]; then\n"
+				+ "      n=0; if [ -f \"$FAKE_COUNT_FILE\" ]; then n=$(cat \"$FAKE_COUNT_FILE\"); fi\n"
+				+ "      n=$((n+1)); echo \"$n\" > \"$FAKE_COUNT_FILE\"\n"
+				+ "      if [ \"$n\" -le \"${FAKE_FAIL_TIMES:-0}\" ]; then echo \"fake read-tree failure $n\" >&2; exit 1; fi\n"
+				+ "    fi ;;\n"
+				+ "  commit-restore)\n"
+				+ "    if [ \"$cmd\" = \"commit\" ] && [ \"$msg\" = \"Back to: Base\" ]; then echo \"fake restore commit failure\" >&2; exit 1; fi ;;\n"
+				+ "  diff-restore)\n"
+				+ "    if [ \"$cmd\" = \"diff\" ]; then\n"
+				+ "      for a in \"${args[@]}\"; do if [ \"$a\" = \"HEAD\" ]; then echo \"fake restore diff failure\" >&2; exit 2; fi; done\n"
+				+ "    fi ;;\n"
+				+ "esac\n"
+				+ "exec \"" + realGit + "\" \"${args[@]}\"\n";
+		Files.writeString(fakeGit, script, StandardCharsets.UTF_8);
+		Files.setPosixFilePermissions(fakeGit, PosixFilePermissions.fromString("rwxr-xr-x"));
+		String javaBinary = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+		Path outputFile = root.resolve("runner-output-" + mode + "-" + System.nanoTime() + ".txt");
+		ProcessBuilder builder = new ProcessBuilder(javaBinary, "-cp", System.getProperty("java.class.path"),
+				RestoreRunner.class.getName(), worldDir.toString(), "Base");
+		builder.redirectErrorStream(true);
+		builder.redirectOutput(outputFile.toFile());
+		String oldPath = builder.environment().getOrDefault("PATH", "");
+		builder.environment().put("PATH", fakeDir + java.io.File.pathSeparator + oldPath);
+		builder.environment().put("FAKE_MODE", mode);
+		builder.environment().put("FAKE_COUNT_FILE", countFile.toString());
+		builder.environment().put("FAKE_FAIL_TIMES", Integer.toString(failTimes));
+		Process child = builder.start();
+		try {
+			boolean finished = child.waitFor(60, java.util.concurrent.TimeUnit.SECONDS);
+			String output = Files.exists(outputFile) ? Files.readString(outputFile, StandardCharsets.UTF_8) : "";
+			assertTrue(finished, "restore runner timed out; output=" + output);
+			int exit = child.exitValue();
+			assertEquals(0, exit, "runner failed: " + output);
+			String count = Files.exists(countFile) ? Files.readString(countFile, StandardCharsets.UTF_8).strip() : "0";
+			return output + "\nCOUNT=" + count;
+		} finally {
+			if (child.isAlive()) {
+				child.destroyForcibly();
+				child.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+			}
+		}
+	}
+
+	private static String realGitExecutable() throws Exception {
+		Path outputFile = Files.createTempFile("checkpoint-git-lookup-", ".txt");
+		try {
+			Process process = new ProcessBuilder("/bin/bash", "-c", "command -v git")
+					.redirectErrorStream(true)
+					.redirectOutput(outputFile.toFile())
+					.start();
+			try {
+				if (!process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) {
+					process.destroyForcibly();
+					process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+					return "";
+				}
+				String output = Files.readString(outputFile, StandardCharsets.UTF_8);
+				if (process.exitValue() != 0) {
+					return "";
+				}
+				return output.lines().findFirst().orElse("").strip();
+			} finally {
+				if (process.isAlive()) {
+					process.destroyForcibly();
+				}
+			}
+		} finally {
+			Files.deleteIfExists(outputFile);
+		}
+	}
+
+	public static final class RestoreRunner {
+		public static void main(String[] args) {
+			try {
+				RestoreResult result = new CheckpointStore(Path.of(args[0])).restoreCheckpoint(args[1]);
+				System.out.println("OK " + result.target().message());
+			} catch (Throwable t) {
+				System.out.println("ERR " + t.getClass().getSimpleName() + ": "
+						+ String.valueOf(t.getMessage()).replace('\n', ' '));
+			}
+			System.out.flush();
 		}
 	}
 
