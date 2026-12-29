@@ -11,9 +11,24 @@
   com base nas medições: Fabric estável; NeoForge beta; Forge sem versão recomendada em
   26.4.1), modularidade em pastas + perfis, GitHub Actions + Pages autorizados. Mods próprios em
   Java só se precisar.
-- **Feito** (em andamento): layout opção C aprovado; ADR 0001; auditoria de segurança do
-  commit inicial aplicada (email noreply, instalador fixado com hashes, qualificação da
-  confirmação de loader, aviso de "em construção").
-- **CI**: ainda nenhum rodou.
-- **Não verificado**: ver `PENDING.md` (P-01 a P-05).
-- **Fica**: preparar PRs de governança e do pack inicial; entregar comandos de merge ao dono.
+- **Feito**: repo público `masterlxz/oficina` criado (commit inicial `86edf3d`); secret
+  scanning/push protection, vulnerability alerts e relato privado ligados pela API; PR #1
+  (`fundacao-governanca`) com guard/template/SECURITY; PR #2 (`pack-inicial`) com compositor
+  Python, testes, pack inicial 26.4.1 (core Fabric API; `performance`: Sodium, Lithium,
+  ImmediatelyFast; `qol`: ModMenu, Placeholder API, Mouse Tweaks, Jade, AppleSkin; perfil
+  `padrao`) e workflow `Pack` + Pages. ADR 0001.
+- **Auditoria de segurança (commit inicial, 2026-12-29)**: email pessoal nos metadados →
+  reescrito o histórico para o noreply do GitHub; bootstrap baixava o instalador "latest" →
+  README e workflow passam a fixar `packwiz-installer.jar` v0.5.14 com
+  `--bootstrap-no-update --bootstrap-main-jar` e SHA-256 dos dois jars; SHA-256 sem instrução de
+  conferência → comando `sha256sum`/`Get-FileHash` no README; promessa de confirmação de
+  loader qualificada (P-03); README marcado "em construção" no commit inicial e atualizado no
+  PR #2. `project/` público mantido por ser o registro do workspace.
+- **CI**: PR #1 `CI Private Files` sucesso (run 52450312200). PR #2 rodada vermelha: `Pack`
+  falhou 30/30 testes do esqueleto (run 52450326439, commit `f77a758`); rodada verde: `Pack`
+  sucesso (run 52450586876, commit `cb4715a7`), deploy pulado por ser PR.
+- **Não verificado**: ver `PENDING.md` (P-01 a P-05); ruleset/meta de repo e Pages ainda a
+  ligar depois do merge do PR #1.
+- **Fica**: revisores (`security-auditor`/`adversarial-reviewer`) no PR #2; dono mescla PR #1 e
+  PR #2; depois ligar ruleset `protect-main` e Pages (source GitHub Actions) e conferir URL
+  pública.
