@@ -51,7 +51,7 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 		});
 	}
 
-	private static void updateButton(MerchantScreen screen, Button button) {
+	static void updateButton(MerchantScreen screen, Button button) {
 		int left = (screen.width - GUI_WIDTH) / 2;
 		int top = (screen.height - GUI_HEIGHT) / 2;
 		button.setPosition(left + 250, top + 6);
