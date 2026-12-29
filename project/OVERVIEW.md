@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-29 (Sessão 8)
+> Última atualização: 2026-12-29 (Sessão 9)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -17,7 +17,9 @@ testar no Crafty real (P-10) e a tela remota via rede é a Etapa 2. Na Sessão 7
 extras); a medição em jogo e os candidatos adiados ficam no P-11. A Sessão 8 criou o mod próprio
 `simplebutbetter` (`mods/simplebutbetter/`): botão-símbolo `⇄` na tela de troca para rerolar
 ofertas vanilhas de villager e wandering trader enquanto não houve troca, some quando travado;
-falta testar no Prism (P-12) e a seleção automática de troca/preço é fase futura.**
+na Sessão 9 ganhou 39 testes unitários com Mockito cobrindo `RerollServer`, botão, payload e alvos
+dos mixins (46 testes no total; 39 mutações derrubadas); falta testar no Prism (P-12) e a seleção
+automática de troca/preço é fase futura.**
 
 ## O que é
 

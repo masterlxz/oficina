@@ -2,6 +2,52 @@
 
 > Mais recente no topo.
 
+### 2026-12-29 — Sessão 9 (testes automatizados do `simplebutbetter`: RerollServer, botão, payload e alvos dos mixins)
+
+- **Pedido**: fechar a lacuna de testes da P-12 apontada na Sessão 8, com Mockito 5.18.0 só em
+  `testImplementation` (aprovado pelo dono), na mesma branch `feat/simplebutbetter-reroll` e PR #27.
+- **Feito**: `RerollServerTest` (26 testes com Mockito: menu/trader/jogador/`ServerLevel`,
+  profissão, nível/XP/ofertas usadas nas duas posições, cooldown por jogador e tick 0, recusa não
+  inicia cooldown, devolução das slots 0/1 como cópia e limpeza da slot 2 antes do reroll, ordem
+  `setOffers(null)`→`getOffers()` do villager, caminho do wandering trader com
+  `clear`→`updateTrades`→`updateSellItem`→`sendMerchantOffers` com nível 1 e valores do trader);
+  `SimpleButBetterClientTest` (7: posição/visibilidade/`active` do botão por nível, XP, XP
+  negativo, oferta usada na 1ª e na 2ª posição e sem ofertas); `RerollRequestPayloadTest` (3: id
+  literal `simplebutbetter:reroll`, `type()` e codec que não escreve/lê e devolve o singleton);
+  `MixinTargetsTest` (2: reflexão sobre `MerchantMenu.trader` e
+  `AbstractVillager.updateTrades(ServerLevel)` no jar real); `RerollRulesTest` ganhou tick 0 e XP
+  negativo. `MinecraftTestSupport` centraliza `SharedConstants.tryDetectVersion()` +
+  `Bootstrap.bootStrap()`; `SimpleButBetterClient.updateButton` passou a package-private;
+  `exceptionFormat='full'` no `testLogging`.
+- **Testes/CI**: os testes novos nasceram verdes (caracterização, sem rodada vermelha): 46 no job
+  `simplebutbetter` do run `Mod` 52622209350 (`Pack` 52622209401, `CI Private Files` 52622209371)
+  em `f0b7769`. Até chegar nele, 4 rodadas de ajuste: compilação (`containerId` final no
+  `AbstractContainerMenu`, `WanderingTrader` não tem `setOffers`), `Bootstrap` não rodado (25
+  falhas de `ExceptionInInitializerError`), `Holder` selado (mocado `Holder.Reference`) e um
+  `when(...).thenReturn(Setup.offers(...))` com stubbing aninhado no teste do `AbstractVillager`
+  genérico.
+- **Revisões**: `adversarial-reviewer` do delta
+  (`/tmp/opencode/oficina-sbb-tests/relatorio-adversarial-delta2.md`) apontou 11 itens importantes;
+  aplicados: `InOrder` completo no villager, efeitos colaterais nas recusas (`getOffers` uma vez,
+  `never` em `setOffers`/`sendMerchantOffers`/`invokeUpdateTrades`/`updateSellItem`), duas
+  combinações de `(showProgressBar, canRestock)`, ofertas frescas não vazias e usada na 1ª e 2ª
+  posição (servidor e cliente), cooldown no tick 0, `AbstractVillager` genérico, `Level` que não é
+  `ServerLevel`, payload com id literal/`type()`/`verifyNoInteractions` depois do decode,
+  `canShowButton` com XP negativo, limpeza do `LAST_REROLL_TICK` por `@BeforeEach` via reflexão e
+  helper de bootstrap. Limites conhecidos: `SimpleButBetterMod.onInitialize` e
+  `SimpleButBetterClient.onInitializeClient` (registro do receiver/eventos do botão) e a string
+  das anotações `@Accessor`/`@Invoker` não são exercitados pelos testes unitários;
+  `MixinTargetsTest` só prova que os membros existem no jar do Minecraft. `security-auditor` do
+  delta: sem achado crítico, alto ou médio (só observação de textos defasados, corrigida neste
+  PR); relatório em `/tmp/opencode/oficina-sbb-tests/relatorio-security-delta2.md`.
+- **Mutações**: 39 mutações em 39 PRs rascunho `mut/9-m01`..`mut/9-m39` (#28-#66, base
+  `feat/simplebutbetter-reroll`), todas derrubadas; 38 bateram a previsão por nome e a `9-m05`
+  (`anyOfferUsed` sempre false) derrubou também `refusedAttemptDoesNotStartCooldown`, além dos 4
+  previstos (a 1ª tentativa com oferta usada deixou de ser recusada). PRs fechados e branches
+  apagadas por `fechar-mutacoes.sh`; nenhum sobrevivente.
+- **Não verificado**: execução real no Prism 26.4.1 (mixins aplicados, botão/símbolo, reroll,
+  itens, servidor dedicado) — segue na P-12.
+
 ### 2026-12-29 — Sessão 8 (mod `simplebutbetter`: botão-símbolo de reroll de trocas)
 
 - **Pedido**: o dono quer o mod próprio `simplebutbetter` para pequenas conveniências sem mudar

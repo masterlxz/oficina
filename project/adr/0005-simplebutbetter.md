@@ -88,14 +88,19 @@ Nenhum é “um botão, só isso, villager + wandering trader, some quando trava
   accessors/invokers precisam continuar batendo com os nomes Mojang de 26.4.1; quebra futura do
   Minecraft aparece no CI/runtime.
 - O comportamento em jogo (botão, reroll de villager e wandering trader, devolução de itens) só
-  será medido no Prism; o CI cobre compilação e regras puras JUnit.
+  será medido no Prism. O CI cobre compilação e testes unitários JUnit (a partir da Sessão 9 com
+  Mockito): regras puras, `RerollServer` (trava, cooldown, slots, caminhos de villager e wandering
+  trader), `updateButton`, payload e existência dos membros de mixin no jar; os entrypoints
+  (`onInitialize`/`onInitializeClient`) e o comportamento real do Minecraft ficam fora dos mocks.
 - O jar é manual como o `checkpoint`; publicar no pack/Modrinth fica para uma decisão futura.
 
 ## Não verificado
 
 - Execução real no Prism/Minecraft 26.4.1: carregamento dos mixins, aparecimento/sumida do
   botão, reroll de villager e wandering trader, devolução de itens das slots, atualização da
-  tela e comportamento em servidor dedicado.
+  tela e comportamento em servidor dedicado. Os testes unitários não exercitam a fiação dos
+  entrypoints (`SimpleButBetterMod.onInitialize`, `SimpleButBetterClient.onInitializeClient`) nem
+  o texto das anotações `@Accessor`/`@Invoker`.
 - Compatibilidade com outros mods que mexem em `MerchantScreen`/`Villager` (ex.: Trade Cycling,
   VillagerCycle) — não testada.
 - Glifo `⇄` no fonte padrão do Minecraft (se não renderizar, trocar o texto/ícone numa fatia
