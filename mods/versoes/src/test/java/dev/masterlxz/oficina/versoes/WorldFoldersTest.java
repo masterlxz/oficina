@@ -49,7 +49,7 @@ class WorldFoldersTest {
 	}
 
 	@Test
-	void missingSavesDirReturnsEmpty() {
+	void missingSavesDirReturnsEmpty() throws Exception {
 		assertTrue(WorldFolders.list(savesDir.resolve("nao-existe")).isEmpty());
 	}
 }
