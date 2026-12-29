@@ -7,6 +7,9 @@
     "MerchantMenuAccessor",
     "AbstractVillagerAccessor"
   ],
+  "client": [
+    "MerchantScreenAccessor"
+  ],
   "injectors": {
     "defaultRequire": 1
   }

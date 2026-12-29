@@ -1,5 +1,6 @@
 package dev.masterlxz.oficina.simplebutbetter;
 
+import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.npc.villager.AbstractVillager;
 import net.minecraft.world.inventory.MerchantMenu;
@@ -30,5 +31,13 @@ class MixinTargetsTest {
 	void abstractVillagerHasUpdateTradesMethodUsedByInvoker() throws Exception {
 		Method updateTrades = AbstractVillager.class.getDeclaredMethod("updateTrades", ServerLevel.class);
 		assertEquals(void.class, updateTrades.getReturnType());
+	}
+
+	@Test
+	void merchantScreenHasSelectionFieldsUsedByClientAccessor() throws Exception {
+		Field selectedOfferIndex = MerchantScreen.class.getDeclaredField("selectedOfferIndex");
+		assertEquals(int.class, selectedOfferIndex.getType());
+		Field hasSelectedTrade = MerchantScreen.class.getDeclaredField("hasSelectedTrade");
+		assertEquals(boolean.class, hasSelectedTrade.getType());
 	}
 }
