@@ -58,7 +58,6 @@ public final class RerollServer {
 			normal.getOffers();
 		} else if (villager instanceof WanderingTrader wandering) {
 			MerchantOffers offers = wandering.getOffers();
-			offers.clear();
 			((AbstractVillagerAccessor) wandering).invokeUpdateTrades(level);
 			menu.updateSellItem();
 			// The server MerchantMenu keeps 0/false defaults; vanilla opens wandering traders at level 1.
