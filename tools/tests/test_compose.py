@@ -630,7 +630,8 @@ class BuildTests(ComposeTestCase):
         if log is not None:
             log_line = (
                 f"with open({str(log)!r}, 'a', encoding='utf-8') as log_fh:\n"
-                "    log_fh.write(str(root) + '\\n')"
+                "    files = ','.join(sorted(p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file()))\n"
+                "    log_fh.write(str(root) + '\\t' + files + '\\n')"
             )
             script = script.replace(
                 "root = pathlib.Path.cwd()",
@@ -715,10 +716,19 @@ class BuildTests(ComposeTestCase):
         self.assertEqual(list(first), [self.root.resolve() / "_site" / "v" / "26.4.1" / "padrao"])
         self.assertTrue((self.root / "_site" / "v" / "26.4.1" / "padrao" / "index.toml").is_file())
         self.assertTrue((self.root / "_site" / compose.OUT_MARKER).is_file())
-        calls = [Path(line).name for line in log.read_text(encoding="utf-8").splitlines()]
-        self.assertIn("core", calls)
-        self.assertIn("core-performance", calls)
-        self.assertIn("padrao", calls)
+        by_name: dict[str, list[set[str]]] = {}
+        for line in log.read_text(encoding="utf-8").splitlines():
+            root_text, files_text = line.split("\t", 1)
+            files = set(files_text.split(",")) if files_text else set()
+            by_name.setdefault(Path(root_text).name, []).append(files)
+        self.assertTrue(by_name["core"])
+        self.assertTrue(all("mods/sodium.pw.toml" not in files for files in by_name["core"]))
+        self.assertTrue(by_name["core-performance"])
+        self.assertTrue(
+            all("mods/sodium.pw.toml" in files for files in by_name["core-performance"])
+        )
+        self.assertTrue(by_name["padrao"])
+        self.assertTrue(all("mods/sodium.pw.toml" not in files for files in by_name["padrao"]))
         second = compose.build_all(self.root, str(fake), self.root / "_site")
         self.assertEqual(first, second)
 

@@ -39,7 +39,7 @@ jobs:
 
       - name: Nenhum .jar rastreado no repo
         run: |
-          jars=$(git ls-files '*.jar')
+          jars=$(git ls-files | LC_ALL=C grep -iE '\.jar$' || true)
           if [ -n "$jars" ]; then
             echo "::error::Jar de terceiro não pode ser rastreado no repo:"
             echo "$jars"
