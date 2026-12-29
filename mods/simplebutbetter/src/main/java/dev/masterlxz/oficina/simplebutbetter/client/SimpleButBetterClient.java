@@ -70,7 +70,7 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 	private static boolean anyOfferUsed(MerchantOffers offers) {
 		for (MerchantOffer offer : offers) {
 			if (offer.getUses() > 0) {
-				return true;
+				return false;
 			}
 		}
 		return false;
