@@ -34,9 +34,11 @@
 - **CI**: PR #1 `CI Private Files` sucesso (runs 52450312200 e 52451330877 no head `7f86ef9`).
   PR #2 rodada vermelha: `Pack` falhou 30/30 testes do esqueleto (run 52450326439, commit
   `f77a758`); verde com o pack inicial (run 52450586876, `cb4715a7`); verde após revisões
-  (run 52452075054, `020be49`, 65 testes, matriz e determinismo; deploy pulado por ser PR).
-- **Não verificado**: ver `PENDING.md` (P-01 a P-05); ruleset/meta de repo e Pages ainda a
-  ligar depois do merge do PR #1.
+  (run 52452075054, `020be49`, 65 testes); delta final de testes/workflow no commit `c4b762e`
+  com `Pack` verde (run 52453175504, 68 testes, matriz provada pelo conteúdo, `.jar` sem caixa;
+  deploy pulado por ser PR). Commits seguintes só de registro/doc repetem o mesmo `Pack`.
+- **Não verificado**: ver `PENDING.md` (P-01 a P-05); o job `deploy` do Pages nunca rodou (só
+  roda na `main`, e o Pages ainda vai ser habilitado); ruleset/meta de repo ainda não ligados.
 - **Fica**: dono mescla PR #1 e PR #2; depois ligar ruleset `protect-main` e Pages (source
   GitHub Actions), acompanhar o primeiro `deploy` na `main` e conferir a URL pública; registrar
-  o resultado no `SESSIONS.md`/`PENDING.md`.
+  o resultado real no `SESSIONS.md`/`PENDING.md`.
