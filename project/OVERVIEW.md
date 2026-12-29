@@ -1,13 +1,15 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-29 (Sessão 2)
+> Última atualização: 2026-12-29 (Sessão 3)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
-(ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `versoes`
-(`mods/versoes/`) tem comando `/versoes salvar`/`lista`, telas (tela inicial e pausa) e restore
-com o mundo fechado, compilando e testado no CI (31 testes) e o fluxo básico testado pelo dono
-no Prism 12.0.0. Falta o primeiro uso do pack no Prism (P-01), as medições do mod (P-06/P-07) e
-a passagem do mod/interface para inglês (P-08).**
+(ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
+(`mods/checkpoint/`, renomeado e traduzido para inglês na Sessão 3) tem comando `/checkpoint
+save|list`, linha do tempo vertical nas telas (tela inicial e pausa) e restore com o mundo
+fechado, compilando e testado no CI. O fluxo básico da versão anterior foi testado pelo dono no
+Prism 12.0.0; a tela nova de linha do tempo ainda precisa ser vista no jogo real. Falta o
+primeiro uso do pack no Prism (P-01), as medições do mod (P-06/P-07) e a conferência do nome
+para publicação (P-09).**
 
 ## O que é
 
@@ -31,12 +33,15 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
   ImmediatelyFast) e `qol` (ModMenu, Placeholder API, Mouse Tweaks, Jade, AppleSkin); perfil
   `padrao` = os dois. Instalador fixado: bootstrap v0.0.3 + `packwiz-installer.jar` v0.5.14
   com `--bootstrap-no-update --bootstrap-main-jar` e hashes no README.
-- **Mod próprio `versoes` (ADR 0002):** código em `mods/versoes/` (Gradle/Fabric Loom, Java 25);
-  versionamento linear com `git` do sistema dentro de `saves/<mundo>/.git`, sem branches;
-  comandos `/versoes salvar <nome>`/`lista`, telas em tela inicial e menu de pausa e restore
-  com o mundo fechado (salva a versão atual antes e registra a volta como versão nova); o jar
-  sai como artefato do workflow `Mod` e é copiado à mão para a instância no Prism. Falta
-  exercitar no jogo real (P-06).
+- **Mod próprio `checkpoint` (ADR 0002, ADR 0003):** código em `mods/checkpoint/`
+  (Gradle/Fabric Loom, Java 25); versionamento linear com `git` do sistema dentro de
+  `saves/<mundo>/.git`, sem branches; comandos `/checkpoint save <nome>`/`list`/`help`, linha
+  do tempo vertical nas telas (tela inicial e menu de pausa; mais recente no topo, seleção por
+  clique, `Current`) e restore com o mundo fechado (salva o estado atual antes como
+  checkpoint e registra a volta como checkpoint novo); interface e código em inglês; o jar sai
+  como artefato do workflow `Mod` (`checkpoint-jar`) e é copiado à mão para a instância no
+  Prism. Mundos com `.git` da versão anterior (`versoes`) continuam abrindo. Falta exercitar a
+  tela nova no jogo real (P-06).
 
 ## Stack
 
@@ -50,5 +55,5 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
 ## Fora de escopo agora
 
 `.mrpack`, zip pronto de instância Prism, texturas nossas (módulo `visual`), outras versões do
-Minecraft, servidor; entregar o jar do `versoes` pelo pack ou Modrinth; restaurar direto pelo
+Minecraft, servidor; entregar o jar do `checkpoint` pelo pack ou Modrinth; restaurar direto pelo
 menu de pausa sem sair do mundo.

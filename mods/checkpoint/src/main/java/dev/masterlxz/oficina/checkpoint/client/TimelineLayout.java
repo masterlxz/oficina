@@ -14,34 +14,53 @@ public final class TimelineLayout {
 	}
 
 	public static int totalPages(int count) {
-		return 1;
+		return Math.max(1, (count + PER_PAGE - 1) / PER_PAGE);
 	}
 
 	public static int clampPage(int page, int count) {
-		return 0;
+		int max = totalPages(count) - 1;
+		if (page < 0) {
+			return 0;
+		}
+		return Math.min(page, max);
 	}
 
 	public static int pageStart(int page, int count) {
-		return 0;
+		return clampPage(page, count) * PER_PAGE;
 	}
 
 	public static int pageEnd(int page, int count) {
-		return 0;
+		return Math.min(count, pageStart(page, count) + PER_PAGE);
 	}
 
 	public static int rowY(int row) {
-		return 0;
+		return ROW_START + row * ROW_HEIGHT;
 	}
 
 	public static int cardRight(int screenWidth) {
-		return 0;
+		return screenWidth - CARD_RIGHT_MARGIN;
 	}
 
 	public static int nodeY(int row) {
-		return 0;
+		return rowY(row) + CARD_HEIGHT / 2;
 	}
 
 	public static int hitTest(int screenWidth, int count, int page, double mouseX, double mouseY) {
+		if (count <= 0) {
+			return -1;
+		}
+		int clamped = clampPage(page, count);
+		int start = pageStart(clamped, count);
+		int end = pageEnd(clamped, count);
+		if (mouseX < CARD_LEFT || mouseX >= cardRight(screenWidth)) {
+			return -1;
+		}
+		for (int i = start; i < end; i++) {
+			int y = rowY(i - start);
+			if (mouseY >= y && mouseY < y + CARD_HEIGHT) {
+				return i;
+			}
+		}
 		return -1;
 	}
 }

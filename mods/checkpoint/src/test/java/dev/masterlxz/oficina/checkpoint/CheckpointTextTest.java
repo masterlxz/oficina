@@ -49,12 +49,13 @@ class CheckpointTextTest {
 
 		String current = CheckpointText.subtitle(checkpoint, true);
 		String older = CheckpointText.subtitle(checkpoint, false);
+		String shownDate = CheckpointText.date(checkpoint.date());
 
 		assertTrue(current.startsWith("Current — "));
 		assertFalse(older.startsWith("Current"));
-		assertTrue(current.contains("2026-12-29"));
+		assertTrue(current.contains(shownDate));
 		assertTrue(current.contains("0123456"));
-		assertTrue(older.contains("2026-12-29"));
+		assertTrue(older.contains(shownDate));
 		assertTrue(older.contains("0123456"));
 		assertEquals("0123456", CheckpointText.shortHash(checkpoint.hash()));
 	}
