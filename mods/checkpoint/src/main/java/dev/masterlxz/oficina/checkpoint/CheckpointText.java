@@ -79,6 +79,6 @@ public final class CheckpointText {
 
 	public static String subtitle(Checkpoint checkpoint, boolean current) {
 		String base = date(checkpoint.date()) + " — " + shortHash(checkpoint.hash());
-		return current ? "Current — " + base : base;
+		return base;
 	}
 }
