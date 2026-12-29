@@ -131,7 +131,8 @@ class RerollServerTest {
 	void abstractVillagerThatIsNeitherVillagerNorWanderingTraderIsIgnored() {
 		Setup setup = new Setup();
 		AbstractVillager villager = mock(AbstractVillager.class);
-		when(villager.getOffers()).thenReturn(Setup.offers(0));
+		MerchantOffers offers = Setup.offers(0);
+		when(villager.getOffers()).thenReturn(offers);
 		when(villager.getTradingPlayer()).thenReturn(setup.player);
 		when(villager.level()).thenReturn(setup.serverLevel);
 		when(setup.menuAccessor().getTrader()).thenReturn(villager);
