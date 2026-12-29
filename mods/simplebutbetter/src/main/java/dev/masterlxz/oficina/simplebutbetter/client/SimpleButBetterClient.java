@@ -163,7 +163,6 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 	static boolean toggleAuto(ScreenState state, MerchantScreen screen) {
 		if (state.auto.isActive()) {
 			state.auto.stop();
-			return false;
 		}
 
 		MerchantMenu menu = screen.getMenu();
