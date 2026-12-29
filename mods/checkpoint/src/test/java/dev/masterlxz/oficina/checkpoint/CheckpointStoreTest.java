@@ -547,7 +547,7 @@ class CheckpointStoreTest {
 		assertTrue(store.saveCheckpoint("Later").isPresent());
 		write(worldDir.resolve("level.dat"), "unsaved change");
 
-		String output = runRestoreWithFakeGit(1);
+		String output = runRestoreWithFakeGit("read-tree", 1);
 
 		assertTrue(output.contains("ERR GitException: Could not apply checkpoint \"Base\"; the world was left as it was before the attempt."), output);
 		assertTrue(output.contains("COUNT=2"), output);
@@ -563,21 +563,51 @@ class CheckpointStoreTest {
 		assertTrue(store.saveCheckpoint("Later").isPresent());
 		write(worldDir.resolve("level.dat"), "unsaved change");
 
-		String output = runRestoreWithFakeGit(2);
+		String output = runRestoreWithFakeGit("read-tree", 2);
 
 		assertTrue(output.contains("ERR GitException: Going back failed and the previous state could not be restored."), output);
 		assertTrue(output.contains("COUNT=2"), output);
 		assertEquals("unsaved change", read(worldDir.resolve("level.dat")));
 	}
 
-	private String runRestoreWithFakeGit(int failTimes) throws Exception {
+	@Test
+	void restoreCommitFailureRollsBackToPreAttemptFiles() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+		write(worldDir.resolve("level.dat"), "new world");
+		assertTrue(store.saveCheckpoint("Later").isPresent());
+		write(worldDir.resolve("level.dat"), "unsaved change");
+
+		String output = runRestoreWithFakeGit("commit-restore", 0);
+
+		assertTrue(output.contains("ERR GitException: Could not record the restore to \"Base\"; the world was left as it was before the attempt."), output);
+		assertEquals("unsaved change", read(worldDir.resolve("level.dat")));
+	}
+
+	@Test
+	void restoreDiffFailureRollsBackToPreAttemptFiles() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+		write(worldDir.resolve("level.dat"), "new world");
+		assertTrue(store.saveCheckpoint("Later").isPresent());
+		write(worldDir.resolve("level.dat"), "unsaved change");
+
+		String output = runRestoreWithFakeGit("diff-restore", 0);
+
+		assertTrue(output.contains("ERR GitException: Could not check the restore to \"Base\"; the world was left as it was before the attempt."), output);
+		assertEquals("unsaved change", read(worldDir.resolve("level.dat")));
+	}
+
+	private String runRestoreWithFakeGit(String mode, int failTimes) throws Exception {
 		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "fake git shell is POSIX only");
 		String realGit = realGitExecutable();
 		assumeFalse(realGit.isEmpty(), "git not found");
 		assumeTrue(Files.isExecutable(Path.of(realGit)), "git is not executable: " + realGit);
-		Path fakeDir = Files.createDirectories(root.resolve("fake-bin-" + failTimes + "-" + System.nanoTime()));
+		Path fakeDir = Files.createDirectories(root.resolve("fake-bin-" + mode + "-" + System.nanoTime()));
 		Path fakeGit = fakeDir.resolve("git");
-		Path countFile = root.resolve("fake-count-" + failTimes + "-" + System.nanoTime());
+		Path countFile = root.resolve("fake-count-" + mode + "-" + System.nanoTime());
 		String script = "#!/bin/bash\n"
 				+ "args=(\"$@\")\n"
 				+ "i=0\n"
@@ -585,11 +615,24 @@ class CheckpointStoreTest {
 				+ "  if [ \"${args[$i]}\" = \"-c\" ]; then i=$((i+2)); else break; fi\n"
 				+ "done\n"
 				+ "cmd=\"${args[$i]:-}\"\n"
-				+ "if [ \"$cmd\" = \"read-tree\" ] && [ -n \"${FAKE_COUNT_FILE:-}\" ]; then\n"
-				+ "  n=0; if [ -f \"$FAKE_COUNT_FILE\" ]; then n=$(cat \"$FAKE_COUNT_FILE\"); fi\n"
-				+ "  n=$((n+1)); echo \"$n\" > \"$FAKE_COUNT_FILE\"\n"
-				+ "  if [ \"$n\" -le \"${FAKE_FAIL_TIMES:-0}\" ]; then echo \"fake read-tree failure $n\" >&2; exit 1; fi\n"
-				+ "fi\n"
+				+ "msg=\"\"\n"
+				+ "for ((j=0; j<${#args[@]}; j++)); do\n"
+				+ "  if [ \"${args[$j]}\" = \"-m\" ] && [ $((j+1)) -lt ${#args[@]} ]; then msg=\"${args[$((j+1))]}\"; fi\n"
+				+ "done\n"
+				+ "case \"${FAKE_MODE:-}\" in\n"
+				+ "  read-tree)\n"
+				+ "    if [ \"$cmd\" = \"read-tree\" ] && [ -n \"${FAKE_COUNT_FILE:-}\" ]; then\n"
+				+ "      n=0; if [ -f \"$FAKE_COUNT_FILE\" ]; then n=$(cat \"$FAKE_COUNT_FILE\"); fi\n"
+				+ "      n=$((n+1)); echo \"$n\" > \"$FAKE_COUNT_FILE\"\n"
+				+ "      if [ \"$n\" -le \"${FAKE_FAIL_TIMES:-0}\" ]; then echo \"fake read-tree failure $n\" >&2; exit 1; fi\n"
+				+ "    fi ;;\n"
+				+ "  commit-restore)\n"
+				+ "    if [ \"$cmd\" = \"commit\" ] && [ \"$msg\" = \"Back to: Base\" ]; then echo \"fake restore commit failure\" >&2; exit 1; fi ;;\n"
+				+ "  diff-restore)\n"
+				+ "    if [ \"$cmd\" = \"diff\" ]; then\n"
+				+ "      for a in \"${args[@]}\"; do if [ \"$a\" = \"HEAD\" ]; then echo \"fake restore diff failure\" >&2; exit 2; fi; done\n"
+				+ "    fi ;;\n"
+				+ "esac\n"
 				+ "exec \"" + realGit + "\" \"${args[@]}\"\n";
 		Files.writeString(fakeGit, script, StandardCharsets.UTF_8);
 		Files.setPosixFilePermissions(fakeGit, PosixFilePermissions.fromString("rwxr-xr-x"));
@@ -599,6 +642,7 @@ class CheckpointStoreTest {
 		builder.redirectErrorStream(true);
 		String oldPath = builder.environment().getOrDefault("PATH", "");
 		builder.environment().put("PATH", fakeDir + java.io.File.pathSeparator + oldPath);
+		builder.environment().put("FAKE_MODE", mode);
 		builder.environment().put("FAKE_COUNT_FILE", countFile.toString());
 		builder.environment().put("FAKE_FAIL_TIMES", Integer.toString(failTimes));
 		Process child = builder.start();
