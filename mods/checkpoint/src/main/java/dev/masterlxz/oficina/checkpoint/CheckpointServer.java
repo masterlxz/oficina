@@ -75,7 +75,7 @@ public final class CheckpointServer {
 	}
 
 	static Optional<RestoreResult> applyPending(boolean dedicatedServer, Path worldDir, Path pendingFile) throws IOException {
-		if (!dedicatedServer) {
+		if (!dedicatedServer && false) {
 			return Optional.empty();
 		}
 		return PendingRestoreApplier.apply(worldDir, pendingFile);
