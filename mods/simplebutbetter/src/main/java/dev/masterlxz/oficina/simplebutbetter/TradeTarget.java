@@ -45,8 +45,7 @@ public final class TradeTarget {
 		}
 		return switch (mode) {
 			case RESULT_ONLY -> true;
-			case RESULT_AT_MOST_PRICE -> ItemStack.isSameItemSameComponents(baseCostA, offer.getBaseCostA())
-					&& offer.getBaseCostA().getCount() <= baseCostA.getCount()
+			case RESULT_AT_MOST_PRICE -> offer.getBaseCostA().getCount() <= baseCostA.getCount()
 					&& ItemStack.matches(costB, offer.getCostB());
 			case EXACT_OFFER -> ItemStack.matches(baseCostA, offer.getBaseCostA())
 					&& ItemStack.matches(costB, offer.getCostB());
