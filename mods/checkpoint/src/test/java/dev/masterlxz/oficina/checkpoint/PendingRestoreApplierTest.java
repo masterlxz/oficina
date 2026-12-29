@@ -103,6 +103,23 @@ class PendingRestoreApplierTest {
 	}
 
 	@Test
+	void unknownHashMatchingCheckpointNameIsRejected() throws Exception {
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+		String hexName = "b".repeat(40);
+		write(worldDir.resolve("level.dat"), "new world");
+		assertTrue(store.saveCheckpoint(hexName).isPresent());
+		PendingRestore.write(pendingFile, hexName);
+
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+				() -> PendingRestoreApplier.apply(worldDir, pendingFile));
+
+		assertTrue(error.getMessage().contains(hexName));
+		assertTrue(Files.exists(pendingFile));
+		assertEquals("new world", read(worldDir.resolve("level.dat")));
+	}
+
+	@Test
 	void unknownTargetFailsAndKeepsPendingAndWorld() throws Exception {
 		CheckpointStore store = new CheckpointStore(worldDir);
 		assertTrue(store.saveCheckpoint("Base").isPresent());
