@@ -181,7 +181,7 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 		if (!eligible) {
 			return false;
 		}
-		TradeTarget target = TradeTarget.capture(offers.get(selectedIndex), state.mode);
+		TradeTarget target = TradeTarget.capture(offers.get(selectedIndex), TradeTarget.Mode.EXACT_OFFER);
 		return state.auto.start(target, offers);
 	}
 
