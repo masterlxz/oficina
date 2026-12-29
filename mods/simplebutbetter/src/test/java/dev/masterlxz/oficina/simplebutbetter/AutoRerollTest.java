@@ -2,6 +2,7 @@ package dev.masterlxz.oficina.simplebutbetter;
 
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.trading.MerchantOffers;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -18,6 +19,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class AutoRerollTest {
+	@BeforeAll
+	static void bootstrapMinecraft() {
+		MinecraftTestSupport.bootStrap();
+	}
+
 	private final MerchantOffer offerA = mock(MerchantOffer.class);
 	private final MerchantOffer offerB = mock(MerchantOffer.class);
 	private final MerchantOffers oldOffers = offers(offerA);
