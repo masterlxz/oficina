@@ -18,7 +18,7 @@ import java.util.stream.Collectors;
 public final class SnapshotStore {
 	static final String IDENTITY_NAME = "oficina-versoes";
 	static final String IDENTITY_EMAIL = "versoes@localhost";
-	static final int MAX_NAME_LENGTH = 200;
+	public static final int MAX_NAME_LENGTH = 200;
 	private static final long GIT_TIMEOUT_SECONDS = 120;
 
 	private final Path worldDir;
