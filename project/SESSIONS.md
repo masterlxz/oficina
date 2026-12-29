@@ -54,8 +54,7 @@
   `SERVER_STOPPED` após `storageSource.close()`, Restart/kill/timeout, permissão op/não-op em
   runtime), Windows/macOS (testes POSIX pulam via `assume`), logs/ramos de erro citados acima,
   Etapa 2 (tela remota via rede).
-- **Fica**: PR #19 para mesclar; instalar/testar no Crafty quando o dono quiser (P-10);
-  Etapa 2 depois.
+- **Fica**: instalar/testar no Crafty quando o dono quiser (P-10); Etapa 2 depois.
 
 ### 2026-12-29 — Sessão 5 (mod `checkpoint` em servidor dedicado: Etapa 1)
 
