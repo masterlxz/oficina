@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "checkpoint",
+  "version": "${version}",
+  "name": "Oficina — Checkpoints",
+  "description": "Saves named checkpoints of your world with Git and lets you go back to an earlier one.",
+  "authors": ["masterlxz"],
+  "contact": {
+    "sources": "https://github.com/masterlxz/oficina"
+  },
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "main": [
+      "dev.masterlxz.oficina.checkpoint.CheckpointMod"
+    ],
+    "client": [
+      "dev.masterlxz.oficina.checkpoint.client.CheckpointClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.4.1",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}

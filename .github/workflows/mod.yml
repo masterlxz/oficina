@@ -1,7 +1,7 @@
 name: Mod
 
-# Testa e compila o mod `versoes` (mods/versoes) em Java 25.
-# Job sem permissão de escrita; o jar sai como artefato para download manual.
+# Tests and builds the `checkpoint` mod (mods/checkpoint) on Java 25.
+# Read-only job; the jar is published as an artifact for manual download.
 on:
   pull_request:
   push:
@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  versoes:
+  checkpoint:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -38,14 +38,14 @@ jobs:
         with:
           gradle-version: '9.9.4'
 
-      - name: Testar e compilar o mod
-        working-directory: mods/versoes
+      - name: Test and build the mod
+        working-directory: mods/checkpoint
         run: gradle --no-daemon --stacktrace build
 
-      - name: Subir o jar do mod
+      - name: Upload mod jar
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: versoes-jar
-          path: mods/versoes/build/libs/versoes-*.jar
+          name: checkpoint-jar
+          path: mods/checkpoint/build/libs/checkpoint-*.jar
           if-no-files-found: error
           retention-days: 7
