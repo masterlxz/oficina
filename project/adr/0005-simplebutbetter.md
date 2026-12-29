@@ -44,16 +44,23 @@ Nenhum é “um botão, só isso, villager + wandering trader, some quando trava
     `menu.stillValid(player)` passa e o menu aberto é o do jogador;
   - antes de rerolar, devolve ao inventário os itens das duas slots de pagamento (slot 2 é
     resultado e é limpo), sem duplicar/perder; se o inventário não aceitar, deixa cair no chão.
-- **Reroll usa o gerador vanilha:** villager `setOffers(null)` + `getOffers()` e depois
-  `updateSpecialPrices(player)` (aplica reputação/desconto e reenvia as ofertas como o vanilla);
-  wandering trader limpa a lista + `updateTrades(ServerLevel)` via accessor e envia
-  `ClientboundMerchantOffersPacket` com os valores do menu. Nenhum catálogo/lista de trocas é
-  reescrito; qualquer datapack/tabela de trocas do mundo continua valendo.
+- **Reroll usa o gerador vanilha:** villager `setOffers(null)` + `getOffers()` (o próprio
+  `getOffers()` chama `updateTrades(ServerLevel)`, que já chama `updateSpecialPrices` para o
+  jogador em negociação, reaplicando reputação/desconto e enviando as ofertas como o vanilla);
+  wandering trader limpa a lista + `updateTrades(ServerLevel)` via accessor e envia o pacote
+  com nível **1** (`WanderingTrader.mobInteract` abre assim) e os valores derivados do trader
+  (`getVillagerXp`, `showProgressBar`, `canRestock`), não os campos do `MerchantMenu` do
+  servidor (que ficam no padrão 0/false). Nenhum catálogo/lista de trocas é reescrito; qualquer
+  datapack/tabela de trocas do mundo continua valendo.
 - **Rede:** um payload cliente→servidor vazio (`simplebutbetter:reroll`) registrado em
   `PayloadTypeRegistry.serverboundPlay()` e tratado em `ServerPlayNetworking` com execução na
   thread do servidor; nada de confiar no cliente para checar a trava.
 - **Mudança de CI autorizada pelo dono** na conversa: `.github/workflows/mod.yml` ganhou o job
   `simplebutbetter` com as mesmas ações fixadas por SHA e permissões `contents: read`.
+- **Limites de abuso e ciclo de vida:** cooldown curto no servidor (mínimo de 4 ticks entre
+  rerolls por jogador; `RerollRules.MIN_REROLL_INTERVAL_TICKS`) e botão único por `Screen`
+  reaproveitado nos re-registros de `AFTER_INIT` no redimensionamento (o `resize` do vanilla
+  não limpa `renderables`).
 - **Fase futura (fora desta fatia):** escolher troca/preço e re-rolar automaticamente. A regra
   continua sendo usar somente ofertas que o vanilla gera; o desenho cliente/servidor acima
   permite acrescentar critérios ao request depois.
@@ -68,17 +75,16 @@ Nenhum é “um botão, só isso, villager + wandering trader, some quando trava
   travado; servidor ignora silenciosamente requisições fora da regra.
 - **Mixin na `MerchantScreen`:** o botão usa `ScreenEvents.AFTER_INIT`/`beforeExtract` do Fabric
   API (já usado pelo `checkpoint`) para nascer/atualizar sem misturar na classe da tela; só há
-  mixins de `@Accessor`/`@Invoker` (`MerchantMenu.trader`, `AbstractVillager.updateTrades`,
-  `Villager.updateSpecialPrices`).
+  mixins de `@Accessor`/`@Invoker` (`MerchantMenu.trader`, `AbstractVillager.updateTrades`).
 - **Devolver o erro ao cliente / custo / cooldown:** não pedido nesta fatia; manter mínimo.
 
 ## Consequências
 
 - O botão depende do menu do cliente ter ofertas/XP/level sincronizados; quando o servidor
   recusa (ex.: outra entidade modded com `MerchantMenu`), não há feedback visual.
-- `updateSpecialPrices` é privado no vilão e `updateTrades` é protegido: os accessors/invokers
-  precisam continuar batendo com os nomes Mojang de 26.4.1; quebra futura do Minecraft aparece no
-  CI/runtime.
+- `updateTrades` é protegido no `AbstractVillager` e `MerchantMenu.trader` é privado: os
+  accessors/invokers precisam continuar batendo com os nomes Mojang de 26.4.1; quebra futura do
+  Minecraft aparece no CI/runtime.
 - O comportamento em jogo (botão, reroll de villager e wandering trader, devolução de itens) só
   será medido no Prism; o CI cobre compilação e regras puras JUnit.
 - O jar é manual como o `checkpoint`; publicar no pack/Modrinth fica para uma decisão futura.

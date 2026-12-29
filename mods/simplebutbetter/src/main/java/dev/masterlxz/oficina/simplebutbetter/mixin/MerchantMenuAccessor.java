@@ -7,6 +7,6 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 
 @Mixin(MerchantMenu.class)
 public interface MerchantMenuAccessor {
-	@Accessor("trader")
+	@Accessor(value = "trader", remap = false)
 	Merchant getTrader();
 }

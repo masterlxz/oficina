@@ -2,7 +2,6 @@ package dev.masterlxz.oficina.simplebutbetter;
 
 import dev.masterlxz.oficina.simplebutbetter.mixin.AbstractVillagerAccessor;
 import dev.masterlxz.oficina.simplebutbetter.mixin.MerchantMenuAccessor;
-import dev.masterlxz.oficina.simplebutbetter.mixin.VillagerAccessor;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Prediction;
@@ -16,8 +15,13 @@ import net.minecraft.world.item.trading.Merchant;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.trading.MerchantOffers;
 
+import java.util.Map;
+import java.util.WeakHashMap;
+
 /** Authoritative reroll: only accepts a fresh merchant screen opened by this player. */
 public final class RerollServer {
+	private static final Map<ServerPlayer, Long> LAST_REROLL_TICK = new WeakHashMap<>();
+
 	private RerollServer() {
 	}
 
@@ -42,26 +46,31 @@ public final class RerollServer {
 		if (!canReroll(villager)) {
 			return;
 		}
+		long nowTick = level.getGameTime();
+		if (RerollRules.withinCooldown(nowTick, LAST_REROLL_TICK.getOrDefault(player, -1L))) {
+			return;
+		}
 
 		returnTradeInputs(menu, player);
 
 		if (villager instanceof Villager normal) {
 			normal.setOffers(null);
 			normal.getOffers();
-			((VillagerAccessor) normal).invokeUpdateSpecialPrices(player);
 		} else if (villager instanceof WanderingTrader wandering) {
 			MerchantOffers offers = wandering.getOffers();
 			offers.clear();
 			((AbstractVillagerAccessor) wandering).invokeUpdateTrades(level);
 			menu.updateSellItem();
+			// The server MerchantMenu keeps 0/false defaults; vanilla opens wandering traders at level 1.
 			player.sendMerchantOffers(
 					menu.containerId,
 					offers,
-					menu.getTraderLevel(),
-					menu.getTraderXp(),
-					menu.showProgressBar(),
-					menu.canRestock());
+					1,
+					wandering.getVillagerXp(),
+					wandering.showProgressBar(),
+					wandering.canRestock());
 		}
+		LAST_REROLL_TICK.put(player, nowTick);
 	}
 
 	private static boolean canReroll(AbstractVillager villager) {
@@ -74,7 +83,7 @@ public final class RerollServer {
 					anyUsed);
 		}
 		if (villager instanceof WanderingTrader) {
-			return RerollRules.canRerollWanderingTrader(villager.getVillagerXp(), anyUsed);
+			return RerollRules.canRerollWanderingTrader(anyUsed);
 		}
 		return false;
 	}
@@ -100,9 +109,7 @@ public final class RerollServer {
 			if (!stack.isEmpty()) {
 				ItemStack copy = stack.copy();
 				menu.getSlot(slotIndex).set(ItemStack.EMPTY);
-				if (!player.getInventory().add(copy)) {
-					player.drop(copy, false, Prediction.SERVER_ONLY);
-				}
+				player.getInventory().placeItemBackInInventory(copy, Prediction.SERVER_ONLY);
 			}
 		}
 		menu.getSlot(2).set(ItemStack.EMPTY);

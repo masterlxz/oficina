@@ -12,14 +12,15 @@
 - **Feito (branch `feat/simplebutbetter-reroll`, PR #27)**: novo projeto Gradle em
   `mods/simplebutbetter/` (Loom 1.20.2, MC 26.4.1, Java 25, Fabric API 0.170.1, id
   `simplebutbetter`): `RerollRules` (regras puras), `RerollRequestPayload` (payload C2S vazio),
-  `SimpleButBetterMod` (registro/receptor), `RerollServer` (validação server-side, devolução das
-  slots de pagamento, reroll via `setOffers(null)+getOffers()` + `updateSpecialPrices` no
-  villager, `clear()+updateTrades(ServerLevel)` no wandering trader, envio do pacote de
-  ofertas), `SimpleButBetterClient` (botão via `ScreenEvents.AFTER_INIT`/`beforeExtract`,
-  visibilidade por `RerollRules.canShowButton`), mixins accessor/invoker
-  (`MerchantMenu.trader`, `AbstractVillager.updateTrades`, `Villager.updateSpecialPrices`).
-  Job `simplebutbetter` adicionado ao `.github/workflows/mod.yml` (artefato
-  `simplebutbetter-jar`). ADR 0005, README, SPEC, OVERVIEW, INDEX e P-12 atualizados.
+  `SimpleButBetterMod` (registro/receptor), `RerollServer` (validação server-side, cooldown de
+  4 ticks por jogador, devolução das slots de pagamento via `placeItemBackInInventory`, reroll
+  via `setOffers(null)+getOffers()` no villager e `clear()+updateTrades(ServerLevel)` no
+  wandering trader, pacote com nível 1/valores do trader), `SimpleButBetterClient` (botão único
+  por screen via `ScreenEvents.AFTER_INIT`/`beforeExtract`, reaproveitado no resize,
+  visibilidade por `RerollRules.canShowButton` com `level == 1`), mixins accessor/invoker
+  (`MerchantMenu.trader`, `AbstractVillager.updateTrades`). Job `simplebutbetter` adicionado ao
+  `.github/workflows/mod.yml` (artefato `simplebutbetter-jar`). ADR 0005, README, SPEC, OVERVIEW,
+  INDEX e P-12 atualizados.
 - **Testes/CI**: teste vermelho de `RerollRulesTest` no esqueleto `e35ecdf`: 3 falhas de
   asserção (`freshNoviceVillagerCanReroll`, `freshWanderingTraderCanReroll`,
   `buttonShowsOnlyWhenFreshAndHasOffers`, run `Mod` 52610184006; as três negativas já passavam

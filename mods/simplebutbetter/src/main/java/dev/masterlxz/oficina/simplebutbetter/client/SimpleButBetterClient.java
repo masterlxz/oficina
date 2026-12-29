@@ -7,17 +7,22 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.trading.MerchantOffers;
 
+import java.util.Map;
+import java.util.WeakHashMap;
+
 /** Adds the icon-only reroll button to merchant screens, shown only while reroll is allowed. */
 public final class SimpleButBetterClient implements ClientModInitializer {
 	private static final int GUI_WIDTH = 276;
 	private static final int GUI_HEIGHT = 166;
 	private static final int BUTTON_SIZE = 20;
+	private static final Map<Screen, Button> BUTTONS = new WeakHashMap<>();
 
 	@Override
 	public void onInitializeClient() {
@@ -26,14 +31,21 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 				return;
 			}
 
-			Button button = Button.builder(
-							Component.literal("\u21C4"),
-							b -> ClientPlayNetworking.send(RerollRequestPayload.INSTANCE))
-					.bounds(0, 0, BUTTON_SIZE, BUTTON_SIZE)
-					.build();
-			Screens.getWidgets(screen).add(button);
+			Button button = BUTTONS.get(screen);
+			if (button == null) {
+				button = Button.builder(
+								Component.literal("\u21C4"),
+								b -> ClientPlayNetworking.send(RerollRequestPayload.INSTANCE))
+						.bounds(0, 0, BUTTON_SIZE, BUTTON_SIZE)
+						.build();
+				BUTTONS.put(screen, button);
+			}
+			if (!Screens.getWidgets(screen).contains(button)) {
+				Screens.getWidgets(screen).add(button);
+			}
 
-			Runnable update = () -> updateButton(merchantScreen, button);
+			Button activeButton = button;
+			Runnable update = () -> updateButton(merchantScreen, activeButton);
 			update.run();
 			ScreenEvents.beforeExtract(screen).register((ignored, graphics) -> update.run());
 		});

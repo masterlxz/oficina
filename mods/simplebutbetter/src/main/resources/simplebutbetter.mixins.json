@@ -5,8 +5,7 @@
   "compatibilityLevel": "JAVA_25",
   "mixins": [
     "MerchantMenuAccessor",
-    "AbstractVillagerAccessor",
-    "VillagerAccessor"
+    "AbstractVillagerAccessor"
   ],
   "injectors": {
     "defaultRequire": 1

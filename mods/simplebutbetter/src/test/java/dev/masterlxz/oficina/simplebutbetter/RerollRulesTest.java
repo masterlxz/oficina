@@ -14,7 +14,9 @@ class RerollRulesTest {
 	@Test
 	void tradedVillagerCannotReroll() {
 		assertFalse(RerollRules.canRerollVillager(true, 1, 1, false));
+		assertFalse(RerollRules.canRerollVillager(true, 1, -1, false));
 		assertFalse(RerollRules.canRerollVillager(true, 1, 0, true));
+		assertFalse(RerollRules.canRerollVillager(true, 0, 0, false));
 		assertFalse(RerollRules.canRerollVillager(true, 2, 0, false));
 	}
 
@@ -25,21 +27,30 @@ class RerollRulesTest {
 
 	@Test
 	void freshWanderingTraderCanReroll() {
-		assertTrue(RerollRules.canRerollWanderingTrader(0, false));
+		assertTrue(RerollRules.canRerollWanderingTrader(false));
 	}
 
 	@Test
 	void tradedWanderingTraderCannotReroll() {
-		assertFalse(RerollRules.canRerollWanderingTrader(0, true));
-		assertFalse(RerollRules.canRerollWanderingTrader(1, false));
+		assertFalse(RerollRules.canRerollWanderingTrader(true));
 	}
 
 	@Test
 	void buttonShowsOnlyWhenFreshAndHasOffers() {
 		assertTrue(RerollRules.canShowButton(1, 0, false, true));
 		assertFalse(RerollRules.canShowButton(1, 0, false, false));
+		assertFalse(RerollRules.canShowButton(0, 0, false, true));
 		assertFalse(RerollRules.canShowButton(2, 0, false, true));
 		assertFalse(RerollRules.canShowButton(1, 1, false, true));
 		assertFalse(RerollRules.canShowButton(1, 0, true, true));
+	}
+
+	@Test
+	void rerollHasMinimumIntervalPerPlayer() {
+		assertFalse(RerollRules.withinCooldown(100, -1));
+		assertFalse(RerollRules.withinCooldown(100, 96));
+		assertFalse(RerollRules.withinCooldown(100, 95));
+		assertTrue(RerollRules.withinCooldown(100, 97));
+		assertTrue(RerollRules.withinCooldown(100, 99));
 	}
 }
