@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-29 (Sessão 5)
+> Última atualização: 2026-12-29 (Sessão 7)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -12,7 +12,9 @@ pack no Prism (P-01), as medições do mod (P-06/P-07) e a conferência do nome 
 (P-09). O mod também roda em servidor dedicado Fabric (Etapa 1, Sessão 5): `/checkpoint
 save|list` e, só no dedicado, `restore` restrito a cheats/op, com pending restore aplicado no
 `ServerLifecycleEvents.SERVER_STOPPED` (mundo fechado e lock liberado; Restart do Crafty); falta
-testar no Crafty real (P-10) e a tela remota via rede é a Etapa 2.**
+testar no Crafty real (P-10) e a tela remota via rede é a Etapa 2. Na Sessão 7 o módulo
+`performance` ganhou FerriteCore e BadOptimizations (licenças permissivas, sem dependências
+extras); a medição em jogo e os candidatos adiados ficam no P-11.**
 
 ## O que é
 
