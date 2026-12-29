@@ -2,6 +2,29 @@
 
 > Mais recente no topo.
 
+### 2026-12-29 — Sessão 7 (pilha de otimização: FerriteCore + BadOptimizations; medição pendente)
+
+- **Pedido**: o dono aprovou a recomendação da investigação de otimização (pilha pronta + medição
+  antes de criar/forkar mod), mas levantou a preocupação com mods que precisam existir em várias
+  versões, descontinuação e dependências. Por isso a primeira leva ficou restrita a mods com
+  licença permissiva (MIT/ISC), sem dependência extra (só Fabric Loader/Minecraft) e com faixa de
+  Minecraft larga no `fabric.mod.json`; os candidatos com licença restritiva, Cloth Config, fork
+  pequeno ou alpha ficaram para depois da medição.
+- **Feito** (branch `perf/otimizacoes-26.4.1`): `versions/26.4.1/modules/performance/mods/`
+  ganhou `ferrite-core.pw.toml` (FerriteCore `9.0.0-fabric`, `side=both`, SHA-512 conferido no
+  download) e `badoptimizations.pw.toml` (BadOptimizations `3.0.2`, `side=client`, SHA-512
+  conferido). Os jars baixados em `/tmp/opencode/perf-jars` confirmam: FerriteCore `environment=*`,
+  `license=MIT`, `depends minecraft >=26.1 <27`; BadOptimizations `environment=client`,
+  `license=ISC`, `depends minecraft >=26.1`; nenhum depende de Fabric API ou de outro mod.
+  README, OVERVIEW e PENDING (P-11) atualizados. Sem código Java nesta sessão.
+- **Testes/CI**: `python3 -m unittest discover -s tools/tests -v` local: 68 testes OK. Em
+  `548e454` (PR #26): `CI Private Files` 52601133868, `Mod` 52601133715 e `Pack`
+  52601133534 verdes.
+- **Não verificado**: carregamento e ganho real no Prism/Minecraft (FPS, MSPT, memória, startup
+  com spark) — P-11; o CI do `Pack` só valida composição, hash e `packwiz refresh`.
+- **Fica**: medir no Prism com spark e só depois decidir candidatos adiados e micro-mod/fork
+  (P-11); P-01/P-06/P-07/P-10 continuam como estavam.
+
 ### 2026-12-29 — Sessão 6 (mais testes da Etapa 1; sem servidor real ainda)
 
 - **Pedido**: o dono não vai testar no Crafty agora e pediu o máximo de testes possível

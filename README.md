@@ -21,7 +21,7 @@ sua própria licença.
 | Parte | Conteúdo |
 |---|---|
 | `core/` | Sempre incluído: **Fabric API** `0.170.1+26.4.1` |
-| `modules/performance/` | **Sodium** `0.9.4+mc26.4`, **Lithium** `0.27.1+mc26.4`, **ImmediatelyFast** `1.18.1+26.4.1` |
+| `modules/performance/` | **Sodium** `0.9.4+mc26.4`, **Lithium** `0.27.1+mc26.4`, **ImmediatelyFast** `1.18.1+26.4.1`, **FerriteCore** `9.0.0`, **BadOptimizations** `3.0.2` |
 | `modules/qol/` | **ModMenu** `22.0.0-rc.3` (beta), **Placeholder API** `3.3.0+26.4`, **Mouse Tweaks** `26.4-2.32`, **Jade** `26.4.3`, **AppleSkin** `3.0.10+mc26.4` |
 
 Perfil publicado agora: `padrao` = `performance` + `qol`, em
