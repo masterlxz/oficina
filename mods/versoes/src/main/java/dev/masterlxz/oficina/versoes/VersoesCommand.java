@@ -1,11 +1,11 @@
 package dev.masterlxz.oficina.versoes;
 
 import com.mojang.brigadier.Command;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.storage.LevelResource;
 
@@ -28,7 +28,7 @@ public final class VersoesCommand {
 					.then(Commands.literal("ajuda")
 							.executes(VersoesCommand::help))
 					.then(Commands.literal("salvar")
-							.then(Commands.argument("nome", StringArgumentType.greedyString())
+							.then(Commands.argument("nome", StringArgument.greedyString())
 									.executes(VersoesCommand::save)))
 					.then(Commands.literal("lista")
 							.executes(VersoesCommand::list)));
