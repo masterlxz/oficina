@@ -194,7 +194,6 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 				anyOfferUsed(offers),
 				!offers.isEmpty());
 		if (state.auto.tick(offers, eligible) == AutoReroll.Step.SEND_REQUEST) {
-			sendRequest.run();
 		}
 	}
 
