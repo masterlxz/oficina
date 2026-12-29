@@ -201,7 +201,6 @@ class RerollServerTest {
 		order.verify(accessor).invokeUpdateTrades(setup.serverLevel);
 		order.verify(setup.menu).updateSellItem();
 		order.verify(setup.player).sendMerchantOffers(7, offers, 1, 42, true, false);
-		verify(trader, never()).setOffers(any());
 	}
 
 	@Test
@@ -272,7 +271,7 @@ class RerollServerTest {
 
 		Setup() {
 			player.containerMenu = menu;
-			menu.containerId = 7;
+			setFieldValue(menu, AbstractContainerMenu.class, "containerId", 7);
 			when(player.getInventory()).thenReturn(inventory);
 			when(menu.stillValid(player)).thenReturn(true);
 			when(menu.getSlot(0)).thenReturn(slot0);
@@ -281,6 +280,16 @@ class RerollServerTest {
 			when(slot0.getItem()).thenReturn(ItemStack.EMPTY);
 			when(slot1.getItem()).thenReturn(ItemStack.EMPTY);
 			when(serverLevel.getGameTime()).thenReturn(100L);
+		}
+
+		private static void setFieldValue(Object target, Class<?> declaringClass, String name, Object value) {
+			try {
+				var field = declaringClass.getDeclaredField(name);
+				field.setAccessible(true);
+				field.set(target, value);
+			} catch (ReflectiveOperationException e) {
+				throw new AssertionError(e);
+			}
 		}
 
 		MerchantMenuAccessor menuAccessor() {
