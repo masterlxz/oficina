@@ -27,6 +27,7 @@ class PendingRestoreTest {
 		assertEquals(serverDir.resolve("config").resolve("checkpoint").resolve("pending-restore.txt"), file);
 		PendingRestore.write(file, HASH);
 		assertTrue(Files.isRegularFile(file));
+		assertFalse(Files.exists(file.resolveSibling(file.getFileName() + ".tmp")));
 		assertEquals(Optional.of(new PendingRestore(HASH)), PendingRestore.read(file));
 	}
 
@@ -73,9 +74,30 @@ class PendingRestoreTest {
 	}
 
 	@Test
+	void readRejectsSymlinkDirectoryAndOversizedFile() throws Exception {
+		Path symlinkDir = root.resolve("symlink-server");
+		Path symlinkFile = PendingRestore.path(symlinkDir);
+		Files.createDirectories(symlinkFile.getParent());
+		Path target = root.resolve("real-pending.txt");
+		Files.writeString(target, "version=1\nhash=" + HASH + "\n");
+		Files.createSymbolicLink(symlinkFile, target);
+		assertThrows(IllegalArgumentException.class, () -> PendingRestore.read(symlinkFile));
+
+		Path directoryFile = PendingRestore.path(root.resolve("dir-server"));
+		Files.createDirectories(directoryFile);
+		assertThrows(IllegalArgumentException.class, () -> PendingRestore.read(directoryFile));
+
+		Path bigFile = PendingRestore.path(root.resolve("big-server"));
+		Files.createDirectories(bigFile.getParent());
+		Files.writeString(bigFile, "x".repeat(257));
+		assertThrows(IllegalArgumentException.class, () -> PendingRestore.read(bigFile));
+	}
+
+	@Test
 	void deleteRemovesExistingPendingFile() throws Exception {
 		Path file = PendingRestore.path(root);
 		PendingRestore.write(file, HASH);
+		assertTrue(Files.exists(file));
 
 		PendingRestore.delete(file);
 

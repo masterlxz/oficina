@@ -1,20 +1,25 @@
 package dev.masterlxz.oficina.checkpoint;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-/** Pending restore saved outside the world so the next server start applies it before loading levels. */
+/** Pending restore saved outside the world so the next server start reads the restored files. */
 public record PendingRestore(String hash) {
 	private static final String HEADER = "version=1";
 	private static final String HASH_PREFIX = "hash=";
 	private static final Pattern HASH_PATTERN = Pattern.compile("[0-9a-f]{40}");
 	private static final String FILE_NAME = "pending-restore.txt";
+	private static final String TEMP_SUFFIX = ".tmp";
+	private static final int MAX_FILE_BYTES = 256;
 
 	public PendingRestore {
 		if (hash == null || !HASH_PATTERN.matcher(hash).matches()) {
@@ -32,9 +37,20 @@ public record PendingRestore(String hash) {
 		if (parent != null) {
 			Files.createDirectories(parent);
 		}
-		Files.writeString(file, HEADER + "\n" + HASH_PREFIX + pending.hash() + "\n", StandardCharsets.UTF_8,
-				StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE,
-				LinkOption.NOFOLLOW_LINKS);
+		Path temp = file.resolveSibling(file.getFileName() + TEMP_SUFFIX);
+		String content = HEADER + "\n" + HASH_PREFIX + pending.hash() + "\n";
+		try {
+			Files.writeString(temp, content, StandardCharsets.UTF_8,
+					StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE,
+					LinkOption.NOFOLLOW_LINKS);
+			try {
+				Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+			} catch (AtomicMoveNotSupportedException e) {
+				Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+			}
+		} finally {
+			Files.deleteIfExists(temp);
+		}
 	}
 
 	public static Optional<PendingRestore> read(Path file) throws IOException {
@@ -44,10 +60,14 @@ public record PendingRestore(String hash) {
 		if (Files.isSymbolicLink(file) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
 			throw new IllegalArgumentException("The pending restore file is not a normal file.");
 		}
-		if (Files.size(file) > 256) {
-			throw new IllegalArgumentException("The pending restore file is too big.");
+		byte[] bytes;
+		try (InputStream in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+			bytes = in.readNBytes(MAX_FILE_BYTES + 1);
+			if (bytes.length > MAX_FILE_BYTES || in.read() != -1) {
+				throw new IllegalArgumentException("The pending restore file is too big.");
+			}
 		}
-		String content = Files.readString(file, StandardCharsets.UTF_8);
+		String content = new String(bytes, StandardCharsets.UTF_8);
 		String[] lines = content.split("\n", -1);
 		if (lines.length != 3 || !lines[2].isEmpty() || !HEADER.equals(lines[0]) || !lines[1].startsWith(HASH_PREFIX)) {
 			throw new IllegalArgumentException("Invalid pending restore file.");

@@ -383,6 +383,26 @@ class CheckpointStoreTest {
 	}
 
 	@Test
+	void restoreByExactHashDoesNotFallBackToNameOrPrefix() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String baseHash = store.saveCheckpoint("Base").orElseThrow();
+		String hexName = "a".repeat(40);
+		write(worldDir.resolve("level.dat"), "new world");
+		assertTrue(store.saveCheckpoint(hexName).isPresent());
+
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+				() -> store.restoreCheckpointByHash(hexName));
+		assertTrue(error.getMessage().contains(hexName));
+		assertEquals("new world", read(worldDir.resolve("level.dat")));
+
+		RestoreResult result = store.restoreCheckpointByHash(baseHash);
+		assertEquals("Base", result.target().message());
+		assertEquals(baseHash, result.target().hash());
+		assertEquals("world", read(worldDir.resolve("level.dat")));
+	}
+
+	@Test
 	void restoreByShortHexNameKeepsNamePrecedenceOverHashPrefix() throws Exception {
 		writeWorldFiles();
 		CheckpointStore store = new CheckpointStore(worldDir);

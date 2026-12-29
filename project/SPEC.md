@@ -36,8 +36,8 @@ abertura; pedidos de mudança são feitos pelo chat e viram edições no reposit
 
 ## Fora de escopo agora
 
-- `.mrpack`, zip de instância Prism, resource packs/texturas nossos, CurseForge, servidor
-  dedicado, outras versões do Minecraft além de 26.4.1.
+- `.mrpack`, zip de instância Prism, resource packs/texturas nossos, CurseForge, outras versões
+  do Minecraft além de 26.4.1, hospedagem gerenciada/outro loader.
 - Entregar o jar do `checkpoint` pelo pack/Pages ou publicar no Modrinth (por ora, artefato do
   CI copiado à mão para Prism/Crafty).
 - Tela remota no cliente via rede (Etapa 2; ADR 0004) e restore ao vivo sem restart.

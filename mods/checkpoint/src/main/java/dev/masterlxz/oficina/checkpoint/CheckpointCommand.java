@@ -32,7 +32,7 @@ public final class CheckpointCommand {
 									.executes(CheckpointCommand::save)))
 					.then(Commands.literal("list")
 							.executes(CheckpointCommand::list));
-			if (!selection.includeIntegrated) {
+			if (selection.includeDedicated) {
 				root = root.then(Commands.literal("restore")
 						.then(Commands.argument("name", StringArgument.greedyString())
 								.executes(CheckpointCommand::restore)));

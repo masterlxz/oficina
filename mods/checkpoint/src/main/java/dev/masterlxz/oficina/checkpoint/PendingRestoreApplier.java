@@ -4,7 +4,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Optional;
 
-/** Applies a pending restore to the world (used before the server loads levels). */
+/** Applies a pending restore to the world (used after the server closes the world, before exiting). */
 public final class PendingRestoreApplier {
 	private PendingRestoreApplier() {
 	}
@@ -14,8 +14,13 @@ public final class PendingRestoreApplier {
 		if (pending.isEmpty()) {
 			return Optional.empty();
 		}
-		RestoreResult result = new CheckpointStore(worldDir).restoreCheckpoint(pending.get().hash());
-		PendingRestore.delete(pendingFile);
+		RestoreResult result = new CheckpointStore(worldDir).restoreCheckpointByHash(pending.get().hash());
+		try {
+			PendingRestore.delete(pendingFile);
+		} catch (IOException | RuntimeException e) {
+			throw new IOException("Restore applied, but could not delete pending restore file "
+					+ pendingFile + ": " + e.getMessage(), e);
+		}
 		return Optional.of(result);
 	}
 }

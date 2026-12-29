@@ -25,20 +25,29 @@ e não tem como rodar no servidor.
   anterior (jogador sozinho no integrated); a tela inicial local não muda.
 - **Comandos:** `/checkpoint save <nome>`, `/checkpoint list`, `/checkpoint help` em
   singleplayer e servidor; `/checkpoint restore <nome|hash>` é registrado só no servidor
-  dedicado (`!selection.includeIntegrated`). `save` continua chamando `saveEverything` e
+  dedicado (`selection.includeDedicated`). `save` continua chamando `saveEverything` e
   gravando o commit na thread do servidor (pode congelar por alguns segundos em mundo grande).
 - **Restore encenado (nunca ao vivo):** `restore` valida o alvo na lista do servidor
   (`resolveCheckpoint`), grava `PendingRestore` em
   `<serverDirectory>/config/checkpoint/pending-restore.txt` (fora do mundo, para não entrar no
   git) e responde `Restore scheduled. Restart the server to apply it.`. O arquivo tem duas
-  linhas (`version=1` e `hash=<40 hex minúsculo>`), no máximo 256 bytes, recusa symlink e
-  arquivo não regular.
-- **Aplicação no start:** `ServerLifecycleEvents.SERVER_STARTING` (documentado pelo Fabric como
-  antes de carregar níveis/player list) lê o pending, chama `CheckpointStore.restoreCheckpoint`
-  no mundo (que salva `Before going back to <nome>`, aplica e registra `Back to: <nome>`) e
-  apaga o pending só no sucesso. Se o pending estiver corrompido, o alvo sumiu ou o restore
-  falhar, o log registra o erro, o mundo fica como estava (rollback do store) e o pending é
-  mantido para inspeção/remoção manual.
+  linhas (`version=1` e `hash=<40 hex minúsculo>`), no máximo 256 bytes, é escrito em
+  temporário + move atômico (fallback replace), recusa symlink e arquivo não regular, e o
+  restore do pending usa `restoreCheckpointByHash` (hash exato, sem fallback por nome/prefixo).
+- **Aplicação na parada (não no start):** no `SERVER_STARTING` o Minecraft 26.4.1 já leu
+  `level.dat`/`WorldStem` no `Main` e já segurou `session.lock` antes do evento, então trocar
+  arquivos ali deixa memória e disco inconsistentes e falha no lock. O pending é aplicado no
+  `ServerLifecycleEvents.SERVER_STOPPED` (depois de os níveis fecharem e o
+  `storageSource.close()` liberar o `session.lock`), chamando
+  `CheckpointStore.restoreCheckpointByHash` (que salva `Before going back to <nome>` se o estado
+  mudou, aplica e registra `Back to: <nome>`, ou só retorna `alreadyAtTarget` se já era o alvo) e
+  apagando o pending só no sucesso. O start seguinte já lê o mundo restaurado. Se o pending
+  estiver corrompido, o alvo sumiu ou o restore falhar, o log mostra a causa real e o pending é
+  mantido para inspeção/remoção manual; se o restore já foi aplicado mas o delete do pending
+  falhar, a mensagem diz isso; se o rollback do store também falhar, o log não afirma que o
+  mundo ficou inalterado (o admin precisa conferir antes de liberar jogadores). Se o servidor
+  cair ou for morto sem `SERVER_STOPPED`, o pending fica para a próxima parada graciosa e o
+  start avisa no log.
 - **Sem rede/GUI remota nesta etapa:** o cliente conectado não ganha tela nem packet; o
   gerenciamento no servidor é por chat (`/checkpoint ...`) de quem tem cheats. A tela remota
   via payloads Fabric fica para a Etapa 2, com `CheckpointSource` local/remoto.
@@ -47,8 +56,12 @@ e não tem como rodar no servidor.
 
 - **Restore ao vivo com o servidor rodando:** o mundo está carregado e segura o `session.lock`;
   trocar arquivos por baixo do servidor corrompe chunks/mundo e o próprio store recusa com o
-  lock. Descartado; o Restart do Crafty fecha o mundo e o start seguinte aplica antes de
-  carregar.
+  lock. Descartado; o Restart do Crafty fecha o mundo e o `SERVER_STOPPED` aplica com o mundo
+  fechado.
+- **Aplicar no `SERVER_STARTING`:** foi o primeiro desenho, mas no 26.4.1 o `Main` já leu
+  `level.dat`/`WorldStem` e já travou `session.lock` antes do evento; o restore falha no lock ou
+  deixa memória antiga sobrescrever `level.dat`. Descartado por leitura do bytecode 26.4.1 e do
+  mixin do Fabric 26.4.1 (ver `Não verificado` para o Crafty real).
 - **Serviço/daemon HTTP externo no Crafty:** mais infra, porta e autenticação própria para
   manter; o mod já tem o mesmo `git` no servidor. Descartado para agora.
 - **Só servidor na build (jar separado):** o mesmo jar universal evita duas publicações e o
@@ -64,17 +77,18 @@ e não tem como rodar no servidor.
 - Quem não tem cheats não consegue nem listar; quem é op pode usar por chat mesmo sem o mod no
   cliente (o comando é do servidor).
 - Pending de restore fica fora do mundo e não é copiado pelo commit; um erro persistente mantém
-  o arquivo e repete a tentativa a cada start até alguém corrigir/remover.
+  o arquivo e a tentativa se repete a cada parada graciosa até alguém corrigir/remover. Se o
+  servidor for morto sem parada graciosa, é preciso outra parada (mais um Restart) para aplicar.
 - A Etapa 2 (tela remota) ainda não existe: no multiplayer o botão **Checkpoints** do menu de
   pausa continua ausente; a tela inicial continua listando só mundos locais.
 
 ## Não verificado
 
 - Execução num servidor Crafty/Fabric 26.4.1 real: instalação do jar/Fabric API/`git`,
-  `/checkpoint save|list|restore`, permissão de op vs não-op, `SERVER_STARTING` antes de
-  carregar níveis num servidor real e o Restart do Crafty; coberto só por compilação CI e
-  testes JUnit da regra de acesso, do arquivo de pending e do `PendingRestoreApplier` em mundo
-  temporário.
+  `/checkpoint save|list|restore`, permissão de op vs não-op, ordem real do
+  `SERVER_STOPPED`/`storageSource.close()` e o Restart do Crafty; coberto só por compilação CI,
+  leitura do bytecode 26.4.1/Fabric 26.4.1 e testes JUnit da regra de acesso, do arquivo de
+  pending e do `PendingRestoreApplier` em mundo temporário.
 - Windows no host do servidor e container Docker do Crafty; o caminho de `git` depende de onde
   o processo roda.
 - Tela remota no cliente (Etapa 2) e mudanças em `fabric.mod.json` para servidor sem Fabric API

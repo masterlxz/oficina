@@ -82,13 +82,15 @@ instância no Prism. Requer `git` instalado no `PATH` do Minecraft.
   ponto ou cartão para selecionar um checkpoint; com o mundo fechado, aparece **Go back to this
   checkpoint**, que pede confirmação: se houver mudanças não guardadas, elas viram antes o
   checkpoint `Before going back to <nome>`; depois a volta vira o checkpoint `Back to: <nome>`
-  (nada do histórico é apagado). Com o mundo aberto em outra instância (ou com o `session.lock`
-  preso), o mod recusa a volta.
+  (nada do histórico é apagado). Se o estado atual já for exatamente o da versão escolhida,
+  nada novo é criado. Com o mundo aberto em outra instância (ou com o `session.lock` preso), o
+  mod recusa a volta.
 - **No mundo (menu de pausa):** botão **Checkpoints** mostra a linha do tempo e permite **Save
   checkpoint** (o mundo é salvo e o git roda enquanto o jogo fica parado por alguns segundos).
   Para voltar a um checkpoint antigo, saia do mundo e use o botão na tela inicial.
 - **No chat:** `/checkpoint save <nome>` guarda um checkpoint agora; `/checkpoint list` mostra
-  os checkpoints; `/checkpoint` mostra a ajuda. Só funciona em singleplayer.
+  os checkpoints; `/checkpoint` mostra a ajuda. No singleplayer funciona com o jogador sozinho
+  no mundo; no servidor dedicado, veja a seção abaixo.
 - **O que é guardado:** a pasta `saves/<mundo>/` inteira, num repositório Git dentro dela
   (`saves/<mundo>/.git`). `session.lock` fica fora do histórico. O primeiro salvamento cria o
   repositório; os seguintes são incrementais. O mod só usa um `.git` criado por ele (se a pasta
@@ -118,13 +120,20 @@ Etapa 2.
    - `/checkpoint restore <nome|hash>`: **agenda** a volta (não mexe no mundo aberto). O alvo é
      validado na lista do servidor e o pedido fica em `config/checkpoint/pending-restore.txt`,
      fora do mundo.
-5. Para aplicar a volta, clique em **Restart** no Crafty. Na subida, antes de carregar o mundo,
-   o mod salva o estado atual como `Before going back to <nome>`, aplica a versão escolhida e
-   registra `Back to: <nome>`; o pending é apagado. Se algo falhar, o log mostra o motivo, o
-   mundo fica como estava e o pending é mantido para inspeção/remoção manual.
+5. Para aplicar a volta, clique em **Restart** no Crafty. Quando o servidor para (mundo fechado
+   e `session.lock` liberado, no `SERVER_STOPPED`), o mod salva o estado atual (se mudou) como
+   `Before going back to <nome>`, aplica a versão escolhida e registra `Back to: <nome>`; o
+   pending é apagado. No start seguinte o Minecraft já lê o mundo restaurado. Se o estado já
+   corresponder ao alvo, nada novo é criado e o pending é só apagado.
+   Se o servidor cair ou for morto sem parar direito (crash/watchdog/hard kill), o pending
+   continua no disco: no próximo start o log avisa que ele será aplicado na próxima parada
+   graciosa (pode ser preciso mais um Restart). Se algo falhar, o log mostra a causa real; o
+   pending pode ficar para inspeção/remoção manual, e se o restore e o rollback falharem o
+   mundo pode ficar inconsistente — confira antes de liberar jogadores.
 
 Quem não tem cheats recebe `You need cheats to use Checkpoints.` e não lista, não salva nem
-agenda restore. No singleplayer a regra anterior continua (jogador sozinho no mundo).
+agenda restore; console/RCON sem jogador também é recusado nesta etapa. No singleplayer a
+regra anterior continua (jogador sozinho no mundo).
 
 ## Como o projeto é organizado
 

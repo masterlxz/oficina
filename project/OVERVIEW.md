@@ -11,7 +11,7 @@ fechado, compilando e testado no CI. O dono confirmou na Sessão 4 que o `checkp
 pack no Prism (P-01), as medições do mod (P-06/P-07) e a conferência do nome para publicação
 (P-09). O mod também roda em servidor dedicado Fabric (Etapa 1, Sessão 5): `/checkpoint
 save|list` e, só no dedicado, `restore` restrito a cheats/op, com pending restore aplicado no
-`ServerLifecycleEvents.SERVER_STARTING` antes de carregar os níveis (Restart do Crafty); falta
+`ServerLifecycleEvents.SERVER_STOPPED` (mundo fechado e lock liberado; Restart do Crafty); falta
 testar no Crafty real (P-10) e a tela remota via rede é a Etapa 2.**
 
 ## O que é
@@ -48,9 +48,10 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
 - **Servidor dedicado (ADR 0004, Etapa 1):** `environment: "*"` no mesmo jar; no servidor
   Fabric o comando `/checkpoint save|list|restore` roda sobre o mundo do servidor e exige
   cheats/op (`Permissions.COMMANDS_GAMEMASTER`); `restore` agenda um `PendingRestore` fora do
-  mundo (`config/checkpoint/pending-restore.txt`) e o próximo start, no `SERVER_STARTING`
-  antes de carregar níveis (Restart do Crafty), aplica a volta e mantém o checkpoint de
-  segurança. Falta testar no Crafty real (P-10); a tela remota no cliente é a Etapa 2.
+  mundo (`config/checkpoint/pending-restore.txt`) e a parada do servidor, no `SERVER_STOPPED`
+  (mundo fechado e `session.lock` liberado; Restart do Crafty), aplica a volta e mantém o
+  checkpoint de segurança; o próximo start lê o mundo restaurado. Falta testar no Crafty real
+  (P-10); a tela remota no cliente é a Etapa 2.
 
 ## Stack
 
@@ -64,5 +65,5 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
 ## Fora de escopo agora
 
 `.mrpack`, zip pronto de instância Prism, texturas nossas (módulo `visual`), outras versões do
-Minecraft, servidor; entregar o jar do `checkpoint` pelo pack ou Modrinth; restaurar direto pelo
-menu de pausa sem sair do mundo.
+Minecraft; entregar o jar do `checkpoint` pelo pack ou Modrinth; restaurar direto pelo menu de
+pausa sem sair do mundo; hospedagem gerenciada/outro loader.

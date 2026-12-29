@@ -5,9 +5,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.Optional;
 
@@ -77,6 +80,26 @@ class PendingRestoreApplierTest {
 		assertTrue(result.get().alreadyAtTarget());
 		assertFalse(Files.exists(pendingFile));
 		assertEquals("world", read(worldDir.resolve("level.dat")));
+	}
+
+	@Test
+	void applyRefusesWhileSessionLockIsHeldAndKeepsPending() throws Exception {
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String baseHash = store.saveCheckpoint("Base").orElseThrow();
+		write(worldDir.resolve("level.dat"), "new world");
+		assertTrue(store.saveCheckpoint("Later").isPresent());
+		PendingRestore.write(pendingFile, baseHash);
+
+		try (FileChannel channel = FileChannel.open(worldDir.resolve("session.lock"), StandardOpenOption.WRITE);
+				FileLock lock = channel.lock()) {
+			IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+					() -> PendingRestoreApplier.apply(worldDir, pendingFile));
+			assertTrue(error.getMessage().contains("open somewhere else"));
+		}
+
+		assertTrue(Files.exists(pendingFile));
+		assertEquals("new world", read(worldDir.resolve("level.dat")));
+		assertEquals("Later", store.listCheckpoints().get(0).message());
 	}
 
 	@Test
