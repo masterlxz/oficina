@@ -9,10 +9,13 @@
     "sources": "https://github.com/masterlxz/oficina"
   },
   "license": "MIT",
-  "environment": "*",
+  "environment": "client",
   "entrypoints": {
     "main": [
       "dev.masterlxz.oficina.versoes.VersoesMod"
+    ],
+    "client": [
+      "dev.masterlxz.oficina.versoes.client.VersoesClient"
     ]
   },
   "depends": {
