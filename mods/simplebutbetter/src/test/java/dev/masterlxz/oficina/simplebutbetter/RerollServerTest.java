@@ -7,11 +7,12 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Prediction;
-import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.npc.villager.AbstractVillager;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.npc.villager.VillagerData;
 import net.minecraft.world.entity.npc.villager.VillagerProfession;
 import net.minecraft.world.entity.npc.wanderingtrader.WanderingTrader;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.inventory.Slot;
@@ -19,14 +20,16 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.trading.Merchant;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.trading.MerchantOffers;
-import net.minecraft.SharedConstants;
-import net.minecraft.server.Bootstrap;
+import net.minecraft.world.level.Level;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -46,15 +49,23 @@ import static org.mockito.Mockito.withSettings;
 class RerollServerTest {
 	@BeforeAll
 	static void bootstrapMinecraft() {
-		SharedConstants.tryDetectVersion();
-		Bootstrap.bootStrap();
+		MinecraftTestSupport.bootStrap();
+	}
+
+	@BeforeEach
+	void clearCooldownState() throws Exception {
+		Field lastReroll = RerollServer.class.getDeclaredField("LAST_REROLL_TICK");
+		lastReroll.setAccessible(true);
+		((Map<?, ?>) lastReroll.get(null)).clear();
 	}
 
 	@Test
 	void nonMerchantMenuIsIgnored() {
 		Setup setup = new Setup();
-		setup.player.containerMenu = mock(AbstractContainerMenu.class);
+		AbstractContainerMenu other = mock(AbstractContainerMenu.class);
+		setup.player.containerMenu = other;
 		RerollServer.handle(setup.player);
+		verifyNoInteractions(other);
 		verify(setup.menu, never()).stillValid(any());
 		verify(setup.slot2, never()).set(any());
 		verifyNoInteractions(setup.inventory);
@@ -63,12 +74,14 @@ class RerollServerTest {
 	@Test
 	void staleMenuIsIgnored() {
 		Setup setup = new Setup();
-		Villager villager = setup.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers());
+		Villager villager = setup.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers(0));
 		when(setup.menu.stillValid(setup.player)).thenReturn(false);
 		RerollServer.handle(setup.player);
 		verify(setup.menuAccessor(), never()).getTrader();
-		verify(setup.slot2, never()).set(any());
+		verify(villager, never()).getOffers();
 		verify(villager, never()).setOffers(any());
+		verify(setup.slot2, never()).set(any());
+		verifyNoInteractions(setup.inventory);
 	}
 
 	@Test
@@ -83,77 +96,134 @@ class RerollServerTest {
 	@Test
 	void traderOwnedByAnotherPlayerIsIgnored() {
 		Setup setup = new Setup();
-		Villager villager = setup.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers());
+		Villager villager = setup.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers(0));
 		when(villager.getTradingPlayer()).thenReturn(mock(ServerPlayer.class));
 		RerollServer.handle(setup.player);
+		verify(villager, never()).getOffers();
+		verify(villager, never()).setOffers(any());
+		verify(setup.player, never()).sendMerchantOffers(anyInt(), any(), anyInt(), anyInt(), anyBoolean(), anyBoolean());
 		verify(setup.slot2, never()).set(any());
 		verifyNoInteractions(setup.inventory);
 	}
 
 	@Test
-	void villagerOutsideServerLevelIsIgnored() {
+	void villagerWithNullLevelIsIgnored() {
+		assertVillagerOutsideServerLevelIsIgnored(null);
+	}
+
+	@Test
+	void villagerInNonServerLevelIsIgnored() {
+		assertVillagerOutsideServerLevelIsIgnored(mock(Level.class));
+	}
+
+	private static void assertVillagerOutsideServerLevelIsIgnored(Level level) {
 		Setup setup = new Setup();
-		Villager villager = setup.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers());
-		when(villager.level()).thenReturn(null);
+		Villager villager = setup.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers(0));
+		when(villager.level()).thenReturn(level);
 		RerollServer.handle(setup.player);
+		verify(villager, never()).getOffers();
+		verify(villager, never()).setOffers(any());
+		verify(setup.slot2, never()).set(any());
+		verifyNoInteractions(setup.inventory);
+	}
+
+	@Test
+	void abstractVillagerThatIsNeitherVillagerNorWanderingTraderIsIgnored() {
+		Setup setup = new Setup();
+		AbstractVillager villager = mock(AbstractVillager.class);
+		when(villager.getOffers()).thenReturn(Setup.offers(0));
+		when(villager.getTradingPlayer()).thenReturn(setup.player);
+		when(villager.level()).thenReturn(setup.serverLevel);
+		when(setup.menuAccessor().getTrader()).thenReturn(villager);
+		RerollServer.handle(setup.player);
+		verify(villager, times(1)).getOffers();
+		verify(setup.player, never()).sendMerchantOffers(anyInt(), any(), anyInt(), anyInt(), anyBoolean(), anyBoolean());
 		verify(setup.slot2, never()).set(any());
 		verifyNoInteractions(setup.inventory);
 	}
 
 	@Test
 	void villagerWithNoneProfessionIsIgnored() {
-		assertVillagerCannotReroll(Setup.profession(VillagerProfession.NONE), 1, 0);
+		assertVillagerCannotReroll(Setup.profession(VillagerProfession.NONE), 1, 0, 0);
 	}
 
 	@Test
 	void villagerWithNitwitProfessionIsIgnored() {
-		assertVillagerCannotReroll(Setup.profession(VillagerProfession.NITWIT), 1, 0);
+		assertVillagerCannotReroll(Setup.profession(VillagerProfession.NITWIT), 1, 0, 0);
 	}
 
 	@Test
 	void villagerWithoutProfessionKeyIsIgnored() {
-		assertVillagerCannotReroll(Setup.profession(null), 1, 0);
+		assertVillagerCannotReroll(Setup.profession(null), 1, 0, 0);
 	}
 
 	@Test
 	void villagerAtLevelTwoIsIgnored() {
-		assertVillagerCannotReroll(Setup.profession(VillagerProfession.FARMER), 2, 0);
+		assertVillagerCannotReroll(Setup.profession(VillagerProfession.FARMER), 2, 0, 0);
 	}
 
 	@Test
 	void villagerWithXpIsIgnored() {
-		assertVillagerCannotReroll(Setup.profession(VillagerProfession.FARMER), 1, 5);
+		assertVillagerCannotReroll(Setup.profession(VillagerProfession.FARMER), 1, 5, 0);
 	}
 
 	@Test
-	void villagerWithUsedOfferIsIgnored() {
+	void villagerWithSecondOfferUsedIsIgnored() {
+		assertVillagerCannotReroll(Setup.profession(VillagerProfession.FARMER), 1, 0, 0, 1);
+	}
+
+	@Test
+	void villagerWithFirstOfferUsedIsIgnored() {
+		assertVillagerCannotReroll(Setup.profession(VillagerProfession.FARMER), 1, 0, 1, 0);
+	}
+
+	private static void assertVillagerCannotReroll(
+			Holder<VillagerProfession> profession, int level, int xp, int... offerUses) {
 		Setup setup = new Setup();
-		setup.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers(0, 1));
+		Villager villager = setup.villager(profession, level, xp, Setup.offers(offerUses));
 		RerollServer.handle(setup.player);
+		verify(villager, times(1)).getOffers();
+		verify(villager, never()).setOffers(any());
+		verify(setup.player, never()).sendMerchantOffers(anyInt(), any(), anyInt(), anyInt(), anyBoolean(), anyBoolean());
 		verify(setup.slot2, never()).set(any());
 		verifyNoInteractions(setup.inventory);
 	}
 
 	@Test
-	void wanderingTraderWithUsedOfferIsIgnored() {
+	void wanderingTraderWithSecondOfferUsedIsIgnored() {
+		assertWanderingTraderWithUsedOfferIsIgnored(0, 1);
+	}
+
+	@Test
+	void wanderingTraderWithFirstOfferUsedIsIgnored() {
+		assertWanderingTraderWithUsedOfferIsIgnored(1, 0);
+	}
+
+	private static void assertWanderingTraderWithUsedOfferIsIgnored(int... offerUses) {
 		Setup setup = new Setup();
-		MerchantOffers offers = Setup.offers(1);
-		setup.wanderingTrader(offers, 0, false, true);
+		MerchantOffers offers = Setup.offers(offerUses);
+		WanderingTrader trader = setup.wanderingTrader(offers, 0, false, true);
 		RerollServer.handle(setup.player);
+		verify(trader, times(1)).getOffers();
 		verify(offers, never()).clear();
+		verify((AbstractVillagerAccessor) trader, never()).invokeUpdateTrades(any());
 		verify(setup.menu, never()).updateSellItem();
+		verify(setup.player, never()).sendMerchantOffers(anyInt(), any(), anyInt(), anyInt(), anyBoolean(), anyBoolean());
 		verify(setup.slot2, never()).set(any());
 		verifyNoInteractions(setup.inventory);
 	}
 
 	@Test
-	void freshVillagerRerollsOffersThroughVanillaGenerator() {
+	void freshVillagerRerollsInOrderThroughVanillaSetOffersAndGetOffers() {
 		Setup setup = new Setup();
-		Villager villager = setup.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers());
+		Villager villager = setup.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers(0, 0));
 		RerollServer.handle(setup.player);
-		verify(villager).setOffers(isNull());
-		verify(villager, times(2)).getOffers();
+		InOrder order = inOrder(villager);
+		order.verify(villager).getOffers();
+		order.verify(villager).setOffers(isNull());
+		order.verify(villager).getOffers();
 		verify(setup.slot2).set(ItemStack.EMPTY);
+		verify(setup.menu, never()).updateSellItem();
 		verify(setup.player, never()).sendMerchantOffers(anyInt(), any(), anyInt(), anyInt(), anyBoolean(), anyBoolean());
 	}
 
@@ -172,7 +242,7 @@ class RerollServerTest {
 		when(payment1.copy()).thenReturn(copy1);
 		when(setup.slot1.getItem()).thenReturn(payment1);
 
-		Villager villager = setup.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers());
+		Villager villager = setup.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers(0));
 		RerollServer.handle(setup.player);
 
 		InOrder order = inOrder(setup.slot0, setup.slot1, setup.slot2, setup.inventory, villager);
@@ -188,7 +258,7 @@ class RerollServerTest {
 	@Test
 	void emptyPaymentSlotsAreNotReturnedButResultIsCleared() {
 		Setup setup = new Setup();
-		setup.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers());
+		setup.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers(0));
 		RerollServer.handle(setup.player);
 		verifyNoInteractions(setup.inventory);
 		verify(setup.slot0, never()).set(any());
@@ -199,7 +269,7 @@ class RerollServerTest {
 	@Test
 	void wanderingTraderRerollsAndSendsLevelOnePacketWithTraderValues() {
 		Setup setup = new Setup();
-		MerchantOffers offers = Setup.offers();
+		MerchantOffers offers = Setup.offers(0, 0);
 		WanderingTrader trader = setup.wanderingTrader(offers, 42, true, false);
 		RerollServer.handle(setup.player);
 
@@ -213,9 +283,18 @@ class RerollServerTest {
 	}
 
 	@Test
+	void wanderingTraderPacketUsesFalseProgressAndTrueRestockFromTrader() {
+		Setup setup = new Setup();
+		MerchantOffers offers = Setup.offers(0);
+		setup.wanderingTrader(offers, 9, false, true);
+		RerollServer.handle(setup.player);
+		verify(setup.player).sendMerchantOffers(7, offers, 1, 9, false, true);
+	}
+
+	@Test
 	void secondRerollWithinCooldownIsIgnored() {
 		Setup setup = new Setup();
-		Villager villager = setup.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers());
+		Villager villager = setup.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers(0));
 		RerollServer.handle(setup.player);
 		RerollServer.handle(setup.player);
 		verify(setup.slot2, times(1)).set(ItemStack.EMPTY);
@@ -225,7 +304,7 @@ class RerollServerTest {
 	@Test
 	void rerollIsAllowedExactlyAtMinimumInterval() {
 		Setup setup = new Setup();
-		setup.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers());
+		setup.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers(0));
 		RerollServer.handle(setup.player);
 		when(setup.serverLevel.getGameTime()).thenReturn(103L);
 		RerollServer.handle(setup.player);
@@ -236,13 +315,25 @@ class RerollServerTest {
 	}
 
 	@Test
+	void cooldownAppliesWhenFirstRerollHappensAtTickZero() {
+		Setup setup = new Setup();
+		when(setup.serverLevel.getGameTime()).thenReturn(0L);
+		Villager villager = setup.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers(0));
+		RerollServer.handle(setup.player);
+		when(setup.serverLevel.getGameTime()).thenReturn(1L);
+		RerollServer.handle(setup.player);
+		verify(setup.slot2, times(1)).set(ItemStack.EMPTY);
+		verify(villager, times(1)).setOffers(isNull());
+	}
+
+	@Test
 	void cooldownIsPerPlayer() {
 		Setup first = new Setup();
-		first.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers());
+		first.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers(0));
 		RerollServer.handle(first.player);
 
 		Setup second = new Setup();
-		second.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers());
+		second.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers(0));
 		RerollServer.handle(second.player);
 
 		verify(first.slot2, times(1)).set(ItemStack.EMPTY);
@@ -252,21 +343,13 @@ class RerollServerTest {
 	@Test
 	void refusedAttemptDoesNotStartCooldown() {
 		Setup setup = new Setup();
-		setup.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers(1));
+		setup.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers(0, 1));
 		RerollServer.handle(setup.player);
 		verify(setup.slot2, never()).set(any());
 
-		setup.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers());
+		setup.villager(Setup.profession(VillagerProfession.FARMER), 1, 0, Setup.offers(0));
 		RerollServer.handle(setup.player);
 		verify(setup.slot2).set(ItemStack.EMPTY);
-	}
-
-	private static void assertVillagerCannotReroll(Holder<VillagerProfession> profession, int level, int xp) {
-		Setup setup = new Setup();
-		setup.villager(profession, level, xp, Setup.offers());
-		RerollServer.handle(setup.player);
-		verify(setup.slot2, never()).set(any());
-		verifyNoInteractions(setup.inventory);
 	}
 
 	private static final class Setup {

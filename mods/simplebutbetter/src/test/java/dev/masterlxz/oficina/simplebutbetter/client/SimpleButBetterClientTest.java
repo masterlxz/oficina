@@ -1,12 +1,11 @@
 package dev.masterlxz.oficina.simplebutbetter.client;
 
+import dev.masterlxz.oficina.simplebutbetter.MinecraftTestSupport;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.trading.MerchantOffers;
-import net.minecraft.SharedConstants;
-import net.minecraft.server.Bootstrap;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -23,13 +22,12 @@ import static org.mockito.Mockito.when;
 class SimpleButBetterClientTest {
 	@BeforeAll
 	static void bootstrapMinecraft() {
-		SharedConstants.tryDetectVersion();
-		Bootstrap.bootStrap();
+		MinecraftTestSupport.bootStrap();
 	}
 
 	@Test
 	void freshVillagerButtonIsVisibleAtTopRight() throws Exception {
-		Button button = update(1, 0, offers(0));
+		Button button = update(1, 0, offers(0, 0));
 
 		verify(button).setPosition(251, 7);
 		verify(button).setVisible(true);
@@ -37,10 +35,18 @@ class SimpleButBetterClientTest {
 	}
 
 	@Test
-	void buttonIsHiddenWhenOfferAlreadyUsed() throws Exception {
-		Button button = update(1, 0, offers(1));
+	void buttonIsHiddenWhenSecondOfferIsUsed() throws Exception {
+		Button button = update(1, 0, offers(0, 1));
 
 		verify(button).setPosition(251, 7);
+		verify(button).setVisible(false);
+		assertFalse(button.active);
+	}
+
+	@Test
+	void buttonIsHiddenWhenFirstOfferIsUsed() throws Exception {
+		Button button = update(1, 0, offers(1, 0));
+
 		verify(button).setVisible(false);
 		assertFalse(button.active);
 	}
@@ -64,6 +70,14 @@ class SimpleButBetterClientTest {
 	@Test
 	void buttonIsHiddenWhenVillagerHasXp() throws Exception {
 		Button button = update(1, 1, offers(0));
+
+		verify(button).setVisible(false);
+		assertFalse(button.active);
+	}
+
+	@Test
+	void buttonIsHiddenWhenVillagerHasNegativeXp() throws Exception {
+		Button button = update(1, -1, offers(0));
 
 		verify(button).setVisible(false);
 		assertFalse(button.active);
@@ -108,6 +122,6 @@ class SimpleButBetterClientTest {
 				type = type.getSuperclass();
 			}
 		}
-		throw new NoSuchFieldException(name);
+		throw new NoSuchFieldException(name + " on " + target.getClass().getName());
 	}
 }

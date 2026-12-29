@@ -1,7 +1,6 @@
 package dev.masterlxz.oficina.simplebutbetter;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -12,14 +11,19 @@ import static org.mockito.Mockito.verifyNoInteractions;
 class RerollRequestPayloadTest {
 	@Test
 	void typeIdUsesModNamespaceAndRerollPath() {
-		assertEquals(Identifier.fromNamespaceAndPath(SimpleButBetterMod.MOD_ID, "reroll"), RerollRequestPayload.TYPE.id());
+		assertEquals("simplebutbetter:reroll", RerollRequestPayload.TYPE.id().toString());
 	}
 
 	@Test
-	void codecWritesNothingAndDecodesTheSingleton() {
+	void payloadTypeIsTheRegisteredType() {
+		assertSame(RerollRequestPayload.TYPE, RerollRequestPayload.INSTANCE.type());
+	}
+
+	@Test
+	void codecWritesAndReadsNothingAndDecodesTheSingleton() {
 		RegistryFriendlyByteBuf buffer = mock(RegistryFriendlyByteBuf.class);
 		RerollRequestPayload.CODEC.encode(buffer, RerollRequestPayload.INSTANCE);
-		verifyNoInteractions(buffer);
 		assertSame(RerollRequestPayload.INSTANCE, RerollRequestPayload.CODEC.decode(buffer));
+		verifyNoInteractions(buffer);
 	}
 }

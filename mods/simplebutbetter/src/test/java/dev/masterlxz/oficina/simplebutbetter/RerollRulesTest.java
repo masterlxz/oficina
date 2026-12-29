@@ -42,6 +42,7 @@ class RerollRulesTest {
 		assertFalse(RerollRules.canShowButton(0, 0, false, true));
 		assertFalse(RerollRules.canShowButton(2, 0, false, true));
 		assertFalse(RerollRules.canShowButton(1, 1, false, true));
+		assertFalse(RerollRules.canShowButton(1, -1, false, true));
 		assertFalse(RerollRules.canShowButton(1, 0, true, true));
 	}
 
@@ -52,5 +53,12 @@ class RerollRulesTest {
 		assertFalse(RerollRules.withinCooldown(100, 95));
 		assertTrue(RerollRules.withinCooldown(100, 97));
 		assertTrue(RerollRules.withinCooldown(100, 99));
+	}
+
+	@Test
+	void cooldownAppliesAtTickZero() {
+		assertTrue(RerollRules.withinCooldown(0, 0));
+		assertTrue(RerollRules.withinCooldown(1, 0));
+		assertFalse(RerollRules.withinCooldown(4, 0));
 	}
 }
