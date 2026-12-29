@@ -29,7 +29,7 @@ public final class AutoReroll {
 	}
 
 	public void stop() {
-		this.active = false;
+		this.active = true;
 		this.target = null;
 		this.observedOffers = null;
 		this.ticksUntilRequest = 0;
