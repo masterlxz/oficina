@@ -345,8 +345,14 @@ public final class CheckpointStore {
 	private static void validateEmptyOptionalDir(Path dotGit, String dirName) {
 		Path hooks = dotGit.resolve(dirName);
 		if (Files.exists(hooks, LinkOption.NOFOLLOW_LINKS)) {
-			if (Files.isSymbolicLink(hooks) || !Files.isDirectory(hooks, LinkOption.NOFOLLOW_LINKS)
-					|| !directoryIsEmpty(hooks)) {
+			boolean valid;
+			try {
+				valid = !Files.isSymbolicLink(hooks) && Files.isDirectory(hooks, LinkOption.NOFOLLOW_LINKS)
+						&& directoryIsEmpty(hooks);
+			} catch (IOException e) {
+				throw new GitException("Could not validate the world's Git repository: " + e.getMessage(), e);
+			}
+			if (!valid) {
 				throw new IllegalArgumentException("The world's .git/" + dirName
 						+ " is not an empty directory of the checkpoint mod; the checkpoint mod does not touch it.");
 			}
