@@ -23,7 +23,9 @@ public final class VersoesClient implements ClientModInitializer {
 						.bounds(4, 4, 80, 20)
 						.build();
 				Screens.getWidgets(screen).add(versoes);
-			} else if (screen instanceof PauseScreen && client.getSingleplayerServer() != null) {
+			} else if (screen instanceof PauseScreen pauseScreen
+					&& pauseScreen.showsPauseMenu()
+					&& client.getSingleplayerServer() != null) {
 				Path worldDir = client.getSingleplayerServer().getWorldPath(LevelResource.ROOT);
 				Button versoes = Button.builder(Component.literal("Versões"),
 								button -> client.setScreenAndShow(

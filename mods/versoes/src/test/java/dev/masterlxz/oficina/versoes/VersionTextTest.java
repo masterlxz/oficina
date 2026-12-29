@@ -23,6 +23,15 @@ class VersionTextTest {
 	}
 
 	@Test
+	void truncateKeepsWholeCodePointsAndErrorUsesFirstLine() {
+		assertEquals("abc…", VersionText.truncate("abcdef", 4));
+		assertEquals("a😀…", VersionText.truncate("a😀😀😀", 3));
+		assertEquals("curto", VersionText.truncate("curto", 10));
+		assertEquals("linha um", VersionText.error(new RuntimeException("linha um\nlinha dois")));
+		assertEquals("IllegalStateException", VersionText.error(new IllegalStateException()));
+	}
+
+	@Test
 	void shortHashAndRowUseSevenCharactersAndTheMessage() {
 		Snapshot snapshot = new Snapshot("0123456789abcdef0123456789abcdef01234567",
 				"2026-12-29T17:05:00Z", "Antes da casa");

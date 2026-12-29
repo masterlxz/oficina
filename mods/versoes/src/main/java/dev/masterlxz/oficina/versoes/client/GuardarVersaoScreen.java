@@ -94,26 +94,15 @@ public final class GuardarVersaoScreen extends Screen {
 
 		Minecraft client = this.minecraft;
 		if (worldClosed) {
-			Thread.ofVirtual().start(() -> {
-				String result;
-				boolean error = false;
-				try {
-					Optional<String> hash = new SnapshotStore(worldDir).saveSnapshot(name);
-					if (hash.isPresent()) {
-						result = "Versão guardada: \"" + name + "\" (" + VersionText.shortHash(hash.get()) + ").";
-					} else {
-						result = "Nada mudou desde a última versão.";
-					}
-				} catch (RuntimeException e) {
-					VersoesMod.LOGGER.error("Falha ao guardar versão de {}", worldDir, e);
-					error = true;
-					result = "Não foi possível guardar a versão: " + e.getMessage();
-				}
-				String finalResult = result;
-				boolean finalError = error;
-				client.execute(() -> client.setScreenAndShow(
-						new VersoesHistoricoScreen(listParent, worldDir, true, finalResult, finalError)));
-			});
+			try {
+				Thread.ofVirtual().start(() -> saveOnVirtualThread(client, name));
+			} catch (RuntimeException e) {
+				VersoesMod.LOGGER.error("Não consegui iniciar a thread para guardar a versão", e);
+				busy = false;
+				status = "Não foi possível iniciar: " + VersionText.error(e);
+				statusError = true;
+				rebuildWidgets();
+			}
 			return;
 		}
 
@@ -125,39 +114,79 @@ public final class GuardarVersaoScreen extends Screen {
 			rebuildWidgets();
 			return;
 		}
-		client.setScreenAndShow(new TelaEsperaScreen("Guardando versão..."));
-		server.execute(() -> {
-			String result;
-			boolean error = false;
-			try {
-				server.saveEverything(false, true, true);
-				Optional<String> hash = new SnapshotStore(worldDir).saveSnapshot(name);
-				if (hash.isPresent()) {
-					result = "Versão guardada: \"" + name + "\" (" + VersionText.shortHash(hash.get()) + ").";
-				} else {
-					result = "Nada mudou desde a última versão.";
+		try {
+			TelaEsperaScreen waiting = new TelaEsperaScreen("Guardando versão...");
+			client.setScreenAndShow(waiting);
+			server.execute(() -> {
+				String result;
+				boolean error = false;
+				try {
+					server.saveEverything(false, true, true);
+					Optional<String> hash = new SnapshotStore(worldDir).saveSnapshot(name);
+					if (hash.isPresent()) {
+						result = "Versão guardada: \"" + name + "\" (" + VersionText.shortHash(hash.get()) + ").";
+					} else {
+						result = "Nada mudou desde a última versão.";
+					}
+				} catch (Throwable t) {
+					VersoesMod.LOGGER.error("Falha ao guardar versão de {}", worldDir, t);
+					error = true;
+					result = "Não foi possível guardar a versão: " + VersionText.error(t);
 				}
-			} catch (RuntimeException e) {
-				VersoesMod.LOGGER.error("Falha ao guardar versão de {}", worldDir, e);
-				error = true;
-				result = "Não foi possível guardar a versão: " + e.getMessage();
+				String finalResult = result;
+				boolean finalError = error;
+				post(client, () -> {
+					if (client.gui.screen() == waiting) {
+						client.setScreenAndShow(
+								new VersoesHistoricoScreen(listParent, worldDir, false, finalResult, finalError));
+					}
+				});
+			});
+		} catch (Throwable t) {
+			VersoesMod.LOGGER.error("Não consegui começar a guardar a versão", t);
+			client.setScreenAndShow(new VersoesHistoricoScreen(listParent, worldDir, false,
+					"Não foi possível começar a guardar a versão: " + VersionText.error(t), true));
+		}
+	}
+
+	private void saveOnVirtualThread(Minecraft client, String name) {
+		String result;
+		boolean error = false;
+		try {
+			Optional<String> hash = new SnapshotStore(worldDir).saveSnapshot(name);
+			if (hash.isPresent()) {
+				result = "Versão guardada: \"" + name + "\" (" + VersionText.shortHash(hash.get()) + ").";
+			} else {
+				result = "Nada mudou desde a última versão.";
 			}
-			String finalResult = result;
-			boolean finalError = error;
-			client.execute(() -> client.setScreenAndShow(
-					new VersoesHistoricoScreen(listParent, worldDir, false, finalResult, finalError)));
-		});
+		} catch (Throwable t) {
+			VersoesMod.LOGGER.error("Falha ao guardar versão de {}", worldDir, t);
+			error = true;
+			result = "Não foi possível guardar a versão: " + VersionText.error(t);
+		}
+		String finalResult = result;
+		boolean finalError = error;
+		post(client, () -> client.setScreenAndShow(
+				new VersoesHistoricoScreen(listParent, worldDir, true, finalResult, finalError)));
+	}
+
+	private static void post(Minecraft client, Runnable action) {
+		try {
+			client.execute(action);
+		} catch (RuntimeException e) {
+			VersoesMod.LOGGER.warn("Jogo fechando; aviso de versão descartado", e);
+		}
 	}
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics) {
 		super.extractRenderState(graphics);
-		graphics.centeredText(this.font, Component.literal("Guardar versão"), width / 2, 16, 0xFFFFFF);
+		graphics.centeredText(this.font, Component.literal("Guardar versão"), width / 2, 16, VersoesColors.WHITE);
 		graphics.centeredText(this.font, Component.literal("Dê um nome para este momento do mundo:"),
-				width / 2, 52, 0xA0A0A0);
+				width / 2, 52, VersoesColors.GRAY);
 		if (status != null) {
-			graphics.textWithWordWrap(this.font, Component.literal(status), 30, 140, width - 60,
-					statusError ? 0xFF5555 : 0xFFFF55);
+			graphics.textWithWordWrap(this.font, Component.literal(VersionText.truncate(status, 160)),
+					24, 142, width - 48, statusError ? VersoesColors.RED : VersoesColors.YELLOW);
 		}
 	}
 }

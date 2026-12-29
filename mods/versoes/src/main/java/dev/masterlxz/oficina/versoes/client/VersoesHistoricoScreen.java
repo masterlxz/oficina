@@ -17,8 +17,9 @@ import java.util.List;
 /** Linha do tempo de um mundo: lista versões, guarda uma nova e (com o mundo fechado) volta para uma antiga. */
 public final class VersoesHistoricoScreen extends Screen {
 	private static final int PER_PAGE = 5;
-	private static final int ROW_START = 50;
+	private static final int ROW_START = 64;
 	private static final int ROW_HEIGHT = 24;
+	private static final int ROW_BUTTON_WIDTH = 120;
 	private final Screen parent;
 	private final Path worldDir;
 	private final boolean worldClosed;
@@ -27,6 +28,8 @@ public final class VersoesHistoricoScreen extends Screen {
 	private boolean messageError;
 	private List<Snapshot> snapshots = List.of();
 	private String loadError;
+	private boolean loaded;
+	private boolean loading;
 	private int page;
 	private Snapshot confirming;
 	private boolean busy;
@@ -60,13 +63,8 @@ public final class VersoesHistoricoScreen extends Screen {
 
 	@Override
 	protected void init() {
-		loadError = null;
-		snapshots = List.of();
-		try {
-			snapshots = new SnapshotStore(worldDir).listSnapshots();
-		} catch (RuntimeException e) {
-			VersoesMod.LOGGER.error("Falha ao listar versões de {}", worldDir, e);
-			loadError = "Não consegui ler as versões: " + e.getMessage();
+		if (!loaded && !loading) {
+			startLoading();
 		}
 		int totalPages = totalPages();
 		if (page >= totalPages) {
@@ -75,25 +73,17 @@ public final class VersoesHistoricoScreen extends Screen {
 		if (page < 0) {
 			page = 0;
 		}
-		int start = page * PER_PAGE;
-		int end = Math.min(snapshots.size(), start + PER_PAGE);
-		if (worldClosed && !busy && confirming == null) {
-			for (int i = start; i < end; i++) {
-				Snapshot snapshot = snapshots.get(i);
-				int y = ROW_START + (i - start) * ROW_HEIGHT;
-				addRenderableWidget(Button.builder(Component.literal("Voltar"), button -> {
-							confirming = snapshot;
-							rebuildWidgets();
-						})
-						.bounds(width / 2 + 85, y, 65, 20)
-						.build());
-			}
-		}
 		if (busy) {
 			return;
 		}
+		if (!loaded || loadError != null) {
+			addRenderableWidget(Button.builder(Component.literal("Voltar"), button -> onClose())
+					.bounds(width / 2 - 75, height - 28, 150, 20)
+					.build());
+			return;
+		}
 		if (confirming != null) {
-			addRenderableWidget(Button.builder(Component.literal("Confirmar volta"), button -> confirmRestore(confirming))
+			addRenderableWidget(Button.builder(Component.literal("Voltar para esta versão"), button -> confirmRestore(confirming))
 					.bounds(width / 2 - 160, height - 28, 150, 20)
 					.build());
 			addRenderableWidget(Button.builder(Component.literal("Cancelar"), button -> {
@@ -103,6 +93,20 @@ public final class VersoesHistoricoScreen extends Screen {
 					.bounds(width / 2 + 10, height - 28, 150, 20)
 					.build());
 			return;
+		}
+		if (worldClosed) {
+			int start = page * PER_PAGE;
+			int end = Math.min(snapshots.size(), start + PER_PAGE);
+			for (int i = start; i < end; i++) {
+				Snapshot snapshot = snapshots.get(i);
+				int y = ROW_START + (i - start) * ROW_HEIGHT;
+				addRenderableWidget(Button.builder(Component.literal("Voltar para esta versão"), button -> {
+							confirming = snapshot;
+							rebuildWidgets();
+						})
+						.bounds(rowButtonX(), y, ROW_BUTTON_WIDTH, 20)
+						.build());
+			}
 		}
 		if (snapshots.size() > PER_PAGE) {
 			addRenderableWidget(Button.builder(Component.literal("Anterior"), button -> {
@@ -126,9 +130,43 @@ public final class VersoesHistoricoScreen extends Screen {
 						this.minecraft.setScreenAndShow(new GuardarVersaoScreen(this, parent, worldDir, worldClosed)))
 				.bounds(width / 2 - 160, height - 28, 150, 20)
 				.build());
-		addRenderableWidget(Button.builder(Component.literal("Voltar"), button -> onClose())
+		addRenderableWidget(Button.builder(Component.literal("Sair"), button -> onClose())
 				.bounds(width / 2 + 10, height - 28, 150, 20)
 				.build());
+	}
+
+	private int rowButtonX() {
+		return Math.min(width - ROW_BUTTON_WIDTH - 10, width / 2 + 60);
+	}
+
+	private void startLoading() {
+		loading = true;
+		Minecraft client = this.minecraft;
+		Thread.ofVirtual().start(() -> {
+			List<Snapshot> result = List.of();
+			String error = null;
+			try {
+				result = new SnapshotStore(worldDir).listSnapshots();
+			} catch (Throwable t) {
+				VersoesMod.LOGGER.error("Falha ao listar versões de {}", worldDir, t);
+				error = VersionText.error(t);
+			}
+			List<Snapshot> finalResult = result;
+			String finalError = error;
+			try {
+				client.execute(() -> {
+					if (client.gui.screen() == this) {
+						snapshots = finalResult;
+						loadError = finalError;
+						loaded = true;
+						loading = false;
+						rebuildWidgets();
+					}
+				});
+			} catch (RuntimeException e) {
+				VersoesMod.LOGGER.warn("Tela de versões fechada antes de carregar", e);
+			}
+		});
 	}
 
 	private int totalPages() {
@@ -141,7 +179,7 @@ public final class VersoesHistoricoScreen extends Screen {
 		}
 		confirming = null;
 		busy = true;
-		message = "Voltando o mundo para \"" + target.message() + "\"...";
+		message = "Voltando o mundo para \"" + VersionText.truncate(target.message(), 50) + "\"...";
 		messageError = false;
 		rebuildWidgets();
 		Minecraft client = this.minecraft;
@@ -150,59 +188,82 @@ public final class VersoesHistoricoScreen extends Screen {
 			boolean error = false;
 			try {
 				RestoreResult restored = new SnapshotStore(worldDir).restoreSnapshot(target.hash());
+				String shownName = VersionText.truncate(target.message(), 60);
 				if (restored.alreadyAtTarget()) {
-					result = "O mundo já estava igual à versão \"" + target.message() + "\".";
+					result = "O mundo já estava igual à versão \"" + shownName + "\".";
+				} else if (restored.backupHash().isPresent()) {
+					result = "Mundo voltado para \"" + shownName + "\". O estado anterior foi guardado como a versão \""
+							+ VersionText.truncate(restored.backupName(), 60) + "\".";
 				} else {
-					result = "Mundo voltado para \"" + target.message()
-							+ "\". O estado anterior foi guardado como uma versão (Antes de voltar para "
-							+ target.message() + ").";
+					result = "Mundo voltado para \"" + shownName
+							+ "\". O estado anterior já estava guardado na linha do tempo.";
 				}
-			} catch (RuntimeException e) {
-				VersoesMod.LOGGER.error("Falha ao voltar o mundo para a versão {}", target.hash(), e);
+			} catch (Throwable t) {
+				VersoesMod.LOGGER.error("Falha ao voltar o mundo para a versão {}", target.hash(), t);
 				error = true;
-				result = "Não foi possível voltar: " + e.getMessage();
+				result = "Não foi possível voltar: " + VersionText.error(t);
 			}
 			String finalResult = result;
 			boolean finalError = error;
-			client.execute(() -> {
-				if (client.gui.screen() == this) {
-					busy = false;
-					page = 0;
-					message = finalResult;
-					messageError = finalError;
-					rebuildWidgets();
-				} else {
-					client.setScreenAndShow(new VersoesHistoricoScreen(parent, worldDir, worldClosed, finalResult, finalError));
-				}
-			});
+			try {
+				client.execute(() -> {
+					if (client.gui.screen() == this) {
+						client.setScreenAndShow(new VersoesHistoricoScreen(parent, worldDir, worldClosed, finalResult, finalError));
+					}
+				});
+			} catch (RuntimeException e) {
+				VersoesMod.LOGGER.warn("Jogo fechando; resultado da volta descartado", e);
+			}
 		});
+	}
+
+	private String fitRow(String text) {
+		int maxWidth = Math.max(40, rowButtonX() - 20 - 8);
+		if (this.font.width(text) <= maxWidth) {
+			return text;
+		}
+		String ellipsis = "…";
+		int end = text.length();
+		while (end > 0) {
+			end = text.offsetByCodePoints(end, -1);
+			String candidate = text.substring(0, end) + ellipsis;
+			if (this.font.width(candidate) <= maxWidth) {
+				return candidate;
+			}
+		}
+		return ellipsis;
 	}
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics) {
 		super.extractRenderState(graphics);
-		String titleText = "Versões de " + worldName;
-		if (snapshots.size() > PER_PAGE) {
+		String titleText = "Versões de " + VersionText.truncate(worldName, 36);
+		if (loaded && snapshots.size() > PER_PAGE) {
 			titleText += " — página " + (page + 1) + " de " + totalPages();
 		}
-		graphics.centeredText(this.font, Component.literal(titleText), width / 2, 12, 0xFFFFFF);
+		graphics.centeredText(this.font, Component.literal(titleText), width / 2, 12, VersoesColors.WHITE);
 		if (loadError != null) {
-			graphics.textWithWordWrap(this.font, Component.literal(loadError), 30, 30, width - 60, 0xFF5555);
+			graphics.textWithWordWrap(this.font, Component.literal("Não consegui ler as versões: " + loadError),
+					24, 30, width - 48, VersoesColors.RED);
 			return;
 		}
 		if (message != null) {
-			graphics.textWithWordWrap(this.font, Component.literal(message), 30, 30, width - 60,
-					messageError ? 0xFF5555 : 0xA0A0A0);
+			graphics.textWithWordWrap(this.font, Component.literal(VersionText.truncate(message, 130)),
+					24, 30, width - 48, messageError ? VersoesColors.RED : VersoesColors.GRAY);
 		} else if (!worldClosed) {
 			graphics.textWithWordWrap(this.font,
 					Component.literal("Para voltar a uma versão, saia do mundo e abra Versões na tela inicial."),
-					30, 30, width - 60, 0xA0A0A0);
+					24, 30, width - 48, VersoesColors.GRAY);
+		}
+		if (!loaded) {
+			graphics.centeredText(this.font, Component.literal("Carregando versões..."), width / 2, 96, VersoesColors.GRAY);
+			return;
 		}
 		if (snapshots.isEmpty()) {
 			graphics.centeredText(this.font, Component.literal("Nenhuma versão guardada ainda."),
-					width / 2, 80, 0xA0A0A0);
+					width / 2, 96, VersoesColors.GRAY);
 			graphics.centeredText(this.font, Component.literal("Use Guardar versão agora para criar a primeira."),
-					width / 2, 96, 0x808080);
+					width / 2, 112, VersoesColors.DARK_GRAY);
 			return;
 		}
 		int start = page * PER_PAGE;
@@ -210,16 +271,13 @@ public final class VersoesHistoricoScreen extends Screen {
 		for (int i = start; i < end; i++) {
 			Snapshot snapshot = snapshots.get(i);
 			int y = ROW_START + (i - start) * ROW_HEIGHT;
-			String text = VersionText.row(snapshot);
-			if (text.length() > 42) {
-				text = text.substring(0, 41) + "…";
-			}
-			graphics.text(this.font, Component.literal(text), width / 2 - 150, y + 6, 0xFFFFFF);
+			String text = fitRow(VersionText.row(snapshot));
+			graphics.text(this.font, Component.literal(text), 20, y + 6, VersoesColors.WHITE);
 		}
 		if (confirming != null && !busy) {
-			String prompt = "Voltar o mundo para \"" + confirming.message()
-					+ "\"? O estado atual será guardado antes.";
-			graphics.textWithWordWrap(this.font, Component.literal(prompt), 30, height - 56, width - 60, 0xFFFF55);
+			String prompt = "Voltar o mundo para \"" + VersionText.truncate(confirming.message(), 50)
+					+ "\"? Se houver mudanças não guardadas, elas viram uma versão antes.";
+			graphics.textWithWordWrap(this.font, Component.literal(prompt), 24, height - 56, width - 48, VersoesColors.YELLOW);
 		}
 	}
 }

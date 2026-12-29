@@ -75,7 +75,8 @@ public final class SnapshotStore {
 		Snapshot target = resolve(snapshots, nameOrHash);
 		ensureWorldClosed();
 
-		Optional<String> backupHash = saveSnapshot(prefixedMessage(BACKUP_PREFIX, target.message()));
+		String backupName = prefixedMessage(BACKUP_PREFIX, target.message());
+		Optional<String> backupHash = saveSnapshot(backupName);
 		String currentHead = run("rev-parse", "HEAD").stdout().strip();
 		try {
 			run("read-tree", "--reset", "-u", target.hash());
@@ -87,10 +88,14 @@ public final class SnapshotStore {
 
 		GitResult diff = runAllowFailure("diff", "--cached", "--quiet", "HEAD");
 		if (diff.exitCode() == 0) {
-			return new RestoreResult(target, backupHash, Optional.empty(), true);
+			return new RestoreResult(target, backupHash, Optional.empty(), true, backupName);
 		}
 		if (diff.exitCode() != 1) {
-			throw failure("diff", diff);
+			GitException diffFailure = failure("diff", diff);
+			rollbackAfterFailedRestore(currentHead, diffFailure,
+					"Não consegui conferir a volta para \"" + target.message()
+							+ "\"; o mundo ficou como estava antes da tentativa.");
+			throw diffFailure;
 		}
 
 		try {
@@ -102,7 +107,7 @@ public final class SnapshotStore {
 			throw e;
 		}
 		String restoredHash = run("rev-parse", "HEAD").stdout().strip();
-		return new RestoreResult(target, backupHash, Optional.of(restoredHash), false);
+		return new RestoreResult(target, backupHash, Optional.of(restoredHash), false, backupName);
 	}
 
 	private void rollbackAfterFailedRestore(String currentHead, RuntimeException failure, String message) {
@@ -281,11 +286,14 @@ public final class SnapshotStore {
 	private void ensureHelperFiles(Path dotGit) {
 		try {
 			Path hooks = dotGit.resolve("versoes-hooks");
-			if (Files.exists(hooks, LinkOption.NOFOLLOW_LINKS)
-					&& (Files.isSymbolicLink(hooks) || !Files.isDirectory(hooks, LinkOption.NOFOLLOW_LINKS))) {
-				throw new IllegalArgumentException("O .git/versoes-hooks do mundo não é um diretório comum; o mod versoes não mexe nele.");
+			if (Files.exists(hooks, LinkOption.NOFOLLOW_LINKS)) {
+				if (Files.isSymbolicLink(hooks) || !Files.isDirectory(hooks, LinkOption.NOFOLLOW_LINKS)
+						|| !directoryIsEmpty(hooks)) {
+					throw new IllegalArgumentException("O .git/versoes-hooks do mundo não é um diretório vazio do mod; o mod versoes não mexe nele.");
+				}
+			} else {
+				Files.createDirectory(hooks);
 			}
-			Files.createDirectories(hooks);
 			Path attributes = dotGit.resolve("versoes-empty-attributes");
 			if (Files.exists(attributes, LinkOption.NOFOLLOW_LINKS)
 					&& (Files.isSymbolicLink(attributes) || !Files.isRegularFile(attributes, LinkOption.NOFOLLOW_LINKS))) {
@@ -300,6 +308,12 @@ public final class SnapshotStore {
 			}
 		} catch (IOException e) {
 			throw new GitException("Não consegui preparar os arquivos internos do repositório do mundo: " + e.getMessage(), e);
+		}
+	}
+
+	private static boolean directoryIsEmpty(Path directory) throws IOException {
+		try (var entries = Files.newDirectoryStream(directory)) {
+			return !entries.iterator().hasNext();
 		}
 	}
 
@@ -385,7 +399,8 @@ public final class SnapshotStore {
 			if (!process.waitFor(GIT_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
 				process.destroyForcibly();
 				process.waitFor(5, TimeUnit.SECONDS);
-				throw new GitException("O git demorou demais para responder.");
+				throw new GitException("O git demorou demais para responder e foi interrompido. "
+						+ "Feche o jogo; se ficou um arquivo .git/index.lock na pasta do mundo, apague-o e tente de novo.");
 			}
 			stdoutReader.join(5_000);
 			stderrReader.join(5_000);
