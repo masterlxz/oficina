@@ -95,7 +95,7 @@ public final class RerollServer {
 
 	private static boolean anyOfferUsed(MerchantOffers offers) {
 		for (MerchantOffer offer : offers) {
-			if (offer.getUses() > 0) {
+			if (offer.getUses() >= 0) {
 				return true;
 			}
 		}
