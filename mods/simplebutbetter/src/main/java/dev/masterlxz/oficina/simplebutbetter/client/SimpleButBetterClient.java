@@ -140,7 +140,7 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 
 		state.manualButton.setVisible(show);
 		state.manualButton.active = show;
-		state.modeButton.setVisible(show);
+		state.modeButton.setVisible(true);
 		state.modeButton.active = show;
 		state.autoButton.setVisible(show);
 		state.autoButton.active = show && (state.auto.isActive() || selectionValid);
