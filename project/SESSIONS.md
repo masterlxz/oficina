@@ -24,11 +24,19 @@
   conferência → comando `sha256sum`/`Get-FileHash` no README; promessa de confirmação de
   loader qualificada (P-03); README marcado "em construção" no commit inicial e atualizado no
   PR #2. `project/` público mantido por ser o registro do workspace.
-- **CI**: PR #1 `CI Private Files` sucesso (run 52450312200). PR #2 rodada vermelha: `Pack`
-  falhou 30/30 testes do esqueleto (run 52450326439, commit `f77a758`); rodada verde: `Pack`
-  sucesso (run 52450586876, commit `cb4715a7`), deploy pulado por ser PR.
+- **Revisões (PR #2)**: `security-auditor` e `adversarial-reviewer` leram o PR e o delta;
+  fechados `.pw.toml`/`.jar` fora de `mods/`, `download.mode`/CurseForge, `--out` apagando
+  diretório arbitrário (agora só `_site*` com marcador e troca por staging), `packwiz` relativo,
+  duplicidade de `mod-id`, symlink em `pack.toml`/perfis/versão, `mods/` só em um nível,
+  allowlists de chaves, matriz `core`/`core+módulo`/perfis no build, verificação de índice/hash
+  pelo compositor e `.jar` rastreado barrado no CI. `security-auditor` do PR #1 também aprovou
+  o delta do guard (falha fechada em erro de ferramenta e `LC_ALL=C`) em `7f86ef9`.
+- **CI**: PR #1 `CI Private Files` sucesso (runs 52450312200 e 52451330877 no head `7f86ef9`).
+  PR #2 rodada vermelha: `Pack` falhou 30/30 testes do esqueleto (run 52450326439, commit
+  `f77a758`); verde com o pack inicial (run 52450586876, `cb4715a7`); verde após revisões
+  (run 52452075054, `020be49`, 65 testes, matriz e determinismo; deploy pulado por ser PR).
 - **Não verificado**: ver `PENDING.md` (P-01 a P-05); ruleset/meta de repo e Pages ainda a
   ligar depois do merge do PR #1.
-- **Fica**: revisores (`security-auditor`/`adversarial-reviewer`) no PR #2; dono mescla PR #1 e
-  PR #2; depois ligar ruleset `protect-main` e Pages (source GitHub Actions) e conferir URL
-  pública.
+- **Fica**: dono mescla PR #1 e PR #2; depois ligar ruleset `protect-main` e Pages (source
+  GitHub Actions), acompanhar o primeiro `deploy` na `main` e conferir a URL pública; registrar
+  o resultado no `SESSIONS.md`/`PENDING.md`.

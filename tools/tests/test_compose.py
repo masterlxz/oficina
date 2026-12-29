@@ -426,6 +426,13 @@ class ModuleTreeExtraTests(ComposeTestCase):
         self.assertIn(".jar", msg)
         self.assertIn("resourcepacks/foo.jar", msg)
 
+    def test_pw_toml_in_mods_subfolder_fails(self) -> None:
+        self.make_module("performance", {"mods/sub/nested.pw.toml": mod_toml(mod_id="nested")})
+        self.write_profile(["performance"])
+        msg = self.assertComposeError()
+        self.assertIn("mods", msg)
+        self.assertIn("sub", msg)
+
     def test_same_mod_id_with_different_filenames_fails(self) -> None:
         self.make_module(
             "performance",
@@ -563,27 +570,38 @@ import hashlib
 import pathlib
 import sys
 
+MODE = "ok"
 root = pathlib.Path.cwd()
 if sys.argv[1:] != ["refresh"]:
     print("argumentos inesperados", file=sys.stderr)
     sys.exit(64)
-index_path = root / "index.toml"
-lines = ['hash-format = "sha256"', ""]
+entries = []
 for p in sorted(root.rglob("*")):
     if not p.is_file():
         continue
     rel = p.relative_to(root).as_posix()
     if rel in {"pack.toml", "index.toml"}:
         continue
-    digest = hashlib.sha256(p.read_bytes()).hexdigest()
+    entries.append((rel, hashlib.sha256(p.read_bytes()).hexdigest()))
+lines = ['hash-format = "sha256"', ""]
+for rel, digest in entries:
+    if MODE == "missing_file" and rel.endswith(".pw.toml"):
+        continue
     lines += ["[[files]]", f'file = "{rel}"', f'hash = "{digest}"']
-    if rel.endswith(".pw.toml"):
+    if rel.endswith(".pw.toml") and MODE != "no_metafile":
         lines.append("metafile = true")
     lines.append("")
+if MODE == "extra_file":
+    lines += ["[[files]]", 'file = "mods/extra.pw.toml"', 'hash = "' + "0" * 64 + '"', "metafile = true", ""]
+index_path = root / "index.toml"
 index_path.write_text("\\n".join(lines), encoding="utf-8")
+if MODE == "no_index_section":
+    sys.exit(0)
 pack_path = root / "pack.toml"
 text = pack_path.read_text(encoding="utf-8")
 index_hash = hashlib.sha256(index_path.read_bytes()).hexdigest()
+if MODE == "wrong_hash":
+    index_hash = "0" * 64
 pack_path.write_text(
     text + '\\n[index]\\nfile = "index.toml"\\nhash-format = "sha256"\\nhash = "' + index_hash + '"\\n',
     encoding="utf-8",
@@ -594,16 +612,34 @@ pack_path.write_text(
 class BuildTests(ComposeTestCase):
     def setUp(self) -> None:
         super().setUp()
+        self.write(self.version_dir / "core" / "config" / "base.toml", "x = 1\n")
         self.make_module(
             "performance",
             {"mods/sodium.pw.toml": mod_toml(name="Sodium", filename="sodium.jar", mod_id="sodium")},
         )
         self.write_profile(["performance"])
 
-    def make_fake_packwiz(self, body: str = FAKE_PACKWIZ, name: str = "fake-packwiz") -> Path:
+    def make_fake_packwiz(
+        self,
+        body: str = FAKE_PACKWIZ,
+        name: str = "fake-packwiz",
+        mode: str = "ok",
+        log: Path | None = None,
+    ) -> Path:
+        script = body.replace('MODE = "ok"', f"MODE = {mode!r}")
+        if log is not None:
+            log_line = (
+                f"with open({str(log)!r}, 'a', encoding='utf-8') as log_fh:\n"
+                "    log_fh.write(str(root) + '\\n')"
+            )
+            script = script.replace(
+                "root = pathlib.Path.cwd()",
+                "root = pathlib.Path.cwd()\n" + log_line,
+                1,
+            )
         path = self.root / "bin" / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(body, encoding="utf-8")
+        path.write_text(script, encoding="utf-8")
         path.chmod(0o755)
         return path
 
@@ -655,15 +691,57 @@ class BuildTests(ComposeTestCase):
             compose.build_profile(self.version_dir, "padrao", self.root / "out", str(fake))
         self.assertIn("index.toml", str(ctx.exception))
 
+    def test_build_profile_rejects_bad_generated_pack(self) -> None:
+        cases = [
+            ("missing_file", "faltam"),
+            ("extra_file", "sobram"),
+            ("no_metafile", "metafile"),
+            ("no_index_section", "pack.toml"),
+            ("wrong_hash", "hash"),
+        ]
+        for mode, expected in cases:
+            with self.subTest(mode=mode):
+                fake = self.make_fake_packwiz(mode=mode, name=f"packwiz-{mode}")
+                out = self.root / f"out-{mode}"
+                with self.assertRaises(compose.ComposeError) as ctx:
+                    compose.build_profile(self.version_dir, "padrao", out, str(fake))
+                self.assertIn(expected.lower(), str(ctx.exception).lower())
+
     def test_build_all_builds_matrix_and_profiles_and_replaces_old_site(self) -> None:
-        fake = self.make_fake_packwiz()
+        log = self.root / "calls.log"
+        fake = self.make_fake_packwiz(log=log)
         self.write_profile([])  # core sozinho também precisa montar
         first = compose.build_all(self.root, str(fake), self.root / "_site")
         self.assertEqual(list(first), [self.root.resolve() / "_site" / "v" / "26.4.1" / "padrao"])
         self.assertTrue((self.root / "_site" / "v" / "26.4.1" / "padrao" / "index.toml").is_file())
         self.assertTrue((self.root / "_site" / compose.OUT_MARKER).is_file())
+        calls = [Path(line).name for line in log.read_text(encoding="utf-8").splitlines()]
+        self.assertIn("core", calls)
+        self.assertIn("core-performance", calls)
+        self.assertIn("padrao", calls)
         second = compose.build_all(self.root, str(fake), self.root / "_site")
         self.assertEqual(first, second)
+
+    def test_build_all_cleans_staging_and_keeps_old_site_when_profile_fails(self) -> None:
+        good = self.make_fake_packwiz(name="packwiz-good")
+        compose.build_all(self.root, str(good), self.root / "_site")
+        old_index = (
+            self.root / "_site" / "v" / "26.4.1" / "padrao" / "index.toml"
+        ).read_text(encoding="utf-8")
+        fail_script = FAKE_PACKWIZ.replace(
+            "root = pathlib.Path.cwd()",
+            'root = pathlib.Path.cwd()\nif root.name == "padrao":\n    sys.exit(5)',
+            1,
+        )
+        bad = self.make_fake_packwiz(body=fail_script, name="packwiz-fails-profile")
+        with self.assertRaises(compose.ComposeError) as ctx:
+            compose.build_all(self.root, str(bad), self.root / "_site")
+        self.assertIn("código 5", str(ctx.exception))
+        now_index = (
+            self.root / "_site" / "v" / "26.4.1" / "padrao" / "index.toml"
+        ).read_text(encoding="utf-8")
+        self.assertEqual(now_index, old_index)
+        self.assertEqual(list(self.root.glob(".oficina-site-*")), [])
 
     def test_build_all_keeps_old_site_when_validation_fails(self) -> None:
         fake = self.make_fake_packwiz()

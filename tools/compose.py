@@ -319,6 +319,10 @@ def _compose_selection(version_dir: Path, selected: list[str]) -> dict[str, Path
         if name.endswith(".pw.toml") and not rel.startswith("mods/"):
             raise ComposeError(f"metadado .pw.toml só é permitido em mods/: {origin}")
         if rel.startswith("mods/"):
+            if rel.count("/") != 1:
+                raise ComposeError(
+                    f"mods/ aceita só arquivos no nível raiz (sem subpasta): {origin}"
+                )
             if not rel.endswith(".pw.toml"):
                 raise ComposeError(f"arquivo em mods/ precisa ser .pw.toml: {origin}")
             filename, mod_id = validate_mod_toml(mapping[rel])

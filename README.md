@@ -101,8 +101,8 @@ Regras de módulo:
 - **Testes:** rodam no CI (`Pack`, job `test`) e localmente com
   `python3 -m unittest discover -s tools/tests -v`.
 - **Publicação:** push/merge na `main` dispara o workflow `Pack`, que testa, monta o site
-  completo em `_site/v/<versao>/<perfil>/` e publica no GitHub Pages. O Prism sincroniza na
-  próxima abertura.
+  completo em `_site/v/<versao>/<perfil>/` e publica no GitHub Pages quando o Pages está
+  habilitado (source GitHub Actions). O Prism sincroniza na próxima abertura.
 
 ## Licença e créditos
 
