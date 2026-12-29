@@ -40,7 +40,7 @@ public final class TradeTarget {
 	}
 
 	public boolean matches(MerchantOffer offer) {
-		if (offer == null || !ItemStack.matches(result, offer.getResult())) {
+		if (!ItemStack.matches(result, offer.getResult())) {
 			return false;
 		}
 		return switch (mode) {
