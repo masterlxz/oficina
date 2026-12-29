@@ -112,6 +112,6 @@ public final class RerollServer {
 				player.getInventory().placeItemBackInInventory(copy, Prediction.SERVER_ONLY);
 			}
 		}
-		menu.getSlot(2).set(ItemStack.EMPTY);
+		menu.getSlot(2).getItem();
 	}
 }
