@@ -53,8 +53,12 @@ jobs:
       - name: Diagnostico UI (temporario)
         working-directory: mods/versoes
         run: |
-          find ~/.gradle -iname '*minecraft*.jar' | head -30
-          JAR=$(find ~/.gradle -iname '*minecraft*merged*.jar' | head -1)
-          if [ -z "$JAR" ]; then JAR=$(find ~/.gradle -iname 'minecraft-*.jar' | head -1); fi
+          JAR=$(find ~/.gradle -iname '*minecraft*merged-deobf*.jar' | head -1)
           echo "JAR=$JAR"
-          javap -classpath "$JAR" -p net.minecraft.client.Minecraft net.minecraft.client.gui.screens.Screen net.minecraft.client.gui.screens.TitleScreen net.minecraft.client.gui.components.Button net.minecraft.client.gui.components.EditBox net.minecraft.client.gui.GuiGraphicsExtractor 2>&1 | head -400
+          unzip -l "$JAR" | grep -E 'net/minecraft/client/gui/screens/(Title|Pause|GameMenu|worldselection/SelectWorld|Screen|GenericMessage).*\.class|net/minecraft/client/gui/components/(Button|EditBox|StringWidget).*\.class|net/minecraft/client/gui/GuiGraphicsExtractor\.class' | head -30
+          for cls in net.minecraft.client.gui.screens.Screen net.minecraft.client.gui.screens.TitleScreen net.minecraft.client.gui.screens.PauseScreen net.minecraft.client.gui.screens.GameMenuScreen net.minecraft.client.gui.components.Button net.minecraft.client.gui.components.EditBox net.minecraft.client.gui.components.StringWidget net.minecraft.client.gui.GuiGraphicsExtractor; do
+            echo "===== $cls"
+            javap -classpath "$JAR" -p "$cls" 2>&1 | grep -E '^(public|protected|  public |  protected |  static )' | head -120
+          done
+          echo "===== Minecraft filtrado"
+          javap -classpath "$JAR" -p net.minecraft.client.Minecraft | grep -E 'getInstance|setScreen|screen\(|isLocalServer|getSingleplayerServer|getGameDirectory|stop\(|disconnect' | head -40
