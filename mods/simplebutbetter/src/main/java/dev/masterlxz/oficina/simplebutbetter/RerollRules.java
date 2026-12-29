@@ -21,6 +21,6 @@ public final class RerollRules {
 	}
 
 	public static boolean canShowButton(int level, int xp, boolean anyOfferUsed, boolean hasOffers) {
-		return hasOffers && level == 1 && xp == 0 && !anyOfferUsed;
+		return hasOffers && level == 1 && xp <= 0 && !anyOfferUsed;
 	}
 }
