@@ -160,7 +160,7 @@ public final class GuardarVersaoScreen extends Screen {
 		graphics.centeredText(this.font, Component.literal("Dê um nome para este momento do mundo:"),
 				width / 2, 52, 0xA0A0A0);
 		if (status != null) {
-			graphics.centeredText(this.font, Component.literal(status), width / 2, 140,
+			graphics.textWithWordWrap(this.font, Component.literal(status), 30, 140, width - 60,
 					statusError ? 0xFF5555 : 0xFFFF55);
 		}
 	}

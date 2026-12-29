@@ -49,14 +49,3 @@ jobs:
           path: mods/versoes/build/libs/versoes-*.jar
           if-no-files-found: error
           retention-days: 7
-
-      - name: Diagnostico UI (temporario)
-        working-directory: mods/versoes
-        run: |
-          JAR=$(find ~/.gradle -iname '*minecraft*merged-deobf*.jar' | head -1)
-          echo "===== Screen.isPauseScreen / extractRenderState / extractBackground"
-          javap -classpath "$JAR" -p -c net.minecraft.client.gui.screens.Screen | grep -A35 -E 'public boolean isPauseScreen|public void extractRenderState\(|public void extractBackground\(' | head -160
-          echo "===== Minecraft pause / setScreenAndShow"
-          javap -classpath "$JAR" -p -c net.minecraft.client.Minecraft | grep -A40 -E 'public void setScreenAndShow|public boolean isPaused|private boolean isPaused' | head -160
-          echo "===== Gui.screen"
-          javap -classpath "$JAR" -p net.minecraft.client.gui.Gui | grep -E 'screen\(|setScreen|public' | head -30

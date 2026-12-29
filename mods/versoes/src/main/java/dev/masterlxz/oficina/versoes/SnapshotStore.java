@@ -148,8 +148,8 @@ public final class SnapshotStore {
 		if (cleanName.isEmpty()) {
 			throw new IllegalArgumentException("O nome da versão não pode ficar vazio.");
 		}
-		if (cleanName.indexOf('\n') >= 0 || cleanName.indexOf('\r') >= 0) {
-			throw new IllegalArgumentException("O nome da versão deve ter só uma linha.");
+		if (cleanName.chars().anyMatch(Character::isISOControl)) {
+			throw new IllegalArgumentException("O nome da versão deve ter só uma linha, sem caracteres de controle.");
 		}
 		if (cleanName.length() > MAX_NAME_LENGTH) {
 			throw new IllegalArgumentException("O nome da versão pode ter no máximo " + MAX_NAME_LENGTH + " caracteres.");

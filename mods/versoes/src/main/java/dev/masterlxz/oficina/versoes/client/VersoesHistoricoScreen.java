@@ -187,16 +187,16 @@ public final class VersoesHistoricoScreen extends Screen {
 		}
 		graphics.centeredText(this.font, Component.literal(titleText), width / 2, 12, 0xFFFFFF);
 		if (loadError != null) {
-			graphics.centeredText(this.font, Component.literal(loadError), width / 2, 30, 0xFF5555);
+			graphics.textWithWordWrap(this.font, Component.literal(loadError), 30, 30, width - 60, 0xFF5555);
 			return;
 		}
 		if (message != null) {
-			graphics.centeredText(this.font, Component.literal(message), width / 2, 30,
+			graphics.textWithWordWrap(this.font, Component.literal(message), 30, 30, width - 60,
 					messageError ? 0xFF5555 : 0xA0A0A0);
 		} else if (!worldClosed) {
-			graphics.centeredText(this.font,
+			graphics.textWithWordWrap(this.font,
 					Component.literal("Para voltar a uma versão, saia do mundo e abra Versões na tela inicial."),
-					width / 2, 30, 0xA0A0A0);
+					30, 30, width - 60, 0xA0A0A0);
 		}
 		if (snapshots.isEmpty()) {
 			graphics.centeredText(this.font, Component.literal("Nenhuma versão guardada ainda."),
@@ -219,10 +219,7 @@ public final class VersoesHistoricoScreen extends Screen {
 		if (confirming != null && !busy) {
 			String prompt = "Voltar o mundo para \"" + confirming.message()
 					+ "\"? O estado atual será guardado antes.";
-			if (prompt.length() > 70) {
-				prompt = prompt.substring(0, 69) + "…";
-			}
-			graphics.centeredText(this.font, Component.literal(prompt), width / 2, height - 52, 0xFFFF55);
+			graphics.textWithWordWrap(this.font, Component.literal(prompt), 30, height - 56, width - 60, 0xFFFF55);
 		}
 	}
 }

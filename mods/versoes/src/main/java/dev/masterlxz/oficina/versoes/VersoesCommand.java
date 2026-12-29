@@ -38,7 +38,7 @@ public final class VersoesCommand {
 	private static int help(CommandContext<CommandSourceStack> context) {
 		CommandSourceStack source = context.getSource();
 		source.sendSuccess(() -> Component.literal(
-				"Versões do mundo: /versoes salvar <nome> guarda uma versão; /versoes lista mostra as versões."), false);
+				"Versões do mundo: /versoes salvar <nome> guarda uma versão; /versoes lista mostra as versões. Para voltar a uma versão, saia do mundo e use Versões na tela inicial."), false);
 		return Command.SINGLE_SUCCESS;
 	}
 
@@ -78,7 +78,8 @@ public final class VersoesCommand {
 			}
 			source.sendSuccess(() -> Component.literal("Versões guardadas:"), false);
 			for (Snapshot snapshot : snapshots) {
-				String line = shortHash(snapshot.hash()) + " — " + snapshot.date() + " — " + snapshot.message();
+				String line = VersionText.shortHash(snapshot.hash()) + " — " + VersionText.date(snapshot.date())
+						+ " — " + snapshot.message();
 				source.sendSuccess(() -> Component.literal(line), false);
 			}
 			return Command.SINGLE_SUCCESS;

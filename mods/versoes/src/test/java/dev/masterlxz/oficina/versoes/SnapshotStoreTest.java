@@ -175,7 +175,7 @@ class SnapshotStoreTest {
 
 	@Test
 	void invalidNamesAreRejectedBeforeCreatingRepo() {
-		List<String> invalidNames = List.of("", "   ", "uma\nlinha", "x".repeat(SnapshotStore.MAX_NAME_LENGTH + 1));
+		List<String> invalidNames = List.of("", "   ", "uma\nlinha", "uma\tlinha", "x".repeat(SnapshotStore.MAX_NAME_LENGTH + 1));
 		for (String name : invalidNames) {
 			SnapshotStore store = new SnapshotStore(worldDir);
 			assertThrows(IllegalArgumentException.class, () -> store.saveSnapshot(name), "nome deveria falhar: " + name);

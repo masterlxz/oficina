@@ -54,7 +54,8 @@ public final class VersoesMundosScreen extends Screen {
 		int y = 52;
 		for (int i = start; i < end; i++) {
 			WorldFolders.World world = worlds.get(i);
-			addRenderableWidget(Button.builder(Component.literal(world.name()),
+			String label = world.name().length() > 30 ? world.name().substring(0, 29) + "…" : world.name();
+			addRenderableWidget(Button.builder(Component.literal(label),
 							button -> this.minecraft.setScreenAndShow(
 									new VersoesHistoricoScreen(this, world.path(), true, null, false)))
 					.bounds(width / 2 - 120, y, 240, 20)
@@ -97,7 +98,7 @@ public final class VersoesMundosScreen extends Screen {
 				: "Versões dos mundos";
 		graphics.centeredText(this.font, Component.literal(titleText), width / 2, 14, 0xFFFFFF);
 		if (loadError != null) {
-			graphics.centeredText(this.font, Component.literal(loadError), width / 2, 34, 0xFF5555);
+			graphics.textWithWordWrap(this.font, Component.literal(loadError), 30, 34, width - 60, 0xFF5555);
 			return;
 		}
 		if (worlds.isEmpty()) {
