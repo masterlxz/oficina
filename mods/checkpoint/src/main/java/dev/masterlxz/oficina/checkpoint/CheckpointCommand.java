@@ -36,7 +36,7 @@ public final class CheckpointCommand {
 								.executes(CheckpointCommand::save)))
 				.then(Commands.literal("list")
 						.executes(CheckpointCommand::list));
-		if (dedicatedServer) {
+		if (true) {
 			root = root.then(Commands.literal("restore")
 					.then(Commands.argument("name", StringArgument.greedyString())
 							.executes(CheckpointCommand::restore)));
