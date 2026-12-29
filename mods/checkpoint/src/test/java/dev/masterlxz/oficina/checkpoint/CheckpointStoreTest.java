@@ -1,0 +1,541 @@
+package dev.masterlxz.oficina.checkpoint;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class CheckpointStoreTest {
+	@TempDir
+	Path root;
+	Path worldDir;
+
+	@BeforeEach
+	void setUp() throws Exception {
+		worldDir = Files.createDirectories(root.resolve("world"));
+	}
+
+	@Test
+	void firstCheckpointCreatesRepoAndDoesNotTrackSessionLock() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+
+		Optional<String> hash = store.saveCheckpoint("Before the house");
+
+		assertTrue(hash.isPresent());
+		assertEquals(40, hash.get().length());
+		assertTrue(Files.isDirectory(worldDir.resolve(".git")));
+		List<String> tracked = lines(git("ls-files"));
+		assertTrue(tracked.contains("level.dat"));
+		assertTrue(tracked.contains("region/r.0.0.mca"));
+		assertFalse(tracked.contains("session.lock"));
+
+		List<Checkpoint> checkpoints = store.listCheckpoints();
+		assertEquals(1, checkpoints.size());
+		assertEquals(hash.get(), checkpoints.get(0).hash());
+		assertEquals("Before the house", checkpoints.get(0).message());
+		assertFalse(checkpoints.get(0).date().isBlank());
+		assertTrue(Files.exists(worldDir.resolve(".git").resolve(CheckpointStore.MARKER_NAME)));
+		assertEquals(CheckpointStore.MARKER_CONTENT,
+				Files.readString(worldDir.resolve(".git").resolve(CheckpointStore.MARKER_NAME)));
+		assertTrue(Files.readString(worldDir.resolve(".git").resolve("config"))
+				.contains(CheckpointStore.IDENTITY_NAME));
+	}
+
+	@Test
+	void savingWithoutChangesReturnsEmptyAndOnlySessionLockChangesAreIgnored() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+
+		write(worldDir.resolve("session.lock"), "another lock");
+		assertTrue(store.saveCheckpoint("No change").isEmpty());
+		assertEquals(1, store.listCheckpoints().size());
+
+		write(worldDir.resolve("level.dat"), "changed world");
+		assertTrue(store.saveCheckpoint("Later").isPresent());
+	}
+
+	@Test
+	void listShowsNewestFirstAndTrimsTheName() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("  First  ").isPresent());
+		write(worldDir.resolve("level.dat"), "changed world");
+		assertTrue(store.saveCheckpoint("Second").isPresent());
+
+		List<Checkpoint> checkpoints = store.listCheckpoints();
+		assertEquals(List.of("Second", "First"),
+				checkpoints.stream().map(Checkpoint::message).toList());
+	}
+
+	@Test
+	void unversionedWorldListsNothingAndDoesNotCreateRepo() {
+		List<Checkpoint> checkpoints = new CheckpointStore(worldDir).listCheckpoints();
+
+		assertTrue(checkpoints.isEmpty());
+		assertFalse(Files.exists(worldDir.resolve(".git")));
+	}
+
+	@Test
+	void restoreBringsBackOldFilesKeepsHistoryAndBacksUpPendingChanges() throws Exception {
+		writeWorldFiles();
+		write(worldDir.resolve("extra.txt"), "was there");
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String baseHash = store.saveCheckpoint("Base").orElseThrow();
+		write(worldDir.resolve("level.dat"), "new world");
+		write(worldDir.resolve("region/r.0.0.mca"), "new region");
+		write(worldDir.resolve("region/r.1.0.mca"), "region that did not exist");
+		Files.delete(worldDir.resolve("extra.txt"));
+		assertTrue(store.saveCheckpoint("Later").isPresent());
+
+		write(worldDir.resolve("level.dat"), "new world with unsaved change");
+		RestoreResult result = store.restoreCheckpoint("Base");
+
+		assertEquals("Base", result.target().message());
+		assertEquals(baseHash, result.target().hash());
+		assertTrue(result.backupHash().isPresent());
+		assertTrue(result.restoreHash().isPresent());
+		assertFalse(result.alreadyAtTarget());
+		assertEquals("world", read(worldDir.resolve("level.dat")));
+		assertEquals("region", read(worldDir.resolve("region/r.0.0.mca")));
+		assertEquals("was there", read(worldDir.resolve("extra.txt")));
+		assertFalse(Files.exists(worldDir.resolve("region/r.1.0.mca")));
+		assertEquals("lock", read(worldDir.resolve("session.lock")));
+		assertEquals("new world with unsaved change",
+				git("show", result.backupHash().orElseThrow() + ":level.dat").strip());
+		assertEquals("", git("diff", baseHash, result.restoreHash().orElseThrow()));
+		assertEquals(List.of("Back to: Base", "Before going back to Base", "Later", "Base"),
+				store.listCheckpoints().stream().map(Checkpoint::message).toList());
+	}
+
+	@Test
+	void restoreResolvesByShortHashAndIsARealCommitOnTop() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String baseHash = store.saveCheckpoint("Base").orElseThrow();
+		write(worldDir.resolve("level.dat"), "new world");
+		assertTrue(store.saveCheckpoint("Later").isPresent());
+
+		RestoreResult result = store.restoreCheckpoint(baseHash.substring(0, 7));
+
+		assertEquals("Base", result.target().message());
+		assertTrue(result.restoreHash().isPresent());
+		List<Checkpoint> checkpoints = store.listCheckpoints();
+		assertEquals(List.of("Back to: Base", "Later", "Base"),
+				checkpoints.stream().map(Checkpoint::message).toList());
+		assertEquals(result.restoreHash().orElseThrow(), checkpoints.get(0).hash());
+	}
+
+	@Test
+	void restoreToCurrentStateCreatesNoCommit() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Only").isPresent());
+
+		RestoreResult result = store.restoreCheckpoint("Only");
+
+		assertTrue(result.alreadyAtTarget());
+		assertTrue(result.backupHash().isEmpty());
+		assertTrue(result.restoreHash().isEmpty());
+		assertEquals(1, store.listCheckpoints().size());
+	}
+
+	@Test
+	void restoreUnknownCheckpointFailsWithoutTouchingFilesAndIsCaseInsensitive() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String baseHash = store.saveCheckpoint("My House").orElseThrow();
+		write(worldDir.resolve("level.dat"), "new world");
+		assertTrue(store.saveCheckpoint("Later").isPresent());
+
+		IllegalArgumentException byName = assertThrows(IllegalArgumentException.class,
+				() -> store.restoreCheckpoint("does not exist"));
+		assertTrue(byName.getMessage().contains("does not exist"));
+		IllegalArgumentException byHash = assertThrows(IllegalArgumentException.class,
+				() -> store.restoreCheckpoint("deadbeef"));
+		assertTrue(byHash.getMessage().contains("deadbeef"));
+		assertEquals("new world", read(worldDir.resolve("level.dat")));
+		assertEquals(2, store.listCheckpoints().size());
+
+		RestoreResult result = store.restoreCheckpoint("my house");
+		assertEquals("My House", result.target().message());
+		assertEquals(baseHash, result.target().hash());
+		assertEquals("world", read(worldDir.resolve("level.dat")));
+	}
+
+	@Test
+	void restoreOnUnversionedWorldExplainsAndDoesNotInitRepo() {
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+				() -> new CheckpointStore(worldDir).restoreCheckpoint("anything"));
+
+		assertTrue(error.getMessage().contains("no checkpoints"));
+		assertFalse(Files.exists(worldDir.resolve(".git")));
+	}
+
+	@Test
+	void checkpointIncludesFilesIgnoredByGitignoreButNotSessionLock() throws Exception {
+		writeWorldFiles();
+		write(worldDir.resolve(".gitignore"), "ignored.bin\n");
+		write(worldDir.resolve("ignored.bin"), "world data");
+		CheckpointStore store = new CheckpointStore(worldDir);
+
+		assertTrue(store.saveCheckpoint("With ignored").isPresent());
+
+		List<String> tracked = lines(git("ls-files"));
+		assertTrue(tracked.contains("ignored.bin"));
+		assertTrue(tracked.contains(".gitignore"));
+		assertFalse(tracked.contains("session.lock"));
+	}
+
+	@Test
+	void rejectsExistingGitRepoNotCreatedByMod() throws Exception {
+		writeWorldFiles();
+		Path gitDir = Files.createDirectories(worldDir.resolve(".git"));
+		write(gitDir.resolve("config"), "[core]\n\tworktree = " + worldDir + "\n");
+
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+				() -> new CheckpointStore(worldDir).saveCheckpoint("Attempt"));
+
+		assertTrue(error.getMessage().contains("was not created by the checkpoint mod"));
+		assertFalse(Files.exists(gitDir.resolve(CheckpointStore.MARKER_NAME)));
+		assertEquals("world", read(worldDir.resolve("level.dat")));
+	}
+
+	@Test
+	void rejectsSymlinkedGitDirAndSanitizesTamperedConfig() throws Exception {
+		writeWorldFiles();
+		Path outside = Files.createDirectories(savesRoot());
+
+		Path linkedWorld = Files.createDirectories(savesRoot().resolve("world-link"));
+		write(linkedWorld.resolve("level.dat"), "world");
+		Files.createSymbolicLink(linkedWorld.resolve(".git"), outside);
+		IllegalArgumentException linkError = assertThrows(IllegalArgumentException.class,
+				() -> new CheckpointStore(linkedWorld).saveCheckpoint("Attempt"));
+		assertTrue(linkError.getMessage().contains(".git"));
+
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+		Path config = worldDir.resolve(".git").resolve("config");
+		Files.writeString(config, Files.readString(config) + "\n[filter \"x\"]\n\tclean = cat\n");
+		assertEquals(1, store.listCheckpoints().size());
+		assertFalse(Files.readString(config).contains("filter"));
+		assertTrue(Files.readString(config).contains("[user]"));
+		assertTrue(Files.readString(config).contains(CheckpointStore.IDENTITY_NAME));
+	}
+
+	@Test
+	void sanitizesBomConfigBeforeGitAndDoesNotRunFilterFromGitattributes() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String baseHash = store.saveCheckpoint("Base").orElseThrow();
+		Path dotGit = worldDir.resolve(".git");
+		Path sentinel = worldDir.resolve("filter-ran");
+		String malicious = "\uFEFF[filter \"x\"]\n\tclean = sh -c 'touch filter-ran; cat'\n\trequired = true\n"
+				+ Files.readString(dotGit.resolve("config"));
+		Files.writeString(dotGit.resolve("config"), malicious);
+		write(worldDir.resolve(".gitattributes"), "* filter=x\n");
+		// Regression bait: if the code ever points GIT_CONFIG_GLOBAL into the world (as the old mod
+		// did), these hostile configs would run the filter.
+		String trapConfig = "[filter \"x\"]\n\tclean = sh -c 'touch filter-ran; cat'\n\trequired = true\n";
+		write(dotGit.resolve("checkpoint-empty-config"), trapConfig);
+		write(dotGit.resolve("versoes-empty-config"), trapConfig);
+		write(worldDir.resolve("level.dat"), "new world");
+
+		assertEquals(1, store.listCheckpoints().size());
+		assertTrue(store.saveCheckpoint("Later").isPresent());
+
+		assertFalse(Files.exists(sentinel));
+		assertFalse(Files.readString(dotGit.resolve("config")).contains("filter"));
+		assertEquals(2, store.listCheckpoints().size());
+		assertEquals(40, baseHash.length());
+	}
+
+	@Test
+	void saveWithWorldClosedRefusesWhileSessionLockIsHeld() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpointWithWorldClosed("Base").isPresent());
+
+		try (FileChannel channel = FileChannel.open(worldDir.resolve("session.lock"), StandardOpenOption.WRITE);
+				FileLock lock = channel.lock()) {
+			IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+					() -> store.saveCheckpointWithWorldClosed("Blocked"));
+			assertTrue(error.getMessage().contains("open somewhere else"));
+		}
+		assertEquals(1, store.listCheckpoints().size());
+	}
+
+	@Test
+	void doesNotRunHooksOrUseNonEmptyInternalHooksDir() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+
+		Path hook = worldDir.resolve(".git").resolve("hooks").resolve("post-commit");
+		write(hook, "#!/bin/sh\ntouch hook-ran\n");
+		Files.setPosixFilePermissions(hook, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
+		write(worldDir.resolve("level.dat"), "new world");
+		assertTrue(store.saveCheckpoint("Later").isPresent());
+		assertFalse(Files.exists(worldDir.resolve("hook-ran")));
+
+		write(worldDir.resolve(".git").resolve("checkpoint-hooks").resolve("pre-commit"), "#!/bin/sh\nexit 1\n");
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+				() -> store.saveCheckpoint("Attempt"));
+		assertTrue(error.getMessage().contains("checkpoint-hooks"));
+	}
+
+	@Test
+	void legacyVersoesMarkerAndLegacyHooksDirStillOpenAndSave() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+		Path dotGit = worldDir.resolve(".git");
+		Files.delete(dotGit.resolve(CheckpointStore.MARKER_NAME));
+		Files.delete(dotGit.resolve(CheckpointStore.HOOKS_DIR_NAME));
+		write(dotGit.resolve(CheckpointStore.LEGACY_MARKER_NAME), CheckpointStore.LEGACY_MARKER_CONTENT);
+		Files.createDirectory(dotGit.resolve(CheckpointStore.LEGACY_HOOKS_DIR_NAME));
+		write(worldDir.resolve("level.dat"), "new world");
+
+		List<Checkpoint> checkpoints = store.listCheckpoints();
+		assertEquals(List.of("Base"), checkpoints.stream().map(Checkpoint::message).toList());
+		assertFalse(Files.exists(dotGit.resolve(CheckpointStore.HOOKS_DIR_NAME)));
+		assertTrue(store.saveCheckpoint("Later").isPresent());
+		assertTrue(Files.isDirectory(dotGit.resolve(CheckpointStore.HOOKS_DIR_NAME)));
+		assertTrue(Files.exists(dotGit.resolve(CheckpointStore.LEGACY_MARKER_NAME)));
+		assertEquals(List.of("Later", "Base"),
+				store.listCheckpoints().stream().map(Checkpoint::message).toList());
+	}
+
+	@Test
+	void rejectsLegacyMarkerWithWrongContent() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+		Path dotGit = worldDir.resolve(".git");
+		Files.delete(dotGit.resolve(CheckpointStore.MARKER_NAME));
+		write(dotGit.resolve(CheckpointStore.LEGACY_MARKER_NAME), "wrong marker\n");
+
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class, store::listCheckpoints);
+		assertTrue(error.getMessage().contains("was not created by the checkpoint mod"));
+	}
+
+	@Test
+	void rejectsNonEmptyLegacyHooksDir() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+		Path dotGit = worldDir.resolve(".git");
+		Files.delete(dotGit.resolve(CheckpointStore.MARKER_NAME));
+		write(dotGit.resolve(CheckpointStore.LEGACY_MARKER_NAME), CheckpointStore.LEGACY_MARKER_CONTENT);
+		write(dotGit.resolve(CheckpointStore.LEGACY_HOOKS_DIR_NAME).resolve("pre-commit"), "#!/bin/sh\nexit 1\n");
+
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class, store::listCheckpoints);
+		assertTrue(error.getMessage().contains("versoes-hooks"));
+	}
+
+	@Test
+	void restoreByFullHashWinsOverACheckpointNamedWithThatHash() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String baseHash = store.saveCheckpoint("Base").orElseThrow();
+		write(worldDir.resolve("level.dat"), "new world");
+		assertTrue(store.saveCheckpoint(baseHash).isPresent());
+		write(worldDir.resolve("level.dat"), "unsaved change");
+
+		RestoreResult result = store.restoreCheckpoint(baseHash);
+
+		assertEquals("Base", result.target().message());
+		assertEquals(baseHash, result.target().hash());
+		assertEquals("world", read(worldDir.resolve("level.dat")));
+	}
+
+	@Test
+	void restoreByShortHexNameKeepsNamePrecedenceOverHashPrefix() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String baseHash = store.saveCheckpoint("Base").orElseThrow();
+		String shortName = baseHash.substring(0, 7);
+		write(worldDir.resolve("level.dat"), "new world");
+		assertTrue(store.saveCheckpoint(shortName).isPresent());
+
+		RestoreResult result = store.restoreCheckpoint(shortName);
+
+		assertEquals(shortName, result.target().message());
+	}
+
+	@Test
+	void restoreRefusesWhileSessionLockIsHeld() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+		write(worldDir.resolve("level.dat"), "new world");
+		assertTrue(store.saveCheckpoint("Later").isPresent());
+
+		try (FileChannel channel = FileChannel.open(worldDir.resolve("session.lock"), StandardOpenOption.WRITE);
+				FileLock lock = channel.lock()) {
+			IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+					() -> store.restoreCheckpoint("Base"));
+			assertTrue(error.getMessage().contains("open somewhere else"));
+			assertEquals("new world", read(worldDir.resolve("level.dat")));
+		}
+
+		RestoreResult result = store.restoreCheckpoint("Base");
+		assertFalse(result.alreadyAtTarget());
+		assertEquals("world", read(worldDir.resolve("level.dat")));
+	}
+
+	@Test
+	void restoreWithLongCheckpointNameKeepsAutoMessagesWithinLimit() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String longName = "a".repeat(CheckpointStore.MAX_NAME_LENGTH);
+		String baseHash = store.saveCheckpoint(longName).orElseThrow();
+		write(worldDir.resolve("level.dat"), "new world");
+		assertTrue(store.saveCheckpoint("Later").isPresent());
+		write(worldDir.resolve("level.dat"), "unsaved change");
+
+		RestoreResult result = store.restoreCheckpoint(baseHash.substring(0, 7));
+
+		assertEquals(longName, result.target().message());
+		List<Checkpoint> checkpoints = store.listCheckpoints();
+		assertTrue(checkpoints.stream().allMatch(checkpoint -> checkpoint.message().length() <= CheckpointStore.MAX_NAME_LENGTH));
+		assertTrue(checkpoints.get(0).message().startsWith("Back to: "));
+		assertTrue(checkpoints.get(1).message().startsWith("Before going back to "));
+		assertTrue(result.backupName().length() <= CheckpointStore.MAX_NAME_LENGTH);
+		assertEquals(longName, checkpoints.get(3).message());
+		assertEquals("world", read(worldDir.resolve("level.dat")));
+	}
+
+	@Test
+	void restoreWithSurrogatePairAtTruncationBoundaryKeepsValidMessages() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String nameAtLimit = "a".repeat(177) + "😀" + "b".repeat(21);
+		assertEquals(CheckpointStore.MAX_NAME_LENGTH, nameAtLimit.length());
+		String baseHash = store.saveCheckpoint(nameAtLimit).orElseThrow();
+		write(worldDir.resolve("level.dat"), "new world");
+		assertTrue(store.saveCheckpoint("Later").isPresent());
+		write(worldDir.resolve("level.dat"), "pending");
+
+		RestoreResult result = store.restoreCheckpoint(baseHash.substring(0, 7));
+
+		assertTrue(result.backupName().length() <= CheckpointStore.MAX_NAME_LENGTH);
+		assertTrue(result.backupName().startsWith("Before going back to "));
+		for (int i = 0; i < result.backupName().length(); i++) {
+			char c = result.backupName().charAt(i);
+			if (Character.isHighSurrogate(c)) {
+				assertTrue(i + 1 < result.backupName().length()
+						&& Character.isLowSurrogate(result.backupName().charAt(i + 1)));
+			}
+		}
+	}
+
+	private Path savesRoot() {
+		return root;
+	}
+
+	@Test
+	void restoreRefusesWhenAnotherProcessHoldsSessionLock() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+		write(worldDir.resolve("level.dat"), "new world");
+		assertTrue(store.saveCheckpoint("Later").isPresent());
+
+		String javaBinary = Path.of(System.getProperty("java.home"), "bin",
+				System.getProperty("os.name", "").toLowerCase().contains("win") ? "java.exe" : "java").toString();
+		Process child = new ProcessBuilder(javaBinary, "-cp", System.getProperty("java.class.path"),
+				LockHolder.class.getName(), worldDir.resolve("session.lock").toString())
+				.redirectErrorStream(true)
+				.start();
+		try (BufferedReader reader = new BufferedReader(
+				new InputStreamReader(child.getInputStream(), StandardCharsets.UTF_8))) {
+			assertEquals("locked", reader.readLine());
+			IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+					() -> store.restoreCheckpoint("Base"));
+			assertTrue(error.getMessage().contains("open somewhere else"));
+			assertEquals("new world", read(worldDir.resolve("level.dat")));
+		} finally {
+			child.destroy();
+			if (!child.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) {
+				child.destroyForcibly();
+			}
+		}
+
+		RestoreResult result = store.restoreCheckpoint("Base");
+		assertFalse(result.alreadyAtTarget());
+		assertEquals("world", read(worldDir.resolve("level.dat")));
+	}
+
+	public static final class LockHolder {
+		public static void main(String[] args) throws Exception {
+			try (FileChannel channel = FileChannel.open(Path.of(args[0]), StandardOpenOption.WRITE);
+					FileLock lock = channel.lock()) {
+				System.out.println("locked");
+				System.out.flush();
+				System.in.read();
+			}
+		}
+	}
+
+	@Test
+	void invalidNamesAreRejectedBeforeCreatingRepo() {
+		List<String> invalidNames = List.of("", "   ", "one\nline", "one\tline", "x".repeat(CheckpointStore.MAX_NAME_LENGTH + 1));
+		for (String name : invalidNames) {
+			CheckpointStore store = new CheckpointStore(worldDir);
+			assertThrows(IllegalArgumentException.class, () -> store.saveCheckpoint(name), "name should fail: " + name);
+			assertFalse(Files.exists(worldDir.resolve(".git")), "should not create .git for invalid name: " + name);
+		}
+	}
+
+	private void writeWorldFiles() throws IOException {
+		write(worldDir.resolve("level.dat"), "world");
+		write(worldDir.resolve("region").resolve("r.0.0.mca"), "region");
+		write(worldDir.resolve("session.lock"), "lock");
+	}
+
+	private static void write(Path path, String content) throws IOException {
+		Files.createDirectories(path.getParent());
+		Files.writeString(path, content, StandardCharsets.UTF_8);
+	}
+
+	private static String read(Path path) throws IOException {
+		return Files.readString(path, StandardCharsets.UTF_8);
+	}
+
+	private String git(String... args) throws Exception {
+		List<String> command = new ArrayList<>();
+		command.add("git");
+		command.addAll(List.of(args));
+		ProcessBuilder builder = new ProcessBuilder(command);
+		builder.directory(worldDir.toFile());
+		builder.redirectErrorStream(true);
+		Process process = builder.start();
+		String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+		int exit = process.waitFor();
+		assertEquals(0, exit, "git " + String.join(" ", args) + " failed: " + output);
+		return output;
+	}
+
+	private static List<String> lines(String output) {
+		return output.lines().toList();
+	}
+}

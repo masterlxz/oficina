@@ -25,9 +25,10 @@ abertura; pedidos de mudança são feitos pelo chat e viram edições no reposit
 7. CI/Pages: workflow de teste sem permissão de escrita; deploy em job separado (`pages: write`,
    `id-token: write`), só na `main`; actions e fonte do packwiz fixadas; `guard` obrigatório pela
    ruleset.
-8. Mods próprios em Java vivem em `mods/<id>/` no mesmo repositório (ADR 0002). O primeiro é
-   `mods/versoes/` (Fabric 26.4.1, Java 25), testado e compilado pelo workflow `Mod`; o jar sai
-   como artefato do CI e, por enquanto, é copiado à mão para `mods/` da instância no Prism. O
+8. Mods próprios em Java vivem em `mods/<id>/` no mesmo repositório (ADR 0002, ADR 0003). O
+   primeiro é `mods/checkpoint/` (Fabric 26.4.1, Java 25), interface em inglês e linha do tempo
+   vertical, testado e compilado pelo workflow `Mod`; o jar sai como artefato do CI
+   (`checkpoint-jar`) e, por enquanto, é copiado à mão para `mods/` da instância no Prism. O
    pack/Pages continua só com `.pw.toml` de `cdn.modrinth.com` até uma etapa própria decidir a
    distribuição do mod.
 
@@ -35,8 +36,8 @@ abertura; pedidos de mudança são feitos pelo chat e viram edições no reposit
 
 - `.mrpack`, zip de instância Prism, resource packs/texturas nossos, CurseForge, servidor
   dedicado, outras versões do Minecraft além de 26.4.1.
-- Entregar o jar do `versoes` pelo pack/Pages ou publicar no Modrinth (por ora, artefato do CI
-  copiado à mão).
+- Entregar o jar do `checkpoint` pelo pack/Pages ou publicar no Modrinth (por ora, artefato do
+  CI copiado à mão).
 - Pausa de saves automáticos via mixin, compactação/`git gc` e recuperação automática de
   `.git/index.lock` antigo (decisões em P-07); restaurar direto do menu de pausa.
 - Verificação em CI de que o Minecraft inicia ou de que os mods não conflitam (depende de

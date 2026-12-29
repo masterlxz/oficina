@@ -1,5 +1,9 @@
 # 0002: Mod `versoes` no monorepo, com git do sistema e versões dentro do mundo
 
+> **Nota (Sessão 3):** o nome, os ids, o idioma e a tela mudaram no ADR 0003 (`checkpoint`,
+> interface em inglês, linha do tempo vertical); os nomes abaixo são o registro histórico da
+> decisão original.
+
 **Data:** 2026-12-29. **Status:** aprovado pelo dono (2026-12-29, "pode seguir com as
 recomendações", "pode sim nas duas"). Ajusta o ADR 0001 e o SPEC: mods próprios saem do
 "fora de escopo" e passam a viver em `mods/<id>/` no mesmo repositório.
