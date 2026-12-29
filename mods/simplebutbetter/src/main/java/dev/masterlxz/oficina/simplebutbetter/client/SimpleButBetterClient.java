@@ -134,7 +134,6 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 				anyOfferUsed(offers),
 				!offers.isEmpty());
 		if (!show) {
-			state.auto.stop();
 		}
 		boolean selectionValid = hasSelectedTrade && selectedIndex >= 0 && selectedIndex < offers.size();
 
