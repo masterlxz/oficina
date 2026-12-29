@@ -16,14 +16,14 @@
   git+git-lfs, restore em mundo novo, sem tela) é referência de comportamento, não de código;
   Ignis/GitMC/ChronoVault/AposaBackup não cobrem 26.4.1 ou o caso. Veredito: criar (aprendizado
   + UX).
-- **Feito** (branch `mod-versoes-esqueleto`, PR #4 em rascunho): `mods/versoes/` com
+- **Feito** (branch `mod-versoes-esqueleto`, PR #4): `mods/versoes/` com
   Gradle/Fabric Loom 1.20.2, Java 25, MC 26.4.1 + Fabric 0.20.1 + Fabric API `0.170.1+26.4.1`;
   `SnapshotStore` (init, commit nomeado, lista, restore não destrutivo com backup e
   `read-tree --reset -u` + commit novo, `session.lock` fora do índice, identidade local,
   validação do nome), `WorldFolders`/`VersionText`, `VersoesCommand` (`/versoes salvar <nome>`,
   `/versoes lista`, só `selection.includeIntegrated`), telas (`VersoesMundosScreen`,
   `VersoesHistoricoScreen`, `GuardarVersaoScreen`, `TelaEsperaScreen`; botões **Versões** na tela
-  inicial e no menu de pausa; restore só com o mundo fechado na tela inicial) e 30 testes JUnit;
+  inicial e no menu de pausa; restore só com o mundo fechado na tela inicial) e 31 testes JUnit;
   workflow `Mod` (job `versoes`, leitura, actions por SHA) testa/compila e sobe `versoes-jar`.
   `SPEC.md`/`OVERVIEW.md`/ADR 0002/INDEX/README ajustados; P-06 e P-07 abertas.
 - **Revisões**: `security-auditor` e `adversarial-reviewer` leram `9ae294f` (relatórios literais
@@ -52,8 +52,10 @@
   (`52555643577`), `697728f` (`52556350470`), `43bc956` (`52556659170`), `5b51f4c`
   (`52556911107`), `f8b992f` (`52557664052`), `d04c3e0` (`52558175395`), `8a2a099`
   (`52559321518`), `3cf361a` (`52559635430`), `5aaa49f` (`52564850325`), `875383a`
-  (`52565357565`) e `189b2b6` (30 testes, runs `52567143725` Mod, `52567143643` Pack,
-  `52567143699` guard): verdes, artefato `versoes-jar` (51.689 bytes). `3debcb9` falhou no
+  (`52565357565`), `189b2b6` (`52567143725`), `789c1cd` (`52567581739`) e `b649a3a` (31
+  testes, runs `52568735131` Mod, `52568735193` Pack, `52568735319` guard): verdes, artefato
+  `versoes-jar` (51.689 bytes, sha256
+  `4a99feb969dd4c0650143a86bb676dea18992d0e60e9efe2d6bb67f134f152ee`). `3debcb9` falhou no
   compilador (sobrou um `StringArgumentType.getString`); corrigido em `189b2b6`.
 - **Teste real no Prism 12.0.0 (2026-12-29)**: primeiro a instância não tinha Fabric API
   (corrigido baixando `fabric-api-0.170.1+26.4.1.jar`); depois, clicar em Singleplayer travava
@@ -68,10 +70,14 @@
   `Commands.argument("nome", StringArgumentType.greedyString())` — a Fabric API 26.4.1 rejeita
   o argumento do Brigadier e exige o `StringArgument` do Minecraft. Corrigido em
   `3debcb9`/`189b2b6` com `net.minecraft.commands.arguments.StringArgument.greedyString()` e
-  `context.getArgument("nome", String.class)`. O teste real parou nesses dois crashes; o
-  restante do fluxo (abrir mundo, salvar, listar, telas, voltar) ainda não foi exercitado.
-- **Não verificado**: P-06 (execução real no Minecraft/Prism 12, consistência durante save,
-  tempo em mundo real, fluxo de pausa → tela de espera → servidor); P-07 (tamanho/GC/locks).
+  `context.getArgument("nome", String.class)`. O teste real parou nesses dois crashes.
+  Depois do jar final (`4a99feb9…`, 31 testes), o dono testou no Prism 12.0.0 e **funcionou**:
+  o Singleplayer abriu, o mod carregou e o fluxo básico de telas/versões foi exercitado.
+  O dono pediu para deixar o código, comandos e telas em inglês, para uma próxima sessão
+  (registrado em P-08; não foi feito agora para não aumentar esta sessão).
+- **Não verificado**: P-06 (tempo/consistência em mundo real grande, fluxo pausa → tela de
+  espera → servidor, sair da espera antes da tarefa); P-07 (tamanho/GC/locks).
+  P-08: tradução para inglês do mod e da interface.
   Restore no menu de pausa sem sair do mundo ficou fora; o restore hoje é na tela inicial
   (mundo fechado), mudança em relação à ideia inicial de sair e reabrir.
 - **Fica**: baixar o artefato `versoes-jar` do run final, copiar o jar para `mods/` da

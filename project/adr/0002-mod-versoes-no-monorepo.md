@@ -106,12 +106,14 @@ Busca de pronto (passo 0) em 2026-12-29:
 ## Não verificado
 
 - Execução real no Minecraft/Prism 12: `/versoes salvar`/`lista`, botões e telas não rodaram
-  dentro do jogo ainda; a cobertura do CI é compilação + 30 testes JUnit do núcleo/telas
-  auxiliares com mundo falso. No primeiro teste real no Prism 12 (2026-12-29), clicar em
-  Singleplayer travava na tela de carregamento porque a Fabric API 26.4.1 recusa predicado
-  comum em `.requires` (o comando usava `.requires(VersoesCommand::onlySoloSingleplayer)`);
-  corrigido em `5aaa49f` trocando por `CommandAccess` checado nos handlers (`/versoes` segue
-  só no singleplayer sozinho). O teste real parou aí; o resto do fluxo não foi exercitado.
+  dentro do jogo ainda; a cobertura do CI é compilação + 31 testes JUnit do núcleo/telas
+  auxiliares com mundo falso. No teste real no Prism 12 (2026-12-29), clicar em Singleplayer
+  travava na tela de carregamento porque a Fabric API 26.4.1 recusa predicado comum em
+  `.requires` e o argumento Brigadier no 26.4.1 exige `StringArgument` do Minecraft; corrigidos
+  em `5aaa49f` (`CommandAccess` nos handlers) e `189b2b6` (`StringArgument.greedyString()`).
+  Com o jar final, o dono testou no Prism 12.0.0 e o fluxo básico funcionou; ainda não foram
+  medidos tempo/consistência em mundo grande nem GC/locks (P-06/P-07). O código, comandos e
+  telas estão em português até a migração para inglês pedida pelo dono (P-08).
 - Consistência dos arquivos do mundo durante o commit e tempo em mundo real; pausa de saves
   automáticos via mixin (o desenho síncrono na thread do servidor não precisou dela até aqui).
 - O fluxo pausa → `TelaEsperaScreen` (não pausa) → `server.execute` → salvar/guardar no mundo

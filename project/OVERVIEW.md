@@ -5,8 +5,9 @@
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `versoes`
 (`mods/versoes/`) tem comando `/versoes salvar`/`lista`, telas (tela inicial e pausa) e restore
-com o mundo fechado, compilando e testado no CI (30 testes). Falta o primeiro uso no Prism
-(P-01) e as demais pendências, incluindo exercitar o mod no jogo (P-06).**
+com o mundo fechado, compilando e testado no CI (31 testes) e o fluxo básico testado pelo dono
+no Prism 12.0.0. Falta o primeiro uso do pack no Prism (P-01), as medições do mod (P-06/P-07) e
+a passagem do mod/interface para inglês (P-08).**
 
 ## O que é
 
