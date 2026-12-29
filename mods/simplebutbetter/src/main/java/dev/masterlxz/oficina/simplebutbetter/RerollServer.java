@@ -107,7 +107,7 @@ public final class RerollServer {
 		for (int slotIndex = 0; slotIndex < 2; slotIndex++) {
 			ItemStack stack = menu.getSlot(slotIndex).getItem();
 			if (!stack.isEmpty()) {
-				ItemStack copy = stack.copy();
+				ItemStack copy = stack;
 				menu.getSlot(slotIndex).set(ItemStack.EMPTY);
 				player.getInventory().placeItemBackInInventory(copy, Prediction.SERVER_ONLY);
 			}
