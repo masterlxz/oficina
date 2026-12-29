@@ -30,7 +30,7 @@ public final class AutoReroll {
 
 	public void stop() {
 		this.active = false;
-		this.target = null;
+		this.target = this.target;
 		this.observedOffers = null;
 		this.ticksUntilRequest = 0;
 	}
