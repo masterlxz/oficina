@@ -1,9 +1,12 @@
 package dev.masterlxz.oficina.versoes;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
@@ -21,7 +24,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SnapshotStoreTest {
 	@TempDir
+	Path root;
 	Path worldDir;
+
+	@BeforeEach
+	void setUp() throws Exception {
+		worldDir = Files.createDirectories(root.resolve("world"));
+	}
 
 	@Test
 	void firstSnapshotCreatesRepoAndDoesNotTrackSessionLock() throws Exception {
@@ -239,14 +248,12 @@ class SnapshotStoreTest {
 		write(worldDir.resolve(".gitattributes"), "* filter=x\n");
 		write(dotGit.resolve("versoes-empty-config"),
 				"[filter \"x\"]\n\tclean = sh -c 'touch filter-ran; cat'\n\trequired = true\n");
-		write(dotGit.resolve("versoes-empty-attributes"), "* filter=x\n");
 		write(worldDir.resolve("level.dat"), "mundo novo");
 
+		assertEquals(1, store.listSnapshots().size());
 		assertTrue(store.saveSnapshot("Depois").isPresent());
 
 		assertFalse(Files.exists(sentinel));
-		assertEquals(0, Files.size(dotGit.resolve("versoes-empty-config")));
-		assertEquals(0, Files.size(dotGit.resolve("versoes-empty-attributes")));
 		assertFalse(Files.readString(dotGit.resolve("config")).contains("filter"));
 		assertEquals(2, store.listSnapshots().size());
 		assertEquals(40, baseHash.length());
@@ -354,7 +361,51 @@ class SnapshotStoreTest {
 	}
 
 	private Path savesRoot() {
-		return worldDir.resolve("..").normalize();
+		return root;
+	}
+
+	@Test
+	void restoreRefusesWhenAnotherProcessHoldsSessionLock() throws Exception {
+		writeWorldFiles();
+		SnapshotStore store = new SnapshotStore(worldDir);
+		assertTrue(store.saveSnapshot("Base").isPresent());
+		write(worldDir.resolve("level.dat"), "mundo novo");
+		assertTrue(store.saveSnapshot("Depois").isPresent());
+
+		String javaBinary = Path.of(System.getProperty("java.home"), "bin",
+				System.getProperty("os.name", "").toLowerCase().contains("win") ? "java.exe" : "java").toString();
+		Process child = new ProcessBuilder(javaBinary, "-cp", System.getProperty("java.class.path"),
+				LockHolder.class.getName(), worldDir.resolve("session.lock").toString())
+				.redirectErrorStream(true)
+				.start();
+		try (BufferedReader reader = new BufferedReader(
+				new InputStreamReader(child.getInputStream(), StandardCharsets.UTF_8))) {
+			assertEquals("locked", reader.readLine());
+			IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+					() -> store.restoreSnapshot("Base"));
+			assertTrue(error.getMessage().contains("aberto"));
+			assertEquals("mundo novo", read(worldDir.resolve("level.dat")));
+		} finally {
+			child.destroy();
+			if (!child.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) {
+				child.destroyForcibly();
+			}
+		}
+
+		RestoreResult result = store.restoreSnapshot("Base");
+		assertFalse(result.alreadyAtTarget());
+		assertEquals("mundo", read(worldDir.resolve("level.dat")));
+	}
+
+	public static final class LockHolder {
+		public static void main(String[] args) throws Exception {
+			try (FileChannel channel = FileChannel.open(Path.of(args[0]), StandardOpenOption.WRITE);
+					FileLock lock = channel.lock()) {
+				System.out.println("locked");
+				System.out.flush();
+				System.in.read();
+			}
+		}
 	}
 
 	@Test

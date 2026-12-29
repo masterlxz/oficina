@@ -28,7 +28,16 @@ class VersionTextTest {
 		assertEquals("a😀…", VersionText.truncate("a😀😀😀", 3));
 		assertEquals("curto", VersionText.truncate("curto", 10));
 		assertEquals("linha um", VersionText.error(new RuntimeException("linha um\nlinha dois")));
+		assertEquals("linha um", VersionText.error(new RuntimeException("\nlinha um\nlinha dois")));
 		assertEquals("IllegalStateException", VersionText.error(new IllegalStateException()));
+	}
+
+	@Test
+	void fitUsesTheMeasuredWidthAndWholeCodePoints() {
+		assertEquals("abc", VersionText.fit("abc", 30, String::length));
+		assertEquals("ab…", VersionText.fit("abcdef", 3, String::length));
+		assertEquals("a😀…", VersionText.fit("a😀😀😀", 3, s -> s.codePointCount(0, s.length())));
+		assertEquals("", VersionText.fit("abc", 0, String::length));
 	}
 
 	@Test

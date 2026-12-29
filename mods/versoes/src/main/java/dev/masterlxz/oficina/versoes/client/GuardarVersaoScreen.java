@@ -96,7 +96,7 @@ public final class GuardarVersaoScreen extends Screen {
 		if (worldClosed) {
 			try {
 				Thread.ofVirtual().start(() -> saveOnVirtualThread(client, name));
-			} catch (RuntimeException e) {
+			} catch (Throwable e) {
 				VersoesMod.LOGGER.error("Não consegui iniciar a thread para guardar a versão", e);
 				busy = false;
 				status = "Não foi possível iniciar: " + VersionText.error(e);
@@ -173,7 +173,7 @@ public final class GuardarVersaoScreen extends Screen {
 	private static void post(Minecraft client, Runnable action) {
 		try {
 			client.execute(action);
-		} catch (RuntimeException e) {
+		} catch (Throwable e) {
 			VersoesMod.LOGGER.warn("Jogo fechando; aviso de versão descartado", e);
 		}
 	}
@@ -181,11 +181,17 @@ public final class GuardarVersaoScreen extends Screen {
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics) {
 		super.extractRenderState(graphics);
-		graphics.centeredText(this.font, Component.literal("Guardar versão"), width / 2, 16, VersoesColors.WHITE);
-		graphics.centeredText(this.font, Component.literal("Dê um nome para este momento do mundo:"),
+		graphics.centeredText(this.font,
+				Component.literal(VersionText.fit("Guardar versão", Math.max(40, width - 20), this.font::width)),
+				width / 2, 16, VersoesColors.WHITE);
+		graphics.centeredText(this.font,
+				Component.literal(VersionText.fit("Dê um nome para este momento do mundo:",
+						Math.max(40, width - 20), this.font::width)),
 				width / 2, 52, VersoesColors.GRAY);
 		if (status != null) {
-			graphics.textWithWordWrap(this.font, Component.literal(VersionText.truncate(status, 160)),
+			String shown = VersionText.fit(VersionText.truncate(status, 160),
+					Math.max(40, (width - 48) * 2), this.font::width);
+			graphics.textWithWordWrap(this.font, Component.literal(shown),
 					24, 142, width - 48, statusError ? VersoesColors.RED : VersoesColors.YELLOW);
 		}
 	}

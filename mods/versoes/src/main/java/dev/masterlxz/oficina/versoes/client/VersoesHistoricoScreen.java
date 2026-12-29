@@ -234,40 +234,37 @@ public final class VersoesHistoricoScreen extends Screen {
 
 	private String fitRow(String text) {
 		int maxWidth = Math.max(40, rowButtonX() - 20 - 8);
-		if (this.font.width(text) <= maxWidth) {
-			return text;
-		}
-		String ellipsis = "…";
-		int end = text.length();
-		while (end > 0) {
-			end = text.offsetByCodePoints(end, -1);
-			String candidate = text.substring(0, end) + ellipsis;
-			if (this.font.width(candidate) <= maxWidth) {
-				return candidate;
-			}
-		}
-		return ellipsis;
+		return VersionText.fit(text, maxWidth, this.font::width);
+	}
+
+	private String fitTwoLines(String text) {
+		int twoLines = Math.max(40, (width - 48) * 3 / 2);
+		return VersionText.fit(text, twoLines, this.font::width);
 	}
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics) {
 		super.extractRenderState(graphics);
-		String titleText = "Versões de " + VersionText.truncate(worldName, 36);
+		String titleText = "Versões de " + worldName;
 		if (loaded && snapshots.size() > PER_PAGE) {
 			titleText += " — página " + (page + 1) + " de " + totalPages();
 		}
-		graphics.centeredText(this.font, Component.literal(titleText), width / 2, 12, VersoesColors.WHITE);
+		graphics.centeredText(this.font,
+				Component.literal(VersionText.fit(titleText, Math.max(40, width - 20), this.font::width)),
+				width / 2, 12, VersoesColors.WHITE);
 		if (loadError != null) {
-			graphics.textWithWordWrap(this.font, Component.literal("Não consegui ler as versões: " + loadError),
+			graphics.textWithWordWrap(this.font,
+					Component.literal(fitTwoLines("Não consegui ler as versões: " + loadError)),
 					24, 30, width - 48, VersoesColors.RED);
 			return;
 		}
 		if (message != null) {
-			graphics.textWithWordWrap(this.font, Component.literal(VersionText.truncate(message, 130)),
+			graphics.textWithWordWrap(this.font, Component.literal(fitTwoLines(VersionText.truncate(message, 160))),
 					24, 30, width - 48, messageError ? VersoesColors.RED : VersoesColors.GRAY);
 		} else if (!worldClosed) {
 			graphics.textWithWordWrap(this.font,
-					Component.literal("Para voltar a uma versão, saia do mundo e abra Versões na tela inicial."),
+					Component.literal(fitTwoLines(
+							"Para voltar a uma versão, saia do mundo e abra Versões na tela inicial.")),
 					24, 30, width - 48, VersoesColors.GRAY);
 		}
 		if (!loaded) {
@@ -292,7 +289,8 @@ public final class VersoesHistoricoScreen extends Screen {
 		if (confirming != null && !busy) {
 			String prompt = "Voltar o mundo para \"" + VersionText.truncate(confirming.message(), 50)
 					+ "\"? Se houver mudanças não guardadas, elas viram uma versão antes.";
-			graphics.textWithWordWrap(this.font, Component.literal(prompt), 24, height - 56, width - 48, VersoesColors.YELLOW);
+			graphics.textWithWordWrap(this.font, Component.literal(fitTwoLines(prompt)),
+					24, height - 56, width - 48, VersoesColors.YELLOW);
 		}
 	}
 }

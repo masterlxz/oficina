@@ -48,11 +48,13 @@ public final class SnapshotStore {
 			"[commit]",
 			"\tgpgsign = false",
 			"");
+	private static final Path EMPTY_CONFIG_FILE = createEmptyConfigFile();
 	private static final List<String> GIT_ENV_TO_CLEAR = List.of(
 			"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
 			"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_NAMESPACE",
 			"GIT_CEILING_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM",
-			"GIT_CONFIG_COUNT", "GIT_CONFIG_NOSYSTEM", "GIT_TEMPLATE_DIR");
+			"GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_NOSYSTEM", "GIT_TEMPLATE_DIR",
+			"GIT_EXTERNAL_DIFF", "GIT_ATTR_SOURCE", "GIT_PAGER", "GIT_EDITOR");
 
 	private final Path worldDir;
 
@@ -282,10 +284,6 @@ public final class SnapshotStore {
 			requireOptionalCommonFile(dotGit.resolve("index"));
 			requireOptionalCommonFile(dotGit.resolve("packed-refs"));
 			requireOptionalCommonFile(dotGit.resolve("info").resolve("exclude"));
-			Path emptyConfig = dotGit.resolve("versoes-empty-config");
-			Path emptyAttributes = dotGit.resolve("versoes-empty-attributes");
-			requireOptionalCommonFile(emptyConfig);
-			requireOptionalCommonFile(emptyAttributes);
 			if (Files.exists(dotGit.resolve("info").resolve("attributes"), LinkOption.NOFOLLOW_LINKS)) {
 				throw new IllegalArgumentException("O repositório Git do mundo tem .git/info/attributes, que o mod versoes não usa; apague esse arquivo.");
 			}
@@ -302,12 +300,6 @@ public final class SnapshotStore {
 					throw new IllegalArgumentException("O .git/versoes-hooks do mundo não é um diretório vazio do mod; o mod versoes não mexe nele.");
 				}
 			}
-			Files.writeString(emptyAttributes, "", StandardCharsets.UTF_8,
-					StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
-					StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
-			Files.writeString(emptyConfig, "", StandardCharsets.UTF_8,
-					StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
-					StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
 			Path config = dotGit.resolve("config");
 			String currentConfig = Files.readString(config, StandardCharsets.UTF_8);
 			if (!CANONICAL_CONFIG.equals(currentConfig)) {
@@ -471,7 +463,7 @@ public final class SnapshotStore {
 		addConfig(command, "core.worktree", worldDir.toString());
 		addConfig(command, "core.fsmonitor", "false");
 		addConfig(command, "core.excludesFile", dotGit.resolve("info").resolve("exclude").toString());
-		addConfig(command, "core.attributesFile", dotGit.resolve("versoes-empty-attributes").toString());
+		addConfig(command, "core.attributesFile", EMPTY_CONFIG_FILE.toString());
 		addConfig(command, "core.autocrlf", "false");
 		addConfig(command, "core.protectNTFS", "true");
 		addConfig(command, "core.protectHFS", "true");
@@ -488,7 +480,7 @@ public final class SnapshotStore {
 			builder.environment().put("GIT_TERMINAL_PROMPT", "0");
 			builder.environment().put("GIT_ATTR_NOSYSTEM", "1");
 			builder.environment().put("GIT_CONFIG_NOSYSTEM", "1");
-			builder.environment().put("GIT_CONFIG_GLOBAL", dotGit.resolve("versoes-empty-config").toString());
+			builder.environment().put("GIT_CONFIG_GLOBAL", EMPTY_CONFIG_FILE.toString());
 			Process process = builder.start();
 			process.getOutputStream().close();
 
@@ -520,6 +512,10 @@ public final class SnapshotStore {
 	private static void addConfig(List<String> command, String key, String value) {
 		command.add("-c");
 		command.add(key + "=" + value);
+	}
+
+	private static String systemNullFile() {
+		return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win") ? "NUL" : "/dev/null";
 	}
 
 	private static String findGitExecutable() {
