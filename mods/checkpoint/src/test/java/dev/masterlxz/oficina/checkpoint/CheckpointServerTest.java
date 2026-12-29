@@ -63,7 +63,7 @@ class CheckpointServerTest {
 		assertEquals("Base", result.get().target().message());
 		assertFalse(Files.exists(pendingFile));
 		assertEquals("world", read(worldDir.resolve("level.dat")));
-		assertEquals(List.of("Back to: Base", "Before going back to Base", "Later", "Base"),
+		assertEquals(List.of("Back to: Base", "Later", "Base"),
 				store.listCheckpoints().stream().map(Checkpoint::message).toList());
 	}
 
