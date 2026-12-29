@@ -2,6 +2,67 @@
 
 > Mais recente no topo.
 
+### 2026-12-29 — Sessão 5 (mod `checkpoint` em servidor dedicado: Etapa 1)
+
+- **Pedido**: com o mundo rodando num servidor separado gerenciado pelo Crafty, o dono quer os
+  saves/checkpoints no disco do servidor e vendo a mesma linha do tempo de qualquer computador;
+  só quem tem cheats/op no servidor pode mexer; restore concluído pelo botão **Restart** do
+  Crafty. Aprovou a opção A (mod no servidor + cliente) dividida em duas etapas: Etapa 1 sem
+  rede/GUI remota (comandos no servidor) e Etapa 2 (tela remota via payloads).
+- **Decisões do dono**: servidor Fabric 26.4.1 (ainda a instalar) + Fabric API + `git` na
+  máquina/container; singleplayer continua como estava (regra de jogador sozinho, sem exigir
+  cheats); no dedicado exige `Permissions.COMMANDS_GAMEMASTER` (cheats/op) e jogador presente;
+  restore pelo Restart do Crafty; textos visíveis em inglês apresentados como opções A/B/C —
+  o dono escolheu a **opção A** (`You need cheats to use Checkpoints.` / `Restore scheduled.
+  Restart the server to apply it.`) em 2026-12-29, depois de o PR #13 já estar pronto.
+- **Feito** (branch `feat/checkpoint-server`, PR #13): `fabric.mod.json` `environment: "*"`;
+  `CheckpointAccess` (singleplayer sozinho; dedicado exige cheats/op; substitui
+  `CommandAccess`); `CheckpointCommand` registra em dedicado com `selection.includeDedicated`
+  (save/list/help/restore) e no integrado sem restore, com mensagens de ajuda por modo;
+  `CheckpointServer` no `SERVER_STOPPED` aplica pending (só dedicado) e avisa no
+  `SERVER_STARTING`; `PendingRestore` em `config/checkpoint/pending-restore.txt`
+  (`version=1` + hash 40 hex, até 256 bytes, leitura `NOFOLLOW_LINKS` limitada, escrita temp +
+  move atômico, recusa symlink/diretório); `PendingRestoreApplier` usa
+  `CheckpointStore.restoreCheckpointByHash` (hash exato, sem fallback nome/prefixo) e distingue
+  falha ao apagar pending; `CheckpointStore` ganhou `resolveCheckpoint`/`restoreCheckpointByHash`
+  (refatorado `restoreTarget`); README (seção Crafty/servidor), SPEC, OVERVIEW, INDEX, PENDING
+  (P-10 aberta), ADR 0004. O desenho inicial em `SERVER_STARTING` foi descartado na revisão:
+  no 26.4.1 o `Main` já leu `level.dat`/`WorldStem` e já segurou `session.lock` antes do
+  evento; no `SERVER_STOPPED` (mixin Fabric em TAIL de `stopServer`, depois de
+  `LevelStorageAccess.close()`) o lock está liberado e o start seguinte lê o mundo restaurado.
+- **Testes**: 59 testes JUnit no CI. Rodada vermelha em `d6371a4`: 54 testes, 10 falhas de
+  asserção (CheckpointAccessTest 2, PendingRestoreTest 4, PendingRestoreApplierTest 4; os testes
+  de `missing` passam no esqueleto vazio, como esperado). Commit de implementação `d566c60`
+  verde (54 testes). Depois da revisão: `0164447` (57 testes), `d881ce2` (58 testes),
+  `8a9c4e9` (59 testes, só teste extra) — verdes em `Mod`, `Pack` e `CI Private Files`
+  (runs `52583425562/52583425707/52583425984`, `52585056127/52585056032/52585055965`,
+  `52586089034/52586089021/52586089015`, `52586593550/52586593611/52586593568`).
+- **Revisões**: `adversarial-reviewer` (`/tmp/opencode/oficina-pr13/relatorio-adversarial.md`
+  e `relatorio-adversarial-delta.md`/`-delta2.md`) achou 2 críticos e 3 importantes no
+  `d566c60`: lock preso no `SERVER_STARTING` e `WorldStem` já carregado (fechados passando para
+  `SERVER_STOPPED`), log falso de "mundo inalterado"/`Throwable`, contradições de docs e falta
+  da Sessão 5; `security-auditor` (`relatorio-security.md`, `-delta.md`, `-delta2.md`) confirmou
+  os mesmos 2 altos + TOCTOU/log/gate de dedicado (fechados; último delta sem achado). Fechados
+  ainda: `restoreCheckpointByHash` estrito com teste de nome/prefixo, escrita segura do pending,
+  leitura distinguindo ausente de erro de I/O, `selection.includeDedicated`, docs corrigidos.
+  Ficou sem teste dedicado o ramo “restore aplicado, delete do pending falhou” e o gate/log do
+  `CheckpointServer` (sugestão não bloqueante); execução real fica em P-10.
+- **Mutações** (PRs descartáveis #14–#18, fechados com `fechar-mutacoes.sh`): `mut/m1-cheats`
+  (`7fbcc2c`) previu `dedicatedServerRequiresCheatsEvenWithOtherPlayers` → 1 falha (run
+  52586623324); `mut/m2-header` (`efc6355`) previu `readRejectsCorruptOrInvalidContent` → 1
+  falha (52586641147); `mut/m3-delete` (`d77bc13`) previu
+  `appliesRestoreDeletesPendingAndCreatesSafetyCheckpoint` e `alreadyAtTargetStillDeletesPending`
+  → 2 falhas (52586660051); `mut/m4-prefix` (`ec6e015`) previu
+  `restoreByExactHashDoesNotFallBackToNameOrPrefix` → 1 falha (52586679946);
+  `mut/m5-hash-strict` (`0198262`) previu `unknownHashMatchingCheckpointNameIsRejected` → 1
+  falha (52586693839). Todas caíram exatamente nos testes previstos.
+- **Não verificado**: servidor Crafty/Fabric 26.4.1 real (instalação, permissão, reboot,
+  `SERVER_STOPPED` depois de `storageSource.close()`, Restart gracioso, kill/timeout no meio do
+  restore), Windows/container Docker, console/RCON (recusado por exigir jogador), ramo de falha
+  no delete do pending e rollback falho, Etapa 2 (tela remota via rede, não implementada).
+- **Fica**: instalar Fabric no servidor e testar a Etapa 1 no Crafty (P-10); Etapa 2 (tela
+  remota via rede) depois. Os textos escolhidos foram a opção A.
+
 ### 2026-12-29 — Sessão 4 (registro da confirmação do checkpoint no Prism)
 
 - **Pedido**: o dono baixou o `checkpoint-jar` do run 52578248782 da `main` (merge do PR #5),

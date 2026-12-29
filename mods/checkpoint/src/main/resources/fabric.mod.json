@@ -3,13 +3,13 @@
   "id": "checkpoint",
   "version": "${version}",
   "name": "Oficina — Checkpoints",
-  "description": "Saves named checkpoints of your world with Git and lets you go back to an earlier one.",
+  "description": "Saves named checkpoints of your world with Git and lets you go back to an earlier one. Works in singleplayer and on Fabric servers.",
   "authors": ["masterlxz"],
   "contact": {
     "sources": "https://github.com/masterlxz/oficina"
   },
   "license": "MIT",
-  "environment": "client",
+  "environment": "*",
   "entrypoints": {
     "main": [
       "dev.masterlxz.oficina.checkpoint.CheckpointMod"

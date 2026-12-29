@@ -11,6 +11,7 @@ public final class CheckpointMod implements ModInitializer {
 	@Override
 	public void onInitialize() {
 		CheckpointCommand.register();
+		CheckpointServer.register();
 		LOGGER.info("Oficina — Checkpoints loaded");
 	}
 }

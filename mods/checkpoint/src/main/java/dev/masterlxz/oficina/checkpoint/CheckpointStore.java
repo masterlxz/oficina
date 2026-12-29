@@ -127,44 +127,62 @@ public final class CheckpointStore {
 		lock.lock();
 		try (WorldLock ignored = lockWorldClosed()) {
 			List<Checkpoint> checkpoints = listCheckpointsInternal();
-			Checkpoint target = resolve(checkpoints, nameOrHash);
-
-			String backupName = prefixedMessage(BACKUP_PREFIX, target.message());
-			Optional<String> backupHash = saveCheckpointInternal(backupName);
-			String currentHead = run("rev-parse", "HEAD").stdout().strip();
-			try {
-				run("read-tree", "--reset", "-u", target.hash());
-			} catch (RuntimeException e) {
-				rollbackAfterFailedRestore(currentHead, e,
-						"Could not apply checkpoint \"" + target.message() + "\"; the world was left as it was before the attempt.");
-				throw e;
-			}
-
-			GitResult diff = runAllowFailure("diff", "--cached", "--quiet", "HEAD");
-			if (diff.exitCode() == 0) {
-				return new RestoreResult(target, backupHash, Optional.empty(), true, backupName);
-			}
-			if (diff.exitCode() != 1) {
-				GitException diffFailure = failure("diff", diff);
-				rollbackAfterFailedRestore(currentHead, diffFailure,
-						"Could not check the restore to \"" + target.message()
-								+ "\"; the world was left as it was before the attempt.");
-				throw diffFailure;
-			}
-
-			try {
-				run("commit", "--no-verify", "-m", prefixedMessage(RESTORE_PREFIX, target.message()));
-			} catch (RuntimeException e) {
-				rollbackAfterFailedRestore(currentHead, e,
-						"Could not record the restore to \"" + target.message()
-								+ "\"; the world was left as it was before the attempt.");
-				throw e;
-			}
-			String restoredHash = run("rev-parse", "HEAD").stdout().strip();
-			return new RestoreResult(target, backupHash, Optional.of(restoredHash), false, backupName);
+			return restoreTarget(resolve(checkpoints, nameOrHash));
 		} finally {
 			lock.unlock();
 		}
+	}
+
+	/** Goes back to the checkpoint with this exact full hash, without name/prefix fallback. */
+	public RestoreResult restoreCheckpointByHash(String fullHash) {
+		lock.lock();
+		try (WorldLock ignored = lockWorldClosed()) {
+			List<Checkpoint> checkpoints = listCheckpointsInternal();
+			Checkpoint target = checkpoints.stream()
+					.filter(checkpoint -> checkpoint.hash().equalsIgnoreCase(fullHash))
+					.findFirst()
+					.orElseThrow(() -> new IllegalArgumentException(
+							"Could not find checkpoint with hash \"" + fullHash + "\"."));
+			return restoreTarget(target);
+		} finally {
+			lock.unlock();
+		}
+	}
+
+	private RestoreResult restoreTarget(Checkpoint target) {
+		String backupName = prefixedMessage(BACKUP_PREFIX, target.message());
+		Optional<String> backupHash = saveCheckpointInternal(backupName);
+		String currentHead = run("rev-parse", "HEAD").stdout().strip();
+		try {
+			run("read-tree", "--reset", "-u", target.hash());
+		} catch (RuntimeException e) {
+			rollbackAfterFailedRestore(currentHead, e,
+					"Could not apply checkpoint \"" + target.message() + "\"; the world was left as it was before the attempt.");
+			throw e;
+		}
+
+		GitResult diff = runAllowFailure("diff", "--cached", "--quiet", "HEAD");
+		if (diff.exitCode() == 0) {
+			return new RestoreResult(target, backupHash, Optional.empty(), true, backupName);
+		}
+		if (diff.exitCode() != 1) {
+			GitException diffFailure = failure("diff", diff);
+			rollbackAfterFailedRestore(currentHead, diffFailure,
+					"Could not check the restore to \"" + target.message()
+							+ "\"; the world was left as it was before the attempt.");
+			throw diffFailure;
+		}
+
+		try {
+			run("commit", "--no-verify", "-m", prefixedMessage(RESTORE_PREFIX, target.message()));
+		} catch (RuntimeException e) {
+			rollbackAfterFailedRestore(currentHead, e,
+					"Could not record the restore to \"" + target.message()
+							+ "\"; the world was left as it was before the attempt.");
+			throw e;
+		}
+		String restoredHash = run("rev-parse", "HEAD").stdout().strip();
+		return new RestoreResult(target, backupHash, Optional.of(restoredHash), false, backupName);
 	}
 
 	private void rollbackAfterFailedRestore(String currentHead, RuntimeException failure, String message) {
@@ -214,6 +232,19 @@ public final class CheckpointStore {
 			}
 		}
 		throw new IllegalArgumentException("Could not find checkpoint \"" + query + "\". Check the checkpoint timeline.");
+	}
+
+	/**
+	 * Resolves a checkpoint by name or hash (full hash first, then exact name,
+	 * then short hash prefix) without changing the world.
+	 */
+	public Checkpoint resolveCheckpoint(String nameOrHash) {
+		lock.lock();
+		try {
+			return resolve(listCheckpointsInternal(), nameOrHash);
+		} finally {
+			lock.unlock();
+		}
 	}
 
 	/** Lists saved checkpoints, newest first. */

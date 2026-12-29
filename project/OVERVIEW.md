@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-29 (Sessão 4)
+> Última atualização: 2026-12-29 (Sessão 5)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -9,7 +9,10 @@ save|list`, linha do tempo vertical nas telas (tela inicial e pausa) e restore c
 fechado, compilando e testado no CI. O dono confirmou na Sessão 4 que o `checkpoint-jar` da
 `main` funcionou no Prism 12.0.0 (sem detalhar cada passo da tela nova). Falta o primeiro uso do
 pack no Prism (P-01), as medições do mod (P-06/P-07) e a conferência do nome para publicação
-(P-09).**
+(P-09). O mod também roda em servidor dedicado Fabric (Etapa 1, Sessão 5): `/checkpoint
+save|list` e, só no dedicado, `restore` restrito a cheats/op, com pending restore aplicado no
+`ServerLifecycleEvents.SERVER_STOPPED` (mundo fechado e lock liberado; Restart do Crafty); falta
+testar no Crafty real (P-10) e a tela remota via rede é a Etapa 2.**
 
 ## O que é
 
@@ -33,15 +36,22 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
   ImmediatelyFast) e `qol` (ModMenu, Placeholder API, Mouse Tweaks, Jade, AppleSkin); perfil
   `padrao` = os dois. Instalador fixado: bootstrap v0.0.3 + `packwiz-installer.jar` v0.5.14
   com `--bootstrap-no-update --bootstrap-main-jar` e hashes no README.
-- **Mod próprio `checkpoint` (ADR 0002, ADR 0003):** código em `mods/checkpoint/`
+- **Mod próprio `checkpoint` (ADR 0002, ADR 0003, ADR 0004):** código em `mods/checkpoint/`
   (Gradle/Fabric Loom, Java 25); versionamento linear com `git` do sistema dentro de
   `saves/<mundo>/.git`, sem branches; comandos `/checkpoint save <nome>`/`list`/`help`, linha
   do tempo vertical nas telas (tela inicial e menu de pausa; mais recente no topo, seleção por
   clique, `Current`) e restore com o mundo fechado (salva o estado atual antes como
   checkpoint e registra a volta como checkpoint novo); interface e código em inglês; o jar sai
   como artefato do workflow `Mod` (`checkpoint-jar`) e é copiado à mão para a instância no
-  Prism. Mundos com `.git` da versão anterior (`versoes`) continuam abrindo. Falta exercitar a
-  tela nova no jogo real (P-06).
+  Prism ou no Crafty. Mundos com `.git` da versão anterior (`versoes`) continuam abrindo. Falta
+  exercitar a tela nova no jogo real (P-06).
+- **Servidor dedicado (ADR 0004, Etapa 1):** `environment: "*"` no mesmo jar; no servidor
+  Fabric o comando `/checkpoint save|list|restore` roda sobre o mundo do servidor e exige
+  cheats/op (`Permissions.COMMANDS_GAMEMASTER`); `restore` agenda um `PendingRestore` fora do
+  mundo (`config/checkpoint/pending-restore.txt`) e a parada do servidor, no `SERVER_STOPPED`
+  (mundo fechado e `session.lock` liberado; Restart do Crafty), aplica a volta e mantém o
+  checkpoint de segurança; o próximo start lê o mundo restaurado. Falta testar no Crafty real
+  (P-10); a tela remota no cliente é a Etapa 2.
 
 ## Stack
 
@@ -55,5 +65,5 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
 ## Fora de escopo agora
 
 `.mrpack`, zip pronto de instância Prism, texturas nossas (módulo `visual`), outras versões do
-Minecraft, servidor; entregar o jar do `checkpoint` pelo pack ou Modrinth; restaurar direto pelo
-menu de pausa sem sair do mundo.
+Minecraft; entregar o jar do `checkpoint` pelo pack ou Modrinth; restaurar direto pelo menu de
+pausa sem sair do mundo; hospedagem gerenciada/outro loader.

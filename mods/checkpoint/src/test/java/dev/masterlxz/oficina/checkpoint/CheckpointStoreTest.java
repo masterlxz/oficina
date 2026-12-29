@@ -368,6 +368,45 @@ class CheckpointStoreTest {
 	}
 
 	@Test
+	void resolveCheckpointFindsByNameAndPrefixWithoutChangingWorld() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String baseHash = store.saveCheckpoint("Base").orElseThrow();
+		write(worldDir.resolve("level.dat"), "new world");
+		assertTrue(store.saveCheckpoint("Later").isPresent());
+
+		assertEquals("Base", store.resolveCheckpoint("base").message());
+		assertEquals(baseHash, store.resolveCheckpoint(baseHash.substring(0, 7)).hash());
+		assertThrows(IllegalArgumentException.class, () -> store.resolveCheckpoint("missing"));
+		assertEquals("new world", read(worldDir.resolve("level.dat")));
+		assertEquals(2, store.listCheckpoints().size());
+	}
+
+	@Test
+	void restoreByExactHashDoesNotFallBackToNameOrPrefix() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String baseHash = store.saveCheckpoint("Base").orElseThrow();
+		String hexName = "a".repeat(40);
+		write(worldDir.resolve("level.dat"), "new world");
+		assertTrue(store.saveCheckpoint(hexName).isPresent());
+
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+				() -> store.restoreCheckpointByHash(hexName));
+		assertTrue(error.getMessage().contains(hexName));
+		String prefix = baseHash.substring(0, 7);
+		IllegalArgumentException prefixError = assertThrows(IllegalArgumentException.class,
+				() -> store.restoreCheckpointByHash(prefix));
+		assertTrue(prefixError.getMessage().contains(prefix));
+		assertEquals("new world", read(worldDir.resolve("level.dat")));
+
+		RestoreResult result = store.restoreCheckpointByHash(baseHash);
+		assertEquals("Base", result.target().message());
+		assertEquals(baseHash, result.target().hash());
+		assertEquals("world", read(worldDir.resolve("level.dat")));
+	}
+
+	@Test
 	void restoreByShortHexNameKeepsNamePrecedenceOverHashPrefix() throws Exception {
 		writeWorldFiles();
 		CheckpointStore store = new CheckpointStore(worldDir);

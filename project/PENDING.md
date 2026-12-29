@@ -1,6 +1,6 @@
 # Pendências do projeto
 
-> Última atualização: 2026-12-29 (Sessão 4)
+> Última atualização: 2026-12-29 (Sessão 5)
 
 | ID | Item | Origem | Status |
 |---|---|---|---|
@@ -13,3 +13,4 @@
 | P-07 | Tamanho do `.git`, coleta de lixo e recuperação de lock não medidos no mod `checkpoint`: o benchmark do mcgit (40 MB, 7 snapshots) cresceu ~5,3 MB/snapshot sem gc e voltou ao tamanho de ~1 com `git gc --aggressive`; falta medir em mundo real, decidir se o mod roda gc e o que fazer com `.git/index.lock` antigo após interrupção (o timeout agora mostra o caminho do lock na mensagem). | Sessão 2 | Aberta |
 | P-08 | ~~Passar o `versoes` para inglês (decisão do dono em 2026-12-29, adiada para depois da Sessão 2): código (classes, métodos, variáveis e comentários), mensagens, comandos (`/versoes` → `/versions` e subcomandos), telas (títulos, botões, dicas e erros) e o `README.md`/registros que descrevem a interface. Fazer numa sessão própria, incluindo o que já foi feito nesta sessão.~~ **Resolvida na Sessão 3 (PR #5):** o mod virou `checkpoint`, com código/interface em inglês, comando `/checkpoint` (`save`/`list`/`help`), telas traduzidas e linha do tempo vertical; README e registros atualizados em português com os nomes/comandos novos em inglês. | Sessão 2 | Resolvida |
 | P-09 | Nome/id `checkpoint` não foram conferidos para publicação: já existe um mod "Checkpoints" no Modrinth (slug `checkpoints`, Forge 1.20.1/1.21, MIT, outro autor); id `checkpoint` singular e disponibilidade de nome/id em Modrinth/GitHub/registros não foram verificados. Uso pessoal no pack não é afetado. | Sessão 3 | Aberta |
+| P-10 | Servidor dedicado (Etapa 1, ADR 0004) não testado em Crafty/Fabric real: instalação do jar/Fabric API/`git`, `/checkpoint save|list|restore`, permissão cheats/op vs não-op (`Permissions.COMMANDS_GAMEMASTER`), `PendingRestore` aplicado no `SERVER_STOPPED` depois de o mundo fechar/`session.lock` liberar (e o start seguinte lendo o mundo restaurado), Restart do Crafty, caso de crash/kill com pending retido e comportamento de erro/rollback; coberto só por compilação CI, leitura do bytecode 26.4.1/Fabric 26.4.1 e JUnit (CheckpointAccess, PendingRestore, PendingRestoreApplier, CheckpointStore). Também não verificado em Windows/container Docker. A tela remota do cliente via rede (Etapa 2) não foi implementada. | Sessão 5 | Aberta |

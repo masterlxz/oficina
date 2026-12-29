@@ -24,3 +24,7 @@
 - ADR 0003: mod renomeado para `checkpoint` (`mods/checkpoint/`), código/interface em inglês,
   comando `/checkpoint` e linha do tempo vertical (mais recente no topo); aceita `.git` da
   versão anterior (`versoes`).
+- ADR 0004: mod universal em servidor dedicado Fabric (`/checkpoint save|list|restore`),
+  permissão por cheats/op no dedicado, `PendingRestore` fora do mundo aplicado no
+  `SERVER_STOPPED` (mundo fechado/lock liberado; Restart do Crafty); tela remota fica para a
+  Etapa 2.
