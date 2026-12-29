@@ -70,7 +70,6 @@ public final class RerollServer {
 					wandering.showProgressBar(),
 					wandering.canRestock());
 		}
-		LAST_REROLL_TICK.put(player, nowTick);
 	}
 
 	private static boolean canReroll(AbstractVillager villager) {
