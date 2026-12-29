@@ -16,7 +16,9 @@ public final class PendingRestoreApplier {
 		}
 		RestoreResult result = new CheckpointStore(worldDir).restoreCheckpointByHash(pending.get().hash());
 		try {
-			PendingRestore.delete(pendingFile);
+			if (pending.get().hash().isEmpty()) {
+				PendingRestore.delete(pendingFile);
+			}
 		} catch (IOException | RuntimeException e) {
 			throw new IOException("Restore applied, but could not delete pending restore file "
 					+ pendingFile + ": " + e.getMessage(), e);
