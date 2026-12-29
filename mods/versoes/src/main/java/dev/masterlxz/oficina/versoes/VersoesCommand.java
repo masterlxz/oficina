@@ -62,7 +62,7 @@ public final class VersoesCommand {
 		if (!checkAccess(source)) {
 			return 0;
 		}
-		String rawName = StringArgumentType.getString(context, "nome");
+		String rawName = context.getArgument("nome", String.class);
 		Path worldDir = source.getServer().getWorldPath(LevelResource.ROOT);
 		try {
 			String name = SnapshotStore.validateName(rawName);
