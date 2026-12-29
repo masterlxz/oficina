@@ -2,7 +2,21 @@
 
 > Mais recente no topo.
 
-### 2026-12-29 — Sessão 3 (mod `checkpoint`: rename/tradução e linha do tempo vertical)
+### 2026-12-29 — Sessão 4 (registro da confirmação do checkpoint no Prism)
+
+- **Pedido**: o dono baixou o `checkpoint-jar` do run 52578248782 da `main` (merge do PR #5),
+  testou no Prism 12.0.0 e confirmou que funcionou; pediu para registrar.
+- **Feito** (branch `docs/p06-prism`, PR #12): P-06 atualizada com a confirmação do dono e
+  mantida aberta para o que não foi detalhado (cada passo da tela nova — desenho, clique no
+  ponto/cartão, paginação, Save, Go back —, consistência/tempo em mundo grande, fluxo pausa →
+  `WaitingScreen` → `server.execute`, sair da espera antes da tarefa e pausa de saves via
+  mixin); OVERVIEW atualizado; esta entrada. Sem mudança de código.
+- **CI**: `6762dd4` verde (`Mod` 52579509288, `Pack` 52579509294, `CI Private Files`
+  52579509339); o commit final só acrescenta esta entrada.
+- **Não verificado**: o dono não detalhou por escrito quais passos da tela nova exercitou; P-07
+  (GC/lock/tamanho) e P-09 (nome/id) seguem abertas; Windows não testado.
+- **Fica**: exercitar o restante do fluxo no Prism e medir mundo grande (P-06/P-07); conferir
+  nome/id para publicação (P-09).
 
 - **Pedido**: na abertura, o dono pediu um nome melhor para o mod, além da tradução (P-08), e
   achou a tela de versões pouco didática, querendo uma linha do tempo mais nítida.
