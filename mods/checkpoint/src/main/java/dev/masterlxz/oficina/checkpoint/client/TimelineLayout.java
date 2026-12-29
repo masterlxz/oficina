@@ -59,7 +59,7 @@ public final class TimelineLayout {
 		int end = pageEnd(clamped, count);
 		for (int i = start; i < end; i++) {
 			int y = rowY(i - start);
-			if (mouseY >= y && mouseY < y + CARD_HEIGHT) {
+			if (mouseY >= y && mouseY <= y + CARD_HEIGHT) {
 				return i;
 			}
 		}
