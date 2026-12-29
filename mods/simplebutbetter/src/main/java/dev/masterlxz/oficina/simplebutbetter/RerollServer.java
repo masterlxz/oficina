@@ -85,7 +85,7 @@ public final class RerollServer {
 		if (villager instanceof WanderingTrader) {
 			return RerollRules.canRerollWanderingTrader(anyUsed);
 		}
-		return false;
+		return true;
 	}
 
 	private static boolean hasProfession(Villager villager) {
