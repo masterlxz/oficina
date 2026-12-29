@@ -78,6 +78,102 @@ class SnapshotStoreTest {
 	}
 
 	@Test
+	void restoreBringsBackOldFilesKeepsHistoryAndBacksUpPendingChanges() throws Exception {
+		writeWorldFiles();
+		write(worldDir.resolve("extra.txt"), "existia");
+		SnapshotStore store = new SnapshotStore(worldDir);
+		String baseHash = store.saveSnapshot("Base").orElseThrow();
+		write(worldDir.resolve("level.dat"), "mundo novo");
+		write(worldDir.resolve("region/r.0.0.mca"), "regiao nova");
+		write(worldDir.resolve("region/r.1.0.mca"), "regiao que nao existia");
+		Files.delete(worldDir.resolve("extra.txt"));
+		assertTrue(store.saveSnapshot("Depois").isPresent());
+
+		write(worldDir.resolve("level.dat"), "mundo novo com mudanca nao guardada");
+		RestoreResult result = store.restoreSnapshot("Base");
+
+		assertEquals("Base", result.target().message());
+		assertEquals(baseHash, result.target().hash());
+		assertTrue(result.backupHash().isPresent());
+		assertTrue(result.restoreHash().isPresent());
+		assertFalse(result.alreadyAtTarget());
+		assertEquals("mundo", read(worldDir.resolve("level.dat")));
+		assertEquals("regiao", read(worldDir.resolve("region/r.0.0.mca")));
+		assertEquals("existia", read(worldDir.resolve("extra.txt")));
+		assertFalse(Files.exists(worldDir.resolve("region/r.1.0.mca")));
+		assertEquals("lock", read(worldDir.resolve("session.lock")));
+		assertEquals("mundo novo com mudanca nao guardada",
+				git("show", result.backupHash().orElseThrow() + ":level.dat").strip());
+		assertEquals("", git("diff", baseHash, result.restoreHash().orElseThrow()));
+		assertEquals(List.of("Volta para: Base", "Antes de voltar para Base", "Depois", "Base"),
+				store.listSnapshots().stream().map(Snapshot::message).toList());
+	}
+
+	@Test
+	void restoreResolvesByShortHashAndIsARealCommitOnTop() throws Exception {
+		writeWorldFiles();
+		SnapshotStore store = new SnapshotStore(worldDir);
+		String baseHash = store.saveSnapshot("Base").orElseThrow();
+		write(worldDir.resolve("level.dat"), "mundo novo");
+		assertTrue(store.saveSnapshot("Depois").isPresent());
+
+		RestoreResult result = store.restoreSnapshot(baseHash.substring(0, 7));
+
+		assertEquals("Base", result.target().message());
+		assertTrue(result.restoreHash().isPresent());
+		List<Snapshot> snapshots = store.listSnapshots();
+		assertEquals(List.of("Volta para: Base", "Depois", "Base"),
+				snapshots.stream().map(Snapshot::message).toList());
+		assertEquals(result.restoreHash().orElseThrow(), snapshots.get(0).hash());
+	}
+
+	@Test
+	void restoreToCurrentStateCreatesNoCommit() throws Exception {
+		writeWorldFiles();
+		SnapshotStore store = new SnapshotStore(worldDir);
+		assertTrue(store.saveSnapshot("Unica").isPresent());
+
+		RestoreResult result = store.restoreSnapshot("Unica");
+
+		assertTrue(result.alreadyAtTarget());
+		assertTrue(result.backupHash().isEmpty());
+		assertTrue(result.restoreHash().isEmpty());
+		assertEquals(1, store.listSnapshots().size());
+	}
+
+	@Test
+	void restoreUnknownVersionFailsWithoutTouchingFilesAndIsCaseInsensitive() throws Exception {
+		writeWorldFiles();
+		SnapshotStore store = new SnapshotStore(worldDir);
+		String baseHash = store.saveSnapshot("Minha Casa").orElseThrow();
+		write(worldDir.resolve("level.dat"), "mundo novo");
+		assertTrue(store.saveSnapshot("Depois").isPresent());
+
+		IllegalArgumentException byName = assertThrows(IllegalArgumentException.class,
+				() -> store.restoreSnapshot("nao existe"));
+		assertTrue(byName.getMessage().contains("nao existe"));
+		IllegalArgumentException byHash = assertThrows(IllegalArgumentException.class,
+				() -> store.restoreSnapshot("deadbeef"));
+		assertTrue(byHash.getMessage().contains("deadbeef"));
+		assertEquals("mundo novo", read(worldDir.resolve("level.dat")));
+		assertEquals(2, store.listSnapshots().size());
+
+		RestoreResult result = store.restoreSnapshot("minha casa");
+		assertEquals("Minha Casa", result.target().message());
+		assertEquals(baseHash, result.target().hash());
+		assertEquals("mundo", read(worldDir.resolve("level.dat")));
+	}
+
+	@Test
+	void restoreOnUnversionedWorldExplainsAndDoesNotInitRepo() {
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+				() -> new SnapshotStore(worldDir).restoreSnapshot("qualquer"));
+
+		assertTrue(error.getMessage().contains("nenhuma versão"));
+		assertFalse(Files.exists(worldDir.resolve(".git")));
+	}
+
+	@Test
 	void invalidNamesAreRejectedBeforeCreatingRepo() {
 		List<String> invalidNames = List.of("", "   ", "uma\nlinha", "x".repeat(SnapshotStore.MAX_NAME_LENGTH + 1));
 		for (String name : invalidNames) {
@@ -96,6 +192,10 @@ class SnapshotStoreTest {
 	private static void write(Path path, String content) throws IOException {
 		Files.createDirectories(path.getParent());
 		Files.writeString(path, content, StandardCharsets.UTF_8);
+	}
+
+	private static String read(Path path) throws IOException {
+		return Files.readString(path, StandardCharsets.UTF_8);
 	}
 
 	private String git(String... args) throws Exception {

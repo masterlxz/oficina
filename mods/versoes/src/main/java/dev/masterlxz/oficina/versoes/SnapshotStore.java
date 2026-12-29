@@ -49,6 +49,76 @@ public final class SnapshotStore {
 		return Optional.of(run("rev-parse", "HEAD").stdout().strip());
 	}
 
+	/**
+	 * Volta o mundo para a versão escolhida pelo nome ou pelo começo do hash.
+	 * Antes de mexer nos arquivos, guarda o estado atual (se houver mudança) como
+	 * uma versão de segurança; depois aplica a versão antiga e registra isso
+	 * como uma versão nova, sem apagar o histórico.
+	 */
+	public RestoreResult restoreSnapshot(String nameOrHash) {
+		List<Snapshot> snapshots = listSnapshots();
+		Snapshot target = resolve(snapshots, nameOrHash);
+
+		Optional<String> backupHash = saveSnapshot("Antes de voltar para " + target.message());
+		String currentHead = run("rev-parse", "HEAD").stdout().strip();
+		try {
+			run("read-tree", "--reset", "-u", target.hash());
+		} catch (RuntimeException e) {
+			try {
+				run("read-tree", "--reset", "-u", currentHead);
+			} catch (RuntimeException rollbackFailure) {
+				e.addSuppressed(rollbackFailure);
+				throw new GitException("Não consegui aplicar a versão \"" + target.message()
+						+ "\" e também não consegui voltar ao estado anterior. Guarde o que puder e verifique a pasta do mundo antes de continuar.", e);
+			}
+			throw new GitException("Não consegui aplicar a versão \"" + target.message()
+					+ "\"; o mundo ficou como estava antes da tentativa.", e);
+		}
+
+		GitResult diff = runAllowFailure("diff", "--cached", "--quiet", "HEAD");
+		if (diff.exitCode() == 0) {
+			return new RestoreResult(target, backupHash, Optional.empty(), true);
+		}
+		if (diff.exitCode() != 1) {
+			throw failure("diff", diff);
+		}
+
+		run("commit", "-m", "Volta para: " + target.message());
+		String restoredHash = run("rev-parse", "HEAD").stdout().strip();
+		return new RestoreResult(target, backupHash, Optional.of(restoredHash), false);
+	}
+
+	private static Snapshot resolve(List<Snapshot> snapshots, String nameOrHash) {
+		String query = nameOrHash == null ? "" : nameOrHash.strip();
+		if (query.isEmpty()) {
+			throw new IllegalArgumentException("Escolha o nome ou o começo do código de uma versão.");
+		}
+		if (snapshots.isEmpty()) {
+			throw new IllegalArgumentException("Ainda não há nenhuma versão guardada neste mundo.");
+		}
+		String normalized = query.toLowerCase(java.util.Locale.ROOT);
+		for (Snapshot snapshot : snapshots) {
+			if (snapshot.message().strip().toLowerCase(java.util.Locale.ROOT).equals(normalized)) {
+				return snapshot;
+			}
+		}
+		boolean looksLikeHash = query.length() >= 4
+				&& query.chars().allMatch(ch -> Character.digit(ch, 16) >= 0);
+		if (looksLikeHash) {
+			List<Snapshot> matches = snapshots.stream()
+					.filter(snapshot -> snapshot.hash().toLowerCase(java.util.Locale.ROOT).startsWith(normalized))
+					.toList();
+			if (matches.size() == 1) {
+				return matches.get(0);
+			}
+			if (matches.size() > 1) {
+				throw new IllegalArgumentException("Mais de uma versão começa com \"" + query
+						+ "\". Use mais caracteres do código ou o nome da versão.");
+			}
+		}
+		throw new IllegalArgumentException("Não achei a versão \"" + query + "\". Confira a lista de versões.");
+	}
+
 	/** Lista as versões guardadas, da mais nova para a mais antiga. */
 	public List<Snapshot> listSnapshots() {
 		if (!Files.isDirectory(worldDir.resolve(".git"))) {
