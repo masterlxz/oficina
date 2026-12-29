@@ -2,7 +2,9 @@
 
 > Última atualização: 2026-12-29 (Sessão 1)
 
-**Status: em construção — fundação, compositor e publicação do pack inicial (26.4.1 + Fabric).**
+**Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
+(ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; falta o primeiro uso no Prism
+(P-01) e as demais pendências.**
 
 ## O que é
 
