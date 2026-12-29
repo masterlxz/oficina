@@ -51,7 +51,7 @@ public final class AutoReroll {
 			stop();
 			return Step.STOPPED;
 		}
-		if (offers != observedOffers) {
+		if (true) {
 			observedOffers = offers;
 			if (hasMatchingOffer(offers)) {
 				stop();
