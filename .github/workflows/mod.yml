@@ -49,3 +49,12 @@ jobs:
           path: mods/versoes/build/libs/versoes-*.jar
           if-no-files-found: error
           retention-days: 7
+
+      - name: Diagnostico UI (temporario)
+        working-directory: mods/versoes
+        run: |
+          find ~/.gradle -iname '*minecraft*.jar' | head -30
+          JAR=$(find ~/.gradle -iname '*minecraft*merged*.jar' | head -1)
+          if [ -z "$JAR" ]; then JAR=$(find ~/.gradle -iname 'minecraft-*.jar' | head -1); fi
+          echo "JAR=$JAR"
+          javap -classpath "$JAR" -p net.minecraft.client.Minecraft net.minecraft.client.gui.screens.Screen net.minecraft.client.gui.screens.TitleScreen net.minecraft.client.gui.components.Button net.minecraft.client.gui.components.EditBox net.minecraft.client.gui.GuiGraphicsExtractor 2>&1 | head -400
