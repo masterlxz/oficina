@@ -17,8 +17,9 @@
   `license=MIT`, `depends minecraft >=26.1 <27`; BadOptimizations `environment=client`,
   `license=ISC`, `depends minecraft >=26.1`; nenhum depende de Fabric API ou de outro mod.
   README, OVERVIEW e PENDING (P-11) atualizados. Sem código Java nesta sessão.
-- **Testes/CI**: `python3 -m unittest discover -s tools/tests -v` local: 68 testes OK. CI ainda a
-  registrar neste PR.
+- **Testes/CI**: `python3 -m unittest discover -s tools/tests -v` local: 68 testes OK. Em
+  `548e454` (PR #26, rascunho): `CI Private Files` 52601133868, `Mod` 52601133715 e `Pack`
+  52601133534 verdes.
 - **Não verificado**: carregamento e ganho real no Prism/Minecraft (FPS, MSPT, memória, startup
   com spark) — P-11; o CI do `Pack` só valida composição, hash e `packwiz refresh`.
 - **Fica**: medir no Prism com spark e só depois decidir candidatos adiados e micro-mod/fork
