@@ -201,7 +201,7 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 	static String modeGlyph(TradeTarget.Mode mode) {
 		return switch (mode) {
 			case EXACT_OFFER -> "=";
-			case RESULT_AT_MOST_PRICE -> "\u2264";
+			case RESULT_AT_MOST_PRICE -> "<";
 			case RESULT_ONLY -> "*";
 		};
 	}
