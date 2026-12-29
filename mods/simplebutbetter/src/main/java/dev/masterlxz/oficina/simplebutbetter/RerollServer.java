@@ -65,7 +65,7 @@ public final class RerollServer {
 			player.sendMerchantOffers(
 					menu.containerId,
 					offers,
-					1,
+					0,
 					wandering.getVillagerXp(),
 					wandering.showProgressBar(),
 					wandering.canRestock());
