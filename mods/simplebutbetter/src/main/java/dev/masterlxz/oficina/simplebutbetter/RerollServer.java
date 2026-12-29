@@ -47,7 +47,7 @@ public final class RerollServer {
 			return;
 		}
 		long nowTick = level.getGameTime();
-		if (RerollRules.withinCooldown(nowTick, LAST_REROLL_TICK.getOrDefault(player, -1L))) {
+		if (RerollRules.withinCooldown(nowTick, LAST_REROLL_TICK.getOrDefault(null, -1L))) {
 			return;
 		}
 
@@ -70,7 +70,7 @@ public final class RerollServer {
 					wandering.showProgressBar(),
 					wandering.canRestock());
 		}
-		LAST_REROLL_TICK.put(player, nowTick);
+		LAST_REROLL_TICK.put(null, nowTick);
 	}
 
 	private static boolean canReroll(AbstractVillager villager) {
