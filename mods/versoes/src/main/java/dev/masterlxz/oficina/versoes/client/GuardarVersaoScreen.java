@@ -153,7 +153,7 @@ public final class GuardarVersaoScreen extends Screen {
 		String result;
 		boolean error = false;
 		try {
-			Optional<String> hash = new SnapshotStore(worldDir).saveSnapshot(name);
+			Optional<String> hash = new SnapshotStore(worldDir).saveSnapshotWithWorldClosed(name);
 			if (hash.isPresent()) {
 				result = "Versão guardada: \"" + name + "\" (" + VersionText.shortHash(hash.get()) + ").";
 			} else {

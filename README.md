@@ -90,7 +90,9 @@ simples. Ele ainda não é baixado pelo pack: por enquanto o jar sai como artefa
   versões; `/versoes` mostra a ajuda. Só funciona em singleplayer.
 - **O que é guardado:** a pasta `saves/<mundo>/` inteira, num repositório Git dentro dela
   (`saves/<mundo>/.git`). `session.lock` fica fora do histórico. O primeiro salvamento cria o
-  repositório; os seguintes são incrementais.
+  repositório; os seguintes são incrementais. O mod só usa um `.git` criado por ele (se a pasta
+  já tiver um `.git` de outra ferramenta ou for symlink, ele recusa e explica na tela); mundos
+  em pasta symlink também não aparecem na lista.
 
 Para gerar o jar localmente (Precisa de Java 25 e Gradle 9.9, ou use o CI):
 `cd mods/versoes && gradle build` (o CI roda os testes com `gradle build` e publica o artefato).

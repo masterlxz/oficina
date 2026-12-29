@@ -41,13 +41,18 @@ Busca de pronto (passo 0) em 2026-12-29:
   em `.git/info/exclude` (não vira commit). Nome da versão validado antes de criar o repositório
   (não vazio, uma linha sem controle, até 200 caracteres).
 - **Segurança do repositório:** o mod só usa um `.git` criado por ele (marcador
-  `.git/versoes-oficina`); `.git` estranho, symlink ou config fora de `[core]`/`[user]`/`[commit]`
-  é recusado. Todo comando passa `-c core.hooksPath=<dir vazio do mod> -c core.worktree=<mundo>
-  -c core.fsmonitor=false -c core.excludesFile=<exclude do mod> -c core.attributesFile=<vazio>`,
-  e o commit usa `--no-verify`; hooks/filtros do mundo não executam. O `add` é
-  `git add -A --force -- . ':(exclude)session.lock'`, para `.gitignore`/excludes do sistema não
-  esconderem arquivos do mundo. O restore recusa com `session.lock` preso por outro processo
-  (`FileChannel.tryLock`).
+  `.git/versoes-oficina`, sem symlinks em nenhum nível, `info/attributes`/`config.worktree`/
+  `objects/info/alternates` ausentes e `versoes-hooks` vazio). Antes de qualquer comando, o
+  `.git/config` é regravado num conteúdo canônico mínimo (só `[core]`, `[user]`, `[commit]`),
+  inclusive contra config com BOM; `.git` estranho ou symlink é recusado. Todo comando roda com
+  ambiente `GIT_CONFIG_GLOBAL=<vazio do mod>`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_ATTR_NOSYSTEM=1` e
+  `-c core.hooksPath=<dir vazio do mod> -c core.worktree=<mundo> -c core.fsmonitor=false
+  -c core.excludesFile=<exclude do mod> -c core.attributesFile=<vazio>
+  -c core.protectNTFS=true -c core.protectHFS=true`, e o commit usa `--no-verify`; hooks/filtros
+  do mundo não executam. O `add` é `git add -A --force -- . ':(exclude)session.lock'`, para
+  `.gitignore`/excludes do sistema não esconderem arquivos do mundo. O `session.lock` fica preso
+  (`FileChannel.tryLock`) durante todo o restore e o salvar com mundo fechado; um mundo aberto
+  em outra instância é recusado.
 - **Snapshot:** no esqueleto, `/versoes salvar <nome>` chama `saveEverything(false, true, true)` e
   roda o git na thread do servidor (o jogo congela durante o commit); a pausa de saves
   automáticos via mixin e o trabalho em background ficam para a próxima fatia.

@@ -7,15 +7,17 @@ import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -33,7 +35,24 @@ public final class SnapshotStore {
 	private static final String BACKUP_PREFIX = "Antes de voltar para ";
 	private static final String RESTORE_PREFIX = "Volta para: ";
 	private static final long GIT_TIMEOUT_SECONDS = 600;
-	private static final Set<String> ALLOWED_CONFIG_SECTIONS = Set.of("[core]", "[user]", "[commit]");
+	private static final String CANONICAL_CONFIG = String.join("\n",
+			"[core]",
+			"\trepositoryformatversion = 0",
+			"\tfilemode = false",
+			"\tbare = false",
+			"\tlogallrefupdates = true",
+			"\tautocrlf = false",
+			"[user]",
+			"\tname = " + IDENTITY_NAME,
+			"\temail = " + IDENTITY_EMAIL,
+			"[commit]",
+			"\tgpgsign = false",
+			"");
+	private static final List<String> GIT_ENV_TO_CLEAR = List.of(
+			"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+			"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_NAMESPACE",
+			"GIT_CEILING_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM",
+			"GIT_CONFIG_COUNT", "GIT_CONFIG_NOSYSTEM", "GIT_TEMPLATE_DIR");
 
 	private final Path worldDir;
 
@@ -47,6 +66,20 @@ public final class SnapshotStore {
 	 * vazio quando nada mudou desde a última versão.
 	 */
 	public Optional<String> saveSnapshot(String name) {
+		return saveSnapshotInternal(name);
+	}
+
+	/**
+	 * Como {@link #saveSnapshot(String)}, mas para quando o mundo está fechado
+	 * (tela inicial): recusa se outra instância estiver com o session.lock preso.
+	 */
+	public Optional<String> saveSnapshotWithWorldClosed(String name) {
+		try (WorldLock ignored = lockWorldClosed()) {
+			return saveSnapshotInternal(name);
+		}
+	}
+
+	private Optional<String> saveSnapshotInternal(String name) {
 		String cleanName = validateName(name);
 		ensureInitialized();
 
@@ -67,47 +100,49 @@ public final class SnapshotStore {
 	 * Volta o mundo para a versão escolhida pelo nome ou pelo começo do hash.
 	 * Antes de mexer nos arquivos, guarda o estado atual (se houver mudança) como
 	 * uma versão de segurança; depois aplica a versão antiga e registra isso
-	 * como uma versão nova, sem apagar o histórico. Só funciona com o mundo
-	 * fechado (o session.lock não pode estar preso por outro processo).
+	 * como uma versão nova, sem apagar o histórico. Mantém o session.lock preso
+	 * durante toda a operação, então recusa se outra instância estiver com o
+	 * mundo aberto.
 	 */
 	public RestoreResult restoreSnapshot(String nameOrHash) {
-		List<Snapshot> snapshots = listSnapshots();
-		Snapshot target = resolve(snapshots, nameOrHash);
-		ensureWorldClosed();
+		try (WorldLock ignored = lockWorldClosed()) {
+			List<Snapshot> snapshots = listSnapshots();
+			Snapshot target = resolve(snapshots, nameOrHash);
 
-		String backupName = prefixedMessage(BACKUP_PREFIX, target.message());
-		Optional<String> backupHash = saveSnapshot(backupName);
-		String currentHead = run("rev-parse", "HEAD").stdout().strip();
-		try {
-			run("read-tree", "--reset", "-u", target.hash());
-		} catch (RuntimeException e) {
-			rollbackAfterFailedRestore(currentHead, e,
-					"Não consegui aplicar a versão \"" + target.message() + "\"; o mundo ficou como estava antes da tentativa.");
-			throw e;
-		}
+			String backupName = prefixedMessage(BACKUP_PREFIX, target.message());
+			Optional<String> backupHash = saveSnapshotInternal(backupName);
+			String currentHead = run("rev-parse", "HEAD").stdout().strip();
+			try {
+				run("read-tree", "--reset", "-u", target.hash());
+			} catch (RuntimeException e) {
+				rollbackAfterFailedRestore(currentHead, e,
+						"Não consegui aplicar a versão \"" + target.message() + "\"; o mundo ficou como estava antes da tentativa.");
+				throw e;
+			}
 
-		GitResult diff = runAllowFailure("diff", "--cached", "--quiet", "HEAD");
-		if (diff.exitCode() == 0) {
-			return new RestoreResult(target, backupHash, Optional.empty(), true, backupName);
-		}
-		if (diff.exitCode() != 1) {
-			GitException diffFailure = failure("diff", diff);
-			rollbackAfterFailedRestore(currentHead, diffFailure,
-					"Não consegui conferir a volta para \"" + target.message()
-							+ "\"; o mundo ficou como estava antes da tentativa.");
-			throw diffFailure;
-		}
+			GitResult diff = runAllowFailure("diff", "--cached", "--quiet", "HEAD");
+			if (diff.exitCode() == 0) {
+				return new RestoreResult(target, backupHash, Optional.empty(), true, backupName);
+			}
+			if (diff.exitCode() != 1) {
+				GitException diffFailure = failure("diff", diff);
+				rollbackAfterFailedRestore(currentHead, diffFailure,
+						"Não consegui conferir a volta para \"" + target.message()
+								+ "\"; o mundo ficou como estava antes da tentativa.");
+				throw diffFailure;
+			}
 
-		try {
-			run("commit", "--no-verify", "-m", prefixedMessage(RESTORE_PREFIX, target.message()));
-		} catch (RuntimeException e) {
-			rollbackAfterFailedRestore(currentHead, e,
-					"Não consegui registrar a volta para \"" + target.message()
-							+ "\"; o mundo ficou como estava antes da tentativa.");
-			throw e;
+			try {
+				run("commit", "--no-verify", "-m", prefixedMessage(RESTORE_PREFIX, target.message()));
+			} catch (RuntimeException e) {
+				rollbackAfterFailedRestore(currentHead, e,
+						"Não consegui registrar a volta para \"" + target.message()
+								+ "\"; o mundo ficou como estava antes da tentativa.");
+				throw e;
+			}
+			String restoredHash = run("rev-parse", "HEAD").stdout().strip();
+			return new RestoreResult(target, backupHash, Optional.of(restoredHash), false, backupName);
 		}
-		String restoredHash = run("rev-parse", "HEAD").stdout().strip();
-		return new RestoreResult(target, backupHash, Optional.of(restoredHash), false, backupName);
 	}
 
 	private void rollbackAfterFailedRestore(String currentHead, RuntimeException failure, String message) {
@@ -158,7 +193,7 @@ public final class SnapshotStore {
 		if (!Files.exists(dotGit, LinkOption.NOFOLLOW_LINKS)) {
 			return List.of();
 		}
-		validateOwnRepo(dotGit);
+		validateAndSanitizeOwnRepo(dotGit);
 		GitResult head = runAllowFailure("rev-parse", "--verify", "HEAD");
 		if (head.exitCode() != 0) {
 			return List.of();
@@ -197,10 +232,12 @@ public final class SnapshotStore {
 		String base;
 		if (name.length() <= room) {
 			base = name;
-		} else if (room <= 1) {
-			base = "";
 		} else {
-			base = name.substring(0, room - 1) + "…";
+			int end = Math.max(0, room - 1);
+			if (end > 0 && Character.isHighSurrogate(name.charAt(end - 1))) {
+				end--;
+			}
+			base = name.substring(0, end) + "…";
 		}
 		return prefix + base;
 	}
@@ -214,17 +251,18 @@ public final class SnapshotStore {
 			run("init", "-b", "main");
 			createRepoMarker(dotGit);
 		}
-		validateOwnRepo(dotGit);
+		validateAndSanitizeOwnRepo(dotGit);
 		ensureHelperFiles(dotGit);
-		run("config", "--local", "user.name", IDENTITY_NAME);
-		run("config", "--local", "user.email", IDENTITY_EMAIL);
-		run("config", "--local", "commit.gpgsign", "false");
-		run("config", "--local", "core.autocrlf", "false");
-		run("config", "--local", "core.filemode", "false");
 		excludeSessionLock();
 	}
 
-	private void validateOwnRepo(Path dotGit) {
+	/**
+	 * Confere que o .git é um diretório comum criado pelo mod (marcador, sem
+	 * symlinks em nenhum nível, info/attributes ausente, hooks internos vazios)
+	 * e regrava o config num conteúdo canônico mínimo antes de qualquer comando
+	 * git. Assim um config hostil (inclusive com BOM) não chega ao git.
+	 */
+	private void validateAndSanitizeOwnRepo(Path dotGit) {
 		if (Files.isSymbolicLink(dotGit) || !Files.isDirectory(dotGit, LinkOption.NOFOLLOW_LINKS)) {
 			throw new IllegalArgumentException("A pasta .git do mundo não é um diretório comum; o mod versoes não mexe nela.");
 		}
@@ -235,33 +273,87 @@ public final class SnapshotStore {
 					|| !MARKER_CONTENT.equals(Files.readString(marker, StandardCharsets.UTF_8))) {
 				throw repoNotOurs();
 			}
-			Path config = dotGit.resolve("config");
-			if (Files.isSymbolicLink(config) || !Files.isRegularFile(config, LinkOption.NOFOLLOW_LINKS)) {
-				throw new IllegalArgumentException("O .git/config do mundo não é um arquivo comum; o mod versoes não mexe nele.");
-			}
-			for (String line : Files.readString(config, StandardCharsets.UTF_8).lines().toList()) {
-				String trimmed = line.strip();
-				if (trimmed.startsWith("[") && !ALLOWED_CONFIG_SECTIONS.contains(trimmed)) {
-					throw new IllegalArgumentException("O repositório Git do mundo tem uma configuração que o mod versoes não reconhece ("
-							+ trimmed + "). Use um mundo sem esse .git ou apague o .git para o mod criar o dele.");
-				}
-			}
-			Path info = dotGit.resolve("info");
-			if (Files.isSymbolicLink(info) || !Files.isDirectory(info, LinkOption.NOFOLLOW_LINKS)) {
-				throw new IllegalArgumentException("O .git/info do mundo não é um diretório comum; o mod versoes não mexe nele.");
-			}
-			Path infoAttributes = info.resolve("attributes");
-			if (Files.exists(infoAttributes, LinkOption.NOFOLLOW_LINKS)) {
+			rejectSymlinksUnder(dotGit);
+			requireCommonDir(dotGit.resolve("objects"));
+			requireCommonDir(dotGit.resolve("refs"));
+			requireCommonDir(dotGit.resolve("info"));
+			requireCommonFile(dotGit.resolve("config"));
+			requireCommonFile(dotGit.resolve("HEAD"));
+			requireOptionalCommonFile(dotGit.resolve("index"));
+			requireOptionalCommonFile(dotGit.resolve("packed-refs"));
+			requireOptionalCommonFile(dotGit.resolve("info").resolve("exclude"));
+			requireOptionalCommonFile(dotGit.resolve("versoes-empty-config"));
+			if (Files.exists(dotGit.resolve("info").resolve("attributes"), LinkOption.NOFOLLOW_LINKS)) {
 				throw new IllegalArgumentException("O repositório Git do mundo tem .git/info/attributes, que o mod versoes não usa; apague esse arquivo.");
 			}
-			Path exclude = info.resolve("exclude");
-			if (Files.exists(exclude, LinkOption.NOFOLLOW_LINKS)
-					&& (Files.isSymbolicLink(exclude) || !Files.isRegularFile(exclude, LinkOption.NOFOLLOW_LINKS))) {
-				throw new IllegalArgumentException("O .git/info/exclude do mundo não é um arquivo comum; o mod versoes não mexe nele.");
+			if (Files.exists(dotGit.resolve("config.worktree"), LinkOption.NOFOLLOW_LINKS)) {
+				throw new IllegalArgumentException("O repositório Git do mundo tem .git/config.worktree; o mod versoes não usa esse arquivo.");
+			}
+			if (Files.exists(dotGit.resolve("objects").resolve("info").resolve("alternates"), LinkOption.NOFOLLOW_LINKS)) {
+				throw new IllegalArgumentException("O repositório Git do mundo tem objects/info/alternates; o mod versoes não usa esse arquivo.");
+			}
+			Path hooks = dotGit.resolve("versoes-hooks");
+			if (Files.exists(hooks, LinkOption.NOFOLLOW_LINKS)) {
+				if (Files.isSymbolicLink(hooks) || !Files.isDirectory(hooks, LinkOption.NOFOLLOW_LINKS)
+						|| !directoryIsEmpty(hooks)) {
+					throw new IllegalArgumentException("O .git/versoes-hooks do mundo não é um diretório vazio do mod; o mod versoes não mexe nele.");
+				}
+			}
+			Path attributes = dotGit.resolve("versoes-empty-attributes");
+			if (Files.exists(attributes, LinkOption.NOFOLLOW_LINKS)
+					&& (Files.isSymbolicLink(attributes) || !Files.isRegularFile(attributes, LinkOption.NOFOLLOW_LINKS))) {
+				throw new IllegalArgumentException("O .git/versoes-empty-attributes do mundo não é um arquivo comum; o mod versoes não mexe nele.");
+			}
+			Path config = dotGit.resolve("config");
+			String currentConfig = Files.readString(config, StandardCharsets.UTF_8);
+			if (!CANONICAL_CONFIG.equals(currentConfig)) {
+				Files.writeString(config, CANONICAL_CONFIG, StandardCharsets.UTF_8,
+						StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
+						StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
 			}
 		} catch (IOException e) {
 			throw new GitException("Não consegui validar o repositório Git do mundo: " + e.getMessage(), e);
 		}
+	}
+
+	private static void requireCommonDir(Path path) {
+		if (Files.isSymbolicLink(path) || !Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
+			throw new IllegalArgumentException("A pasta " + path.getFileName() + " do .git do mundo não é um diretório comum; o mod versoes não mexe nela.");
+		}
+	}
+
+	private static void requireCommonFile(Path path) {
+		if (Files.isSymbolicLink(path) || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+			throw new IllegalArgumentException("O arquivo " + path.getFileName() + " do .git do mundo não é um arquivo comum; o mod versoes não mexe nele.");
+		}
+	}
+
+	private static void requireOptionalCommonFile(Path path) {
+		if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+			requireCommonFile(path);
+		}
+	}
+
+	private static void rejectSymlinksUnder(Path root) throws IOException {
+		Files.walkFileTree(root, new SimpleFileVisitor<>() {
+			@Override
+			public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+				if (Files.isSymbolicLink(file)) {
+					throw new IllegalArgumentException("O .git do mundo tem um symlink (" + root.relativize(file)
+							+ "); o mod versoes não mexe nele.");
+				}
+				return FileVisitResult.CONTINUE;
+			}
+
+			@Override
+			public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
+				if (Files.isSymbolicLink(dir)) {
+					throw new IllegalArgumentException("O .git do mundo tem um diretório symlink (" + root.relativize(dir)
+							+ "); o mod versoes não mexe nele.");
+				}
+				return FileVisitResult.CONTINUE;
+			}
+		});
 	}
 
 	private static IllegalArgumentException repoNotOurs() {
@@ -295,17 +387,17 @@ public final class SnapshotStore {
 				Files.createDirectory(hooks);
 			}
 			Path attributes = dotGit.resolve("versoes-empty-attributes");
-			if (Files.exists(attributes, LinkOption.NOFOLLOW_LINKS)
-					&& (Files.isSymbolicLink(attributes) || !Files.isRegularFile(attributes, LinkOption.NOFOLLOW_LINKS))) {
-				throw new IllegalArgumentException("O .git/versoes-empty-attributes do mundo não é um arquivo comum; o mod versoes não mexe nele.");
-			}
 			Files.writeString(attributes, "", StandardCharsets.UTF_8,
 					StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE,
 					LinkOption.NOFOLLOW_LINKS);
-			Path info = dotGit.resolve("info");
-			if (Files.isSymbolicLink(info) || !Files.isDirectory(info, LinkOption.NOFOLLOW_LINKS)) {
-				throw new IllegalArgumentException("O .git/info do mundo não é um diretório comum; o mod versoes não mexe nele.");
+			Path emptyConfig = dotGit.resolve("versoes-empty-config");
+			if (Files.exists(emptyConfig, LinkOption.NOFOLLOW_LINKS)
+					&& (Files.isSymbolicLink(emptyConfig) || !Files.isRegularFile(emptyConfig, LinkOption.NOFOLLOW_LINKS))) {
+				throw new IllegalArgumentException("O .git/versoes-empty-config do mundo não é um arquivo comum; o mod versoes não mexe nele.");
 			}
+			Files.writeString(emptyConfig, "", StandardCharsets.UTF_8,
+					StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE,
+					LinkOption.NOFOLLOW_LINKS);
 		} catch (IOException e) {
 			throw new GitException("Não consegui preparar os arquivos internos do repositório do mundo: " + e.getMessage(), e);
 		}
@@ -320,10 +412,6 @@ public final class SnapshotStore {
 	private void excludeSessionLock() {
 		Path exclude = worldDir.resolve(".git").resolve("info").resolve("exclude");
 		try {
-			if (Files.exists(exclude, LinkOption.NOFOLLOW_LINKS)
-					&& (Files.isSymbolicLink(exclude) || !Files.isRegularFile(exclude, LinkOption.NOFOLLOW_LINKS))) {
-				throw new IllegalArgumentException("O .git/info/exclude do mundo não é um arquivo comum; o mod versoes não mexe nele.");
-			}
 			String current = Files.exists(exclude, LinkOption.NOFOLLOW_LINKS)
 					? Files.readString(exclude, StandardCharsets.UTF_8)
 					: "";
@@ -339,28 +427,38 @@ public final class SnapshotStore {
 		}
 	}
 
-	private void ensureWorldClosed() {
+	private WorldLock lockWorldClosed() {
 		Path lockPath = worldDir.resolve("session.lock");
 		if (!Files.exists(lockPath, LinkOption.NOFOLLOW_LINKS)) {
-			return;
+			return new WorldLock(null, null);
 		}
 		if (Files.isSymbolicLink(lockPath) || !Files.isRegularFile(lockPath, LinkOption.NOFOLLOW_LINKS)) {
-			throw new IllegalArgumentException("O session.lock do mundo não é um arquivo comum; não vou voltar a versão com ele assim.");
+			throw new IllegalArgumentException("O session.lock do mundo não é um arquivo comum; não vou mexer no mundo assim.");
 		}
-		try (FileChannel channel = FileChannel.open(lockPath, StandardOpenOption.WRITE)) {
+		FileChannel channel = null;
+		try {
+			channel = FileChannel.open(lockPath, StandardOpenOption.WRITE);
 			FileLock lock;
 			try {
 				lock = channel.tryLock();
 			} catch (OverlappingFileLockException e) {
+				channel.close();
 				throw new IllegalArgumentException(
-						"O mundo parece estar aberto em outro lugar. Feche o mundo (ou o jogo) antes de voltar a uma versão.");
+						"O mundo parece estar aberto em outro lugar. Feche o mundo (ou o jogo) antes de guardar ou voltar uma versão.");
 			}
 			if (lock == null) {
+				channel.close();
 				throw new IllegalArgumentException(
-						"O mundo parece estar aberto em outro lugar. Feche o mundo (ou o jogo) antes de voltar a uma versão.");
+						"O mundo parece estar aberto em outro lugar. Feche o mundo (ou o jogo) antes de guardar ou voltar uma versão.");
 			}
-			lock.release();
+			return new WorldLock(channel, lock);
 		} catch (IOException e) {
+			if (channel != null) {
+				try {
+					channel.close();
+				} catch (IOException ignored) {
+				}
+			}
 			throw new IllegalArgumentException("Não consegui conferir se o mundo está fechado (session.lock): " + e.getMessage());
 		}
 	}
@@ -383,11 +481,22 @@ public final class SnapshotStore {
 		addConfig(command, "core.excludesFile", dotGit.resolve("info").resolve("exclude").toString());
 		addConfig(command, "core.attributesFile", dotGit.resolve("versoes-empty-attributes").toString());
 		addConfig(command, "core.autocrlf", "false");
+		addConfig(command, "core.protectNTFS", "true");
+		addConfig(command, "core.protectHFS", "true");
 		command.addAll(List.of(args));
 		try {
 			ProcessBuilder builder = new ProcessBuilder(command);
 			builder.directory(worldDir.toFile());
+			for (String name : List.copyOf(builder.environment().keySet())) {
+				if (GIT_ENV_TO_CLEAR.contains(name)
+						|| name.startsWith("GIT_CONFIG_KEY_") || name.startsWith("GIT_CONFIG_VALUE_")) {
+					builder.environment().remove(name);
+				}
+			}
 			builder.environment().put("GIT_TERMINAL_PROMPT", "0");
+			builder.environment().put("GIT_ATTR_NOSYSTEM", "1");
+			builder.environment().put("GIT_CONFIG_NOSYSTEM", "1");
+			builder.environment().put("GIT_CONFIG_GLOBAL", dotGit.resolve("versoes-empty-config").toString());
 			Process process = builder.start();
 			process.getOutputStream().close();
 
@@ -469,6 +578,32 @@ public final class SnapshotStore {
 		}
 		return new GitException("git " + operation + " falhou (código " + result.exitCode() + ")"
 				+ (detail.isEmpty() ? "" : ": " + detail));
+	}
+
+	private static final class WorldLock implements AutoCloseable {
+		private final FileChannel channel;
+		private final FileLock lock;
+
+		private WorldLock(FileChannel channel, FileLock lock) {
+			this.channel = channel;
+			this.lock = lock;
+		}
+
+		@Override
+		public void close() {
+			if (lock != null) {
+				try {
+					lock.release();
+				} catch (IOException ignored) {
+				}
+			}
+			if (channel != null) {
+				try {
+					channel.close();
+				} catch (IOException ignored) {
+				}
+			}
+		}
 	}
 
 	private record GitResult(int exitCode, String stdout, String stderr) {

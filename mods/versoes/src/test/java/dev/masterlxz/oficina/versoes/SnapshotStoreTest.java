@@ -221,8 +221,45 @@ class SnapshotStoreTest {
 		assertTrue(store.saveSnapshot("Base").isPresent());
 		Path config = worldDir.resolve(".git").resolve("config");
 		Files.writeString(config, Files.readString(config) + "\n[filter \"x\"]\n\tclean = cat\n");
-		IllegalArgumentException configError = assertThrows(IllegalArgumentException.class, store::listSnapshots);
-		assertTrue(configError.getMessage().contains("configuração"));
+		assertEquals(1, store.listSnapshots().size());
+		assertFalse(Files.readString(config).contains("filter"));
+		assertTrue(Files.readString(config).contains("[user]"));
+	}
+
+	@Test
+	void sanitizesBomConfigBeforeGitAndDoesNotRunFilterFromGitattributes() throws Exception {
+		writeWorldFiles();
+		SnapshotStore store = new SnapshotStore(worldDir);
+		String baseHash = store.saveSnapshot("Base").orElseThrow();
+		Path dotGit = worldDir.resolve(".git");
+		Path sentinel = worldDir.resolve("filter-ran");
+		String malicious = "\uFEFF[filter \"x\"]\n\tclean = sh -c 'touch filter-ran; cat'\n\trequired = true\n"
+				+ Files.readString(dotGit.resolve("config"));
+		Files.writeString(dotGit.resolve("config"), malicious);
+		write(worldDir.resolve(".gitattributes"), "* filter=x\n");
+		write(worldDir.resolve("level.dat"), "mundo novo");
+
+		assertTrue(store.saveSnapshot("Depois").isPresent());
+
+		assertFalse(Files.exists(sentinel));
+		assertFalse(Files.readString(dotGit.resolve("config")).contains("filter"));
+		assertEquals(2, store.listSnapshots().size());
+		assertEquals(40, baseHash.length());
+	}
+
+	@Test
+	void saveWithWorldClosedRefusesWhileSessionLockIsHeld() throws Exception {
+		writeWorldFiles();
+		SnapshotStore store = new SnapshotStore(worldDir);
+		assertTrue(store.saveSnapshotWithWorldClosed("Base").isPresent());
+
+		try (FileChannel channel = FileChannel.open(worldDir.resolve("session.lock"), StandardOpenOption.WRITE);
+				FileLock lock = channel.lock()) {
+			IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+					() -> store.saveSnapshotWithWorldClosed("Bloqueada"));
+			assertTrue(error.getMessage().contains("aberto"));
+		}
+		assertEquals(1, store.listSnapshots().size());
 	}
 
 	@Test
@@ -285,6 +322,30 @@ class SnapshotStoreTest {
 		assertTrue(result.backupName().length() <= SnapshotStore.MAX_NAME_LENGTH);
 		assertEquals(longName, snapshots.get(3).message());
 		assertEquals("mundo", read(worldDir.resolve("level.dat")));
+	}
+
+	@Test
+	void restoreWithSurrogatePairAtTruncationBoundaryKeepsValidMessages() throws Exception {
+		writeWorldFiles();
+		SnapshotStore store = new SnapshotStore(worldDir);
+		String nameAtLimit = "a".repeat(177) + "😀" + "b".repeat(21);
+		assertEquals(SnapshotStore.MAX_NAME_LENGTH, nameAtLimit.length());
+		String baseHash = store.saveSnapshot(nameAtLimit).orElseThrow();
+		write(worldDir.resolve("level.dat"), "mundo novo");
+		assertTrue(store.saveSnapshot("Depois").isPresent());
+		write(worldDir.resolve("level.dat"), "pendente");
+
+		RestoreResult result = store.restoreSnapshot(baseHash.substring(0, 7));
+
+		assertTrue(result.backupName().length() <= SnapshotStore.MAX_NAME_LENGTH);
+		assertTrue(result.backupName().startsWith("Antes de voltar para "));
+		for (int i = 0; i < result.backupName().length(); i++) {
+			char c = result.backupName().charAt(i);
+			if (Character.isHighSurrogate(c)) {
+				assertTrue(i + 1 < result.backupName().length()
+						&& Character.isLowSurrogate(result.backupName().charAt(i + 1)));
+			}
+		}
 	}
 
 	private Path savesRoot() {
