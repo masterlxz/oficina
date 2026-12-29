@@ -78,7 +78,7 @@ public final class RerollServer {
 		if (villager instanceof Villager normal) {
 			return RerollRules.canRerollVillager(
 					hasProfession(normal),
-					normal.getVillagerData().level(),
+					1,
 					normal.getVillagerXp(),
 					anyUsed);
 		}
