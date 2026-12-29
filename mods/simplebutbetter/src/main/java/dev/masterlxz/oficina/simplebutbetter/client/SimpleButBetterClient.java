@@ -152,7 +152,6 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 	}
 
 	static void cycleMode(ScreenState state) {
-		state.auto.stop();
 		state.mode = switch (state.mode) {
 			case EXACT_OFFER -> TradeTarget.Mode.RESULT_AT_MOST_PRICE;
 			case RESULT_AT_MOST_PRICE -> TradeTarget.Mode.RESULT_ONLY;
