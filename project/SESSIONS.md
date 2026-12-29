@@ -25,7 +25,7 @@
   confirmação, **Save checkpoint** e **Close**, texto didático no topo. README/SPEC/OVERVIEW/
   INDEX/PENDING/ADR 0002 (nota)/ADR 0003 atualizados; P-08 resolvida, P-09 aberta, P-06
   atualizada (tela nova precisa ser vista no Prism).
-- **Testes**: 41 testes JUnit no CI. Rodada vermelha em `d013e59`: 38 testes, 4 falhas de
+- **Testes**: 42 testes JUnit no CI. Rodada vermelha em `d013e59`: 38 testes, 4 falhas de
   asserção em `TimelineLayoutTest` (páginas, faixas, posições e hit-test) antes de implementar
   o layout. `CheckpointStoreTest` ganhou `.git` legado real (sem `checkpoint-hooks`), rejeição
   de marcador legado com conteúdo errado e de `versoes-hooks` não vazio, e restauração por
@@ -43,7 +43,7 @@
   ver corpo do PR #5.
 - **Não verificado**: tela nova no jogo real no Prism (desenho, clique, paginação,
   confirmação; P-06), mundo legado real da Sessão 2, Windows, tempo/GC/locks (P-07). O CI prova
-  compilação, os 41 testes e o layout puro.
+  compilação, os 42 testes e o layout puro.
 - **Fica**: PR #5 para revisão/mescla do dono; conferir nome/id para publicação futura (P-09);
   baixar o `checkpoint-jar` do workflow `Mod` e testar a linha do tempo no Prism.
 

@@ -252,6 +252,8 @@ class CheckpointStoreTest {
 				+ Files.readString(dotGit.resolve("config"));
 		Files.writeString(dotGit.resolve("config"), malicious);
 		write(worldDir.resolve(".gitattributes"), "* filter=x\n");
+		// Regression bait: if the code ever points GIT_CONFIG_GLOBAL into the world (as the old mod
+		// did), these hostile configs would run the filter.
 		String trapConfig = "[filter \"x\"]\n\tclean = sh -c 'touch filter-ran; cat'\n\trequired = true\n";
 		write(dotGit.resolve("checkpoint-empty-config"), trapConfig);
 		write(dotGit.resolve("versoes-empty-config"), trapConfig);
@@ -363,6 +365,20 @@ class CheckpointStoreTest {
 		assertEquals("Base", result.target().message());
 		assertEquals(baseHash, result.target().hash());
 		assertEquals("world", read(worldDir.resolve("level.dat")));
+	}
+
+	@Test
+	void restoreByShortHexNameKeepsNamePrecedenceOverHashPrefix() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String baseHash = store.saveCheckpoint("Base").orElseThrow();
+		String shortName = baseHash.substring(0, 7);
+		write(worldDir.resolve("level.dat"), "new world");
+		assertTrue(store.saveCheckpoint(shortName).isPresent());
+
+		RestoreResult result = store.restoreCheckpoint(shortName);
+
+		assertEquals(shortName, result.target().message());
 	}
 
 	@Test
