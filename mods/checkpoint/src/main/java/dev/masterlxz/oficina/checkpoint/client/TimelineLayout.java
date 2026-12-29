@@ -7,7 +7,7 @@ public final class TimelineLayout {
 	public static final int ROW_HEIGHT = 28;
 	public static final int CARD_HEIGHT = 24;
 	public static final int LINE_X = 44;
-	public static final int HIT_LEFT = LINE_X - 4;
+	public static final int HIT_LEFT = CARD_LEFT;
 	public static final int CARD_LEFT = 56;
 	public static final int CARD_RIGHT_MARGIN = 16;
 
