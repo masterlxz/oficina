@@ -139,7 +139,7 @@ public final class CheckpointStore {
 		try (WorldLock ignored = lockWorldClosed()) {
 			List<Checkpoint> checkpoints = listCheckpointsInternal();
 			Checkpoint target = checkpoints.stream()
-					.filter(checkpoint -> checkpoint.hash().equalsIgnoreCase(fullHash))
+					.filter(checkpoint -> checkpoint.hash().startsWith(fullHash))
 					.findFirst()
 					.orElseThrow(() -> new IllegalArgumentException(
 							"Could not find checkpoint with hash \"" + fullHash + "\"."));
