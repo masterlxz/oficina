@@ -106,6 +106,7 @@ class PendingRestoreApplierTest {
 
 	@Test
 	void restoreAppliedButPendingCleanupFailureReportsItAndKeepsPending() throws Exception {
+		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "chmod test is POSIX only");
 		CheckpointStore store = new CheckpointStore(worldDir);
 		String baseHash = store.saveCheckpoint("Base").orElseThrow();
 		write(worldDir.resolve("level.dat"), "new world");

@@ -78,6 +78,7 @@ class PendingRestoreTest {
 
 	@Test
 	void writeRejectsSymlinkOrDirectoryTargetAndTemp() throws Exception {
+		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "symlink test is POSIX only");
 		Path symlinkTarget = PendingRestore.path(root.resolve("symlink-target"));
 		Files.createDirectories(symlinkTarget.getParent());
 		Path realTarget = root.resolve("real-target.txt");
@@ -100,6 +101,7 @@ class PendingRestoreTest {
 
 	@Test
 	void readRejectsSymlinkDirectoryAndOversizedFile() throws Exception {
+		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "symlink test is POSIX only");
 		Path symlinkDir = root.resolve("symlink-server");
 		Path symlinkFile = PendingRestore.path(symlinkDir);
 		Files.createDirectories(symlinkFile.getParent());
@@ -120,6 +122,7 @@ class PendingRestoreTest {
 
 	@Test
 	void deleteRejectsSymlinkAndDirectory() throws Exception {
+		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "symlink test is POSIX only");
 		Path symlinkDir = root.resolve("delete-symlink");
 		Path symlinkFile = PendingRestore.path(symlinkDir);
 		Files.createDirectories(symlinkFile.getParent());
@@ -138,6 +141,7 @@ class PendingRestoreTest {
 
 	@Test
 	void readPropagatesPermissionErrorInsteadOfReturningEmpty() throws Exception {
+		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "chmod test is POSIX only");
 		Path file = PendingRestore.path(root);
 		PendingRestore.write(file, HASH);
 		var original = Files.getPosixFilePermissions(file);
@@ -162,6 +166,23 @@ class PendingRestoreTest {
 
 		assertEquals(Optional.of(new PendingRestore(otherHash)), PendingRestore.read(file));
 		assertFalse(Files.exists(file.resolveSibling(file.getFileName() + ".tmp")));
+	}
+
+	@Test
+	void writePropagatesPermissionErrorWhenParentIsReadOnly() throws Exception {
+		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "chmod test is POSIX only");
+		Path file = PendingRestore.path(root);
+		Path directory = file.getParent();
+		Files.createDirectories(directory);
+		var original = Files.getPosixFilePermissions(directory);
+		try {
+			Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("r-xr-xr-x"));
+			assumeFalse(Files.isWritable(directory), "root ignores directory permissions");
+			assertThrows(IOException.class, () -> PendingRestore.write(file, HASH));
+			assertFalse(Files.exists(file));
+		} finally {
+			Files.setPosixFilePermissions(directory, original);
+		}
 	}
 
 	@Test

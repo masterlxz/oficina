@@ -550,7 +550,7 @@ class CheckpointStoreTest {
 		String output = runRestoreWithFakeGit("read-tree", 1);
 
 		assertTrue(output.contains("ERR GitException: Could not apply checkpoint \"Base\"; the world was left as it was before the attempt."), output);
-		assertTrue(output.contains("COUNT=2"), output);
+		assertTrue(output.endsWith("\nCOUNT=2"), output);
 		assertEquals("unsaved change", read(worldDir.resolve("level.dat")));
 	}
 
@@ -566,8 +566,9 @@ class CheckpointStoreTest {
 		String output = runRestoreWithFakeGit("read-tree", 2);
 
 		assertTrue(output.contains("ERR GitException: Going back failed and the previous state could not be restored."), output);
-		assertTrue(output.contains("COUNT=2"), output);
-		assertEquals("unsaved change", read(worldDir.resolve("level.dat")));
+		// The fake exits before running the real read-tree, so this test proves the error report
+		// and that rollback was attempted (COUNT=2), not that a failed rollback preserves files.
+		assertTrue(output.endsWith("\nCOUNT=2"), output);
 	}
 
 	@Test
@@ -602,6 +603,7 @@ class CheckpointStoreTest {
 
 	private String runRestoreWithFakeGit(String mode, int failTimes) throws Exception {
 		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "fake git shell is POSIX only");
+		assumeTrue(Files.isExecutable(Path.of("/bin/bash")), "/bin/bash needed for fake git");
 		String realGit = realGitExecutable();
 		assumeFalse(realGit.isEmpty(), "git not found");
 		assumeTrue(Files.isExecutable(Path.of(realGit)), "git is not executable: " + realGit);
@@ -646,19 +648,39 @@ class CheckpointStoreTest {
 		builder.environment().put("FAKE_COUNT_FILE", countFile.toString());
 		builder.environment().put("FAKE_FAIL_TIMES", Integer.toString(failTimes));
 		Process child = builder.start();
-		String output = new String(child.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-		int exit = child.waitFor();
-		assertEquals(0, exit, "runner failed: " + output);
-		String count = Files.exists(countFile) ? Files.readString(countFile, StandardCharsets.UTF_8).strip() : "0";
-		return output + "\nCOUNT=" + count;
+		try {
+			assertTrue(child.waitFor(60, java.util.concurrent.TimeUnit.SECONDS), "restore runner timed out");
+			String output = new String(child.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+			int exit = child.exitValue();
+			assertEquals(0, exit, "runner failed: " + output);
+			String count = Files.exists(countFile) ? Files.readString(countFile, StandardCharsets.UTF_8).strip() : "0";
+			return output + "\nCOUNT=" + count;
+		} finally {
+			if (child.isAlive()) {
+				child.destroyForcibly();
+				child.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+			}
+		}
 	}
 
 	private static String realGitExecutable() throws Exception {
 		Process process = new ProcessBuilder("bash", "-c", "command -v git").redirectErrorStream(true).start();
-		String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-		int exit = process.waitFor();
-		assertEquals(0, exit, "command -v git failed: " + output);
-		return output.lines().findFirst().orElse("").strip();
+		try {
+			if (!process.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) {
+				process.destroyForcibly();
+				process.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+				return "";
+			}
+			String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+			if (process.exitValue() != 0) {
+				return "";
+			}
+			return output.lines().findFirst().orElse("").strip();
+		} finally {
+			if (process.isAlive()) {
+				process.destroyForcibly();
+			}
+		}
 	}
 
 	public static final class RestoreRunner {

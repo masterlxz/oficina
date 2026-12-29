@@ -73,7 +73,9 @@ class CheckpointServerTest {
 		Files.writeString(pendingFile, "corrupt");
 
 		assertEquals(Optional.empty(), CheckpointServer.readPending(false, pendingFile));
-		assertThrows(IllegalArgumentException.class, () -> CheckpointServer.readPending(true, pendingFile));
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+				() -> CheckpointServer.readPending(true, pendingFile));
+		assertEquals("Invalid pending restore file.", error.getMessage());
 	}
 
 	private static void write(Path path, String content) throws IOException {
