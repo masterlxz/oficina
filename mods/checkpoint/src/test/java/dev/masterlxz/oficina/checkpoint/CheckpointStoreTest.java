@@ -252,8 +252,9 @@ class CheckpointStoreTest {
 				+ Files.readString(dotGit.resolve("config"));
 		Files.writeString(dotGit.resolve("config"), malicious);
 		write(worldDir.resolve(".gitattributes"), "* filter=x\n");
-		write(dotGit.resolve("checkpoint-empty-config"),
-				"[filter \"x\"]\n\tclean = sh -c 'touch filter-ran; cat'\n\trequired = true\n");
+		String trapConfig = "[filter \"x\"]\n\tclean = sh -c 'touch filter-ran; cat'\n\trequired = true\n";
+		write(dotGit.resolve("checkpoint-empty-config"), trapConfig);
+		write(dotGit.resolve("versoes-empty-config"), trapConfig);
 		write(worldDir.resolve("level.dat"), "new world");
 
 		assertEquals(1, store.listCheckpoints().size());
@@ -306,15 +307,62 @@ class CheckpointStoreTest {
 		assertTrue(store.saveCheckpoint("Base").isPresent());
 		Path dotGit = worldDir.resolve(".git");
 		Files.delete(dotGit.resolve(CheckpointStore.MARKER_NAME));
+		Files.delete(dotGit.resolve(CheckpointStore.HOOKS_DIR_NAME));
 		write(dotGit.resolve(CheckpointStore.LEGACY_MARKER_NAME), CheckpointStore.LEGACY_MARKER_CONTENT);
 		Files.createDirectory(dotGit.resolve(CheckpointStore.LEGACY_HOOKS_DIR_NAME));
 		write(worldDir.resolve("level.dat"), "new world");
 
 		List<Checkpoint> checkpoints = store.listCheckpoints();
 		assertEquals(List.of("Base"), checkpoints.stream().map(Checkpoint::message).toList());
+		assertFalse(Files.exists(dotGit.resolve(CheckpointStore.HOOKS_DIR_NAME)));
 		assertTrue(store.saveCheckpoint("Later").isPresent());
+		assertTrue(Files.isDirectory(dotGit.resolve(CheckpointStore.HOOKS_DIR_NAME)));
+		assertTrue(Files.exists(dotGit.resolve(CheckpointStore.LEGACY_MARKER_NAME)));
 		assertEquals(List.of("Later", "Base"),
 				store.listCheckpoints().stream().map(Checkpoint::message).toList());
+	}
+
+	@Test
+	void rejectsLegacyMarkerWithWrongContent() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+		Path dotGit = worldDir.resolve(".git");
+		Files.delete(dotGit.resolve(CheckpointStore.MARKER_NAME));
+		write(dotGit.resolve(CheckpointStore.LEGACY_MARKER_NAME), "wrong marker\n");
+
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class, store::listCheckpoints);
+		assertTrue(error.getMessage().contains("was not created by the checkpoint mod"));
+	}
+
+	@Test
+	void rejectsNonEmptyLegacyHooksDir() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+		Path dotGit = worldDir.resolve(".git");
+		Files.delete(dotGit.resolve(CheckpointStore.MARKER_NAME));
+		write(dotGit.resolve(CheckpointStore.LEGACY_MARKER_NAME), CheckpointStore.LEGACY_MARKER_CONTENT);
+		write(dotGit.resolve(CheckpointStore.LEGACY_HOOKS_DIR_NAME).resolve("pre-commit"), "#!/bin/sh\nexit 1\n");
+
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class, store::listCheckpoints);
+		assertTrue(error.getMessage().contains("versoes-hooks"));
+	}
+
+	@Test
+	void restoreByFullHashWinsOverACheckpointNamedWithThatHash() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String baseHash = store.saveCheckpoint("Base").orElseThrow();
+		write(worldDir.resolve("level.dat"), "new world");
+		assertTrue(store.saveCheckpoint(baseHash).isPresent());
+		write(worldDir.resolve("level.dat"), "unsaved change");
+
+		RestoreResult result = store.restoreCheckpoint(baseHash);
+
+		assertEquals("Base", result.target().message());
+		assertEquals(baseHash, result.target().hash());
+		assertEquals("world", read(worldDir.resolve("level.dat")));
 	}
 
 	@Test

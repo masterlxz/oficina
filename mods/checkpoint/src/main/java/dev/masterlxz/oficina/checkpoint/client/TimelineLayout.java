@@ -7,6 +7,7 @@ public final class TimelineLayout {
 	public static final int ROW_HEIGHT = 28;
 	public static final int CARD_HEIGHT = 24;
 	public static final int LINE_X = 44;
+	public static final int HIT_LEFT = LINE_X - 4;
 	public static final int CARD_LEFT = 56;
 	public static final int CARD_RIGHT_MARGIN = 16;
 
@@ -45,16 +46,17 @@ public final class TimelineLayout {
 		return rowY(row) + CARD_HEIGHT / 2;
 	}
 
+	public static boolean hitX(int screenWidth, double mouseX) {
+		return mouseX >= HIT_LEFT && mouseX < cardRight(screenWidth);
+	}
+
 	public static int hitTest(int screenWidth, int count, int page, double mouseX, double mouseY) {
-		if (count <= 0) {
+		if (count <= 0 || !hitX(screenWidth, mouseX)) {
 			return -1;
 		}
 		int clamped = clampPage(page, count);
 		int start = pageStart(clamped, count);
 		int end = pageEnd(clamped, count);
-		if (mouseX < CARD_LEFT || mouseX >= cardRight(screenWidth)) {
-			return -1;
-		}
 		for (int i = start; i < end; i++) {
 			int y = rowY(i - start);
 			if (mouseY >= y && mouseY < y + CARD_HEIGHT) {

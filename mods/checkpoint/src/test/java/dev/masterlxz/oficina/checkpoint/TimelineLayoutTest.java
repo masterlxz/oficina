@@ -42,6 +42,7 @@ class TimelineLayoutTest {
 		assertEquals(76, TimelineLayout.nodeY(0));
 		assertEquals(104, TimelineLayout.nodeY(1));
 		assertEquals(411, TimelineLayout.cardRight(427));
+		assertEquals(40, TimelineLayout.HIT_LEFT);
 	}
 
 	@Test
@@ -49,6 +50,8 @@ class TimelineLayoutTest {
 		int width = 427;
 		int count = 9;
 
+		assertEquals(0, TimelineLayout.hitTest(width, count, 0, TimelineLayout.LINE_X, 64));
+		assertEquals(0, TimelineLayout.hitTest(width, count, 0, TimelineLayout.CARD_LEFT - 5, 64));
 		assertEquals(0, TimelineLayout.hitTest(width, count, 0, TimelineLayout.CARD_LEFT, 64));
 		assertEquals(0, TimelineLayout.hitTest(width, count, 0, TimelineLayout.cardRight(width) - 1, 64 + TimelineLayout.CARD_HEIGHT - 1));
 		assertEquals(1, TimelineLayout.hitTest(width, count, 0, 100, 92));
@@ -62,7 +65,7 @@ class TimelineLayoutTest {
 		int width = 427;
 		int count = 9;
 
-		assertEquals(-1, TimelineLayout.hitTest(width, count, 0, TimelineLayout.CARD_LEFT - 1, 70));
+		assertEquals(-1, TimelineLayout.hitTest(width, count, 0, TimelineLayout.LINE_X - 5, 70));
 		assertEquals(-1, TimelineLayout.hitTest(width, count, 0, TimelineLayout.cardRight(width), 70));
 		assertEquals(-1, TimelineLayout.hitTest(width, count, 0, 100, 88));
 		assertEquals(-1, TimelineLayout.hitTest(width, count, 0, 100, 63));

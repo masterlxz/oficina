@@ -15,6 +15,7 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -171,7 +172,7 @@ public final class CheckpointStore {
 			run("read-tree", "--reset", "-u", currentHead);
 		} catch (RuntimeException rollbackFailure) {
 			failure.addSuppressed(rollbackFailure);
-			throw new GitException("Could not finish going back and could not restore the previous state. "
+			throw new GitException("Going back failed and the previous state could not be restored. "
 					+ "Check the world folder before opening the game; the safety checkpoint is in the timeline.", failure);
 		}
 		throw new GitException(message, failure);
@@ -186,11 +187,6 @@ public final class CheckpointStore {
 			throw new IllegalArgumentException("There are no checkpoints in this world yet.");
 		}
 		String normalized = query.toLowerCase(Locale.ROOT);
-		for (Checkpoint checkpoint : checkpoints) {
-			if (checkpoint.message().strip().toLowerCase(Locale.ROOT).equals(normalized)) {
-				return checkpoint;
-			}
-		}
 		boolean looksLikeHash = query.length() >= 4
 				&& query.chars().allMatch(ch -> Character.digit(ch, 16) >= 0);
 		if (looksLikeHash) {
@@ -203,6 +199,11 @@ public final class CheckpointStore {
 			if (matches.size() > 1) {
 				throw new IllegalArgumentException("More than one checkpoint starts with \"" + query
 						+ "\". Use more characters of the code or the checkpoint name.");
+			}
+		}
+		for (Checkpoint checkpoint : checkpoints) {
+			if (checkpoint.message().strip().toLowerCase(Locale.ROOT).equals(normalized)) {
+				return checkpoint;
 			}
 		}
 		throw new IllegalArgumentException("Could not find checkpoint \"" + query + "\". Check the checkpoint timeline.");
@@ -339,7 +340,17 @@ public final class CheckpointStore {
 				|| !Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS)) {
 			return false;
 		}
-		return expectedContent.equals(Files.readString(marker, StandardCharsets.UTF_8));
+		byte[] expected = expectedContent.getBytes(StandardCharsets.UTF_8);
+		if (Files.size(marker) != expected.length) {
+			return false;
+		}
+		byte[] actual = new byte[expected.length];
+		try (InputStream in = Files.newInputStream(marker, LinkOption.NOFOLLOW_LINKS)) {
+			if (in.readNBytes(actual, 0, actual.length) != expected.length || in.read() != -1) {
+				return false;
+			}
+		}
+		return Arrays.equals(expected, actual);
 	}
 
 	private static void validateEmptyOptionalDir(Path dotGit, String dirName) {

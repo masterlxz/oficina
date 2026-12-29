@@ -30,17 +30,23 @@ autor); o id singular `checkpoint` e o nome para publicação não foram conferi
 - **Tela A (linha do tempo vertical):** quatro checkpoints por página, mais novo no topo; linha
   vertical à esquerda com um ponto por checkpoint (verde no atual, amarelo no selecionado),
   cartão com nome em destaque e subtítulo `data — código` (com prefixo `Current — ` no atual);
-  clicar num cartão seleciona (sem botão por linha) e, com o mundo fechado, aparece **Go back
-  to this checkpoint** na barra inferior; o clique abre a confirmação e só então executa o
-  restore. O mundo aberto mostra a linha do tempo e **Save checkpoint**, com aviso para sair do
+  clicar num cartão ou no ponto da linha seleciona (sem botão por linha) e, com o mundo
+  fechado, aparece **Go back to this checkpoint** na barra inferior; o clique abre a
+  confirmação e só então executa o restore. O mundo aberto mostra a linha do tempo e **Save checkpoint**, com aviso para sair do
   mundo para voltar. Texto didático no topo explica o modelo e que voltar não apaga nada.
 - **Layout puro testável:** `TimelineLayout` concentra páginas, faixas, posições, nós e
-  hit-test; JUnit cobre os limites (0/1/4/5/8/9, página fora da faixa, lacuna entre cartões,
-  fora do cartão, página vazia). O desenho e o clique reais não são testáveis em JUnit (ficam
-  em P-06 para verificação no Prism).
-- **Tradução/renomeação:** código, classes, mensagens, logs, telas, testes, README, SPEC,
-  OVERVIEW, INDEX, PENDING e workflow em inglês; `Snapshot` virou `Checkpoint` e
-  `SnapshotStore` virou `CheckpointStore`, `VersionText` virou `CheckpointText`.
+  hit-test; JUnit cobre os limites (0/1/4/5/8/9, página fora da faixa, lacuna entre linhas,
+  fora da área clicável, página vazia). O desenho e o clique reais não são testáveis em JUnit
+  (ficam em P-06 para verificação no Prism).
+- **Tradução/renomeação:** código, classes, mensagens, logs, telas, testes e workflow em
+  inglês; o README e os registros do projeto (`SPEC`, `OVERVIEW`, `INDEX`, `PENDING`) seguem
+  em português, atualizados com os nomes/comandos/telas em inglês. `Snapshot` virou
+  `Checkpoint` e `SnapshotStore` virou `CheckpointStore`, `VersionText` virou `CheckpointText`.
+- **Endurecimento vindo da revisão (fora do plano, reversível):** `hasOwnMarker` compara
+  tamanho e lê no máximo o número de bytes esperado (antes `readString` lia o arquivo inteiro
+  do marcador); `resolve` testa hash (prefixo de 4+ hex) antes de nome, para a tela, que passa
+  o hash completo do checkpoint selecionado, não restaurar um checkpoint cujo nome seja igual
+  ao hash de outro.
 - **Compatibilidade de `.git` existente:** o repositório criado pela versão anterior (marcador
   `.git/versoes-oficina` com conteúdo `oficina-versoes` e pasta `.git/versoes-hooks`) continua
   sendo aceito; repositórios novos usam `.git/checkpoint-oficina` (`oficina-checkpoint`) e

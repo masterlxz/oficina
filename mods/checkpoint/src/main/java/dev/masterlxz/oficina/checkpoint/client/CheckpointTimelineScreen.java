@@ -288,7 +288,7 @@ public final class CheckpointTimelineScreen extends Screen {
 		} else if (loaded && !checkpoints.isEmpty()) {
 			graphics.textWithWordWrap(this.font,
 					Component.literal(fitTwoLines(
-							"Each point is a saved moment of this world. Newest is at the top. Click a point to select it; going back never erases anything.")),
+							"Each point is a saved moment of this world. Newest is at the top. Click a point or card to select it; going back never erases anything.")),
 					24, 30, width - 48, CheckpointColors.GRAY);
 		}
 		if (!loaded) {
@@ -319,7 +319,7 @@ public final class CheckpointTimelineScreen extends Screen {
 			int y = TimelineLayout.rowY(row);
 			Checkpoint checkpoint = checkpoints.get(i);
 			boolean isSelected = i == selected;
-			boolean hovered = !busy && confirming == null && mouseX >= cardLeft && mouseX < cardRight
+			boolean hovered = !busy && confirming == null && TimelineLayout.hitX(width, mouseX)
 					&& mouseY >= y && mouseY < y + TimelineLayout.CARD_HEIGHT;
 			int cardColor = isSelected ? CheckpointColors.CARD_SELECTED
 					: hovered ? CheckpointColors.CARD_HOVER : CheckpointColors.CARD;
@@ -341,7 +341,7 @@ public final class CheckpointTimelineScreen extends Screen {
 					i == 0 ? CheckpointColors.GREEN : CheckpointColors.GRAY);
 		}
 		if (confirming != null && !busy) {
-			String prompt = "Go back the world to \"" + CheckpointText.truncate(confirming.message(), 50)
+			String prompt = "Go back to checkpoint \"" + CheckpointText.truncate(confirming.message(), 50)
 					+ "\"? Unsaved changes become a new checkpoint first.";
 			graphics.textWithWordWrap(this.font, Component.literal(fitTwoLines(prompt)),
 					24, height - 56, width - 48, CheckpointColors.YELLOW);

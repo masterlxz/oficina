@@ -79,7 +79,7 @@ instância no Prism. Requer `git` instalado no `PATH` do Minecraft.
 
 - **Na tela inicial:** botão **Checkpoints** (canto superior esquerdo) → escolha o mundo → linha
   do tempo vertical, com o checkpoint mais novo no topo marcado como **Current**. Clique num
-  ponto para selecionar um checkpoint; com o mundo fechado, aparece **Go back to this
+  ponto ou cartão para selecionar um checkpoint; com o mundo fechado, aparece **Go back to this
   checkpoint**, que pede confirmação: se houver mudanças não guardadas, elas viram antes o
   checkpoint `Before going back to <nome>`; depois a volta vira o checkpoint `Back to: <nome>`
   (nada do histórico é apagado). Com o mundo aberto em outra instância (ou com o `session.lock`

@@ -2,6 +2,51 @@
 
 > Mais recente no topo.
 
+### 2026-12-29 — Sessão 3 (mod `checkpoint`: rename/tradução e linha do tempo vertical)
+
+- **Pedido**: na abertura, o dono pediu um nome melhor para o mod, além da tradução (P-08), e
+  achou a tela de versões pouco didática, querendo uma linha do tempo mais nítida.
+- **Decisões do dono**: nome **Checkpoint** (opções apresentadas: Checkpoint, Rewind, Chronicle,
+  Worldmarks), checkpoint mais recente no topo e tudo num PR só. Interface e vocabulário em
+  inglês (`/checkpoint save|list|help`). ADR 0003.
+- **Busca de nome**: o Modrinth já tem o mod "Checkpoints" (`checkpoints`, Forge 1.20.1/1.21,
+  MIT, outro autor); o id singular `checkpoint` não foi conferido para publicação (P-09).
+- **Feito** (branch `checkpoint-rename-timeline`, PR #5): `mods/versoes` → `mods/checkpoint`;
+  pacote `dev.masterlxz.oficina.checkpoint`, classes/ids em inglês, artefato `checkpoint-jar`,
+  job `checkpoint`; tradução completa de código, comandos, mensagens, logs, telas, testes e
+  workflow. Classes `Checkpoint`, `CheckpointStore`, `CheckpointText`, telas
+  `CheckpointTimelineScreen`, `CheckpointWorldsScreen`, `SaveCheckpointScreen`, `WaitingScreen`,
+  `CheckpointClient`, `CheckpointColors`. Compatibilidade: `.git` criado pela versão anterior
+  (marcador `versoes-oficina`/`versoes-hooks`) continua aceito; repo novo usa
+  `checkpoint-oficina`/`checkpoint-hooks` e identidade `oficina-checkpoint
+  <checkpoint@localhost>`. Tela nova: linha do tempo vertical (`TimelineLayout` +
+  `CheckpointTimelineScreen`) com 4 checkpoints por página, mais novo no topo (`Current`),
+  linha e ponto, seleção por clique no ponto ou no cartão, **Go back to this checkpoint** com
+  confirmação, **Save checkpoint** e **Close**, texto didático no topo. README/SPEC/OVERVIEW/
+  INDEX/PENDING/ADR 0002 (nota)/ADR 0003 atualizados; P-08 resolvida, P-09 aberta, P-06
+  atualizada (tela nova precisa ser vista no Prism).
+- **Testes**: 41 testes JUnit no CI. Rodada vermelha em `d013e59`: 38 testes, 4 falhas de
+  asserção em `TimelineLayoutTest` (páginas, faixas, posições e hit-test) antes de implementar
+  o layout. `CheckpointStoreTest` ganhou `.git` legado real (sem `checkpoint-hooks`), rejeição
+  de marcador legado com conteúdo errado e de `versoes-hooks` não vazio, e restauração por
+  hash completo com precedência sobre nome igual ao hash; `CheckpointTextTest` cobre
+  `Current`/data/hash; `CheckpointColorsTest` cobre o alfa dos preenchimentos.
+- **Revisões**: `adversarial-reviewer` (relatório literal em
+  `/tmp/opencode/oficina-pr5/relatorio-adversarial.md`) e `security-auditor`
+  (`/tmp/opencode/oficina-pr5/relatorio-security.md`) leram `d3788c6`. Fechados: clique no
+  ponto/cartão (`HIT_LEFT`), teste legado real + negativos, frase do ADR sobre docs em
+  português com termos em inglês, texto da confirmação, largura do rótulo da `WaitingScreen` e
+  dois endurecimentos de segurança (marcador lido com tamanho limitado; hash tem prioridade
+  sobre nome em `resolve`). A auditoria de segurança não teve achado crítico/importante.
+- **CI**: `d3788c6` verde (`Mod` 52575092906, `Pack` 52575092972, `CI Private Files`
+  52575093120); commit das correções de revisão verde em `Mod`, `Pack` e `CI Private Files` —
+  ver corpo do PR #5.
+- **Não verificado**: tela nova no jogo real no Prism (desenho, clique, paginação,
+  confirmação; P-06), mundo legado real da Sessão 2, Windows, tempo/GC/locks (P-07). O CI prova
+  compilação, os 41 testes e o layout puro.
+- **Fica**: PR #5 para revisão/mescla do dono; conferir nome/id para publicação futura (P-09);
+  baixar o `checkpoint-jar` do workflow `Mod` e testar a linha do tempo no Prism.
+
 ### 2026-12-29 — Sessão 2 (mod `versoes`: esqueleto com `/versoes` e núcleo git)
 
 - **Pedido**: tela no Minecraft para versionar mundos (guardar versões com nome, ver linha do

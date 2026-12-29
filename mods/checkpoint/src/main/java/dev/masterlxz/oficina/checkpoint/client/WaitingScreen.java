@@ -32,11 +32,12 @@ public final class WaitingScreen extends Screen {
 
 	@Override
 	protected void init() {
+		int buttonWidth = Math.min(260, width - 20);
 		String label = CheckpointText.fit("Back (the checkpoint is still being saved)",
-				Math.max(40, Math.min(260, width - 30)), this.font::width);
+				Math.max(40, buttonWidth - 8), this.font::width);
 		addRenderableWidget(Button.builder(Component.literal(label), button -> onClose())
-				.bounds(width / 2 - Math.min(130, (width - 20) / 2), height - 34,
-						Math.min(260, width - 20), 20)
+				.bounds(width / 2 - buttonWidth / 2, height - 34,
+						buttonWidth, 20)
 				.build());
 	}
 
