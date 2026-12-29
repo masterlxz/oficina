@@ -62,7 +62,7 @@ public final class AutoReroll {
 			ticksUntilRequest--;
 			return Step.NONE;
 		}
-		ticksUntilRequest = RerollRules.MIN_REROLL_INTERVAL_TICKS - 1;
+		ticksUntilRequest = 0;
 		return Step.SEND_REQUEST;
 	}
 
