@@ -24,7 +24,6 @@ public final class VersoesCommand {
 				return;
 			}
 			dispatcher.register(Commands.literal("versoes")
-					.requires(VersoesCommand::onlySoloSingleplayer)
 					.executes(VersoesCommand::help)
 					.then(Commands.literal("ajuda")
 							.executes(VersoesCommand::help))
@@ -36,14 +35,23 @@ public final class VersoesCommand {
 		});
 	}
 
-	private static boolean onlySoloSingleplayer(CommandSourceStack source) {
-		return source.getPlayer() != null
-				&& !source.getServer().isDedicatedServer()
-				&& source.getServer().getPlayerList().getPlayers().size() == 1;
+	private static boolean checkAccess(CommandSourceStack source) {
+		boolean allowed = CommandAccess.allowed(
+				source.getPlayer() != null,
+				source.getServer().isDedicatedServer(),
+				source.getServer().getPlayerList().getPlayers().size());
+		if (!allowed) {
+			source.sendFailure(Component.literal(
+					"O comando /versoes só funciona no singleplayer, sem outros jogadores no mundo."));
+		}
+		return allowed;
 	}
 
 	private static int help(CommandContext<CommandSourceStack> context) {
 		CommandSourceStack source = context.getSource();
+		if (!checkAccess(source)) {
+			return 0;
+		}
 		source.sendSuccess(() -> Component.literal(
 				"Versões do mundo: /versoes salvar <nome> guarda uma versão; /versoes lista mostra as versões. Para voltar a uma versão, saia do mundo e use Versões na tela inicial."), false);
 		return Command.SINGLE_SUCCESS;
@@ -51,6 +59,9 @@ public final class VersoesCommand {
 
 	private static int save(CommandContext<CommandSourceStack> context) {
 		CommandSourceStack source = context.getSource();
+		if (!checkAccess(source)) {
+			return 0;
+		}
 		String rawName = StringArgumentType.getString(context, "nome");
 		Path worldDir = source.getServer().getWorldPath(LevelResource.ROOT);
 		try {
@@ -76,6 +87,9 @@ public final class VersoesCommand {
 
 	private static int list(CommandContext<CommandSourceStack> context) {
 		CommandSourceStack source = context.getSource();
+		if (!checkAccess(source)) {
+			return 0;
+		}
 		Path worldDir = source.getServer().getWorldPath(LevelResource.ROOT);
 		try {
 			List<Snapshot> snapshots = new SnapshotStore(worldDir).listSnapshots();
