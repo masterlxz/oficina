@@ -124,6 +124,7 @@ class SimpleButBetterClientTest {
 				SimpleButBetterClient.modeTooltip(TradeTarget.Mode.RESULT_AT_MOST_PRICE));
 		assertEquals("Reroll until the same item appears\nChange match mode",
 				SimpleButBetterClient.modeTooltip(TradeTarget.Mode.RESULT_ONLY));
+		assertEquals("Start/stop auto-reroll", SimpleButBetterClient.autoTooltip());
 	}
 
 	@Test
@@ -227,6 +228,18 @@ class SimpleButBetterClientTest {
 
 		assertEquals(0, sends.get());
 		assertFalse(f.state.auto.isActive());
+	}
+
+	@Test
+	void updateButtonsStopsAutoWhenScreenBecomesLocked() throws Exception {
+		Fixture f = new Fixture(1, 0, offers(freshOffer()), 0, true);
+		assertTrue(f.state.auto.start(mock(TradeTarget.class), f.offers));
+		when(f.menu.getTraderLevel()).thenReturn(2);
+
+		SimpleButBetterClient.updateButtons(f.state, f.screen, 0, true);
+
+		assertFalse(f.state.auto.isActive());
+		verify(f.state.autoButton).setVisible(false);
 	}
 
 	@Test

@@ -104,6 +104,24 @@ class TradeTargetTest {
 	}
 
 	@Test
+	void maxPriceMatchesEqualBaseCost() {
+		try (MockedStatic<ItemStack> items = mockStatic(ItemStack.class)) {
+			Captured c = new Captured();
+			when(c.baseCostACopy.getCount()).thenReturn(40);
+			TradeTarget target = TradeTarget.capture(c.source, TradeTarget.Mode.RESULT_AT_MOST_PRICE);
+			ItemStack result = mock(ItemStack.class);
+			ItemStack base = mock(ItemStack.class);
+			when(base.getCount()).thenReturn(40);
+			ItemStack bonus = mock(ItemStack.class);
+			items.when(() -> ItemStack.matches(c.resultCopy, result)).thenReturn(true);
+			items.when(() -> ItemStack.isSameItemSameComponents(c.baseCostACopy, base)).thenReturn(true);
+			items.when(() -> ItemStack.matches(c.costBCopy, bonus)).thenReturn(true);
+
+			assertTrue(target.matches(offer(result, base, bonus)));
+		}
+	}
+
+	@Test
 	void maxPriceRejectsMoreExpensiveBaseCost() {
 		try (MockedStatic<ItemStack> items = mockStatic(ItemStack.class)) {
 			Captured c = new Captured();

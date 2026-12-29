@@ -148,7 +148,7 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 		state.modeButton.setMessage(Component.literal(modeGlyph(state.mode)));
 		state.modeButton.setTooltip(Tooltip.create(Component.literal(modeTooltip(state.mode))));
 		state.autoButton.setMessage(Component.literal(state.auto.isActive() ? AUTO_STOP_GLYPH : AUTO_START_GLYPH));
-		state.autoButton.setTooltip(Tooltip.create(Component.literal(TOOLTIP_AUTO)));
+		state.autoButton.setTooltip(Tooltip.create(Component.literal(autoTooltip())));
 	}
 
 	static void cycleMode(ScreenState state) {
@@ -204,6 +204,10 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 			case RESULT_AT_MOST_PRICE -> "\u2264";
 			case RESULT_ONLY -> "*";
 		};
+	}
+
+	static String autoTooltip() {
+		return TOOLTIP_AUTO;
 	}
 
 	static String modeTooltip(TradeTarget.Mode mode) {
