@@ -106,7 +106,7 @@ Busca de pronto (passo 0) em 2026-12-29:
 ## Não verificado
 
 - Execução real no Minecraft/Prism 12: `/versoes salvar`/`lista`, botões e telas não rodaram
-  dentro do jogo ainda; a cobertura do CI é compilação + 30 testes JUnit do núcleo/telas
+  dentro do jogo ainda; a cobertura do CI é compilação + 29 testes JUnit do núcleo/telas
   auxiliares com mundo falso.
 - Consistência dos arquivos do mundo durante o commit e tempo em mundo real; pausa de saves
   automáticos via mixin (o desenho síncrono na thread do servidor não precisou dela até aqui).

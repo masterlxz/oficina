@@ -215,7 +215,7 @@ class SnapshotStoreTest {
 	}
 
 	@Test
-	void rejectsSymlinkedGitDirAndTamperedConfig() throws Exception {
+	void rejectsSymlinkedGitDirAndSanitizesTamperedConfig() throws Exception {
 		writeWorldFiles();
 		Path outside = Files.createDirectories(savesRoot());
 

@@ -18,7 +18,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -48,6 +50,7 @@ public final class SnapshotStore {
 			"[commit]",
 			"\tgpgsign = false",
 			"");
+	private static final ConcurrentHashMap<Path, ReentrantLock> WORLD_LOCKS = new ConcurrentHashMap<>();
 	private static final Path EMPTY_CONFIG_FILE = createEmptyConfigFile();
 	private static final List<String> GIT_ENV_TO_CLEAR = List.of(
 			"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
@@ -57,9 +60,11 @@ public final class SnapshotStore {
 			"GIT_EXTERNAL_DIFF", "GIT_ATTR_SOURCE", "GIT_PAGER", "GIT_EDITOR");
 
 	private final Path worldDir;
+	private final ReentrantLock lock;
 
 	public SnapshotStore(Path worldDir) {
 		this.worldDir = worldDir.toAbsolutePath().normalize();
+		this.lock = WORLD_LOCKS.computeIfAbsent(this.worldDir, ignored -> new ReentrantLock());
 	}
 
 	/**
@@ -68,7 +73,12 @@ public final class SnapshotStore {
 	 * vazio quando nada mudou desde a última versão.
 	 */
 	public Optional<String> saveSnapshot(String name) {
-		return saveSnapshotInternal(name);
+		lock.lock();
+		try {
+			return saveSnapshotInternal(name);
+		} finally {
+			lock.unlock();
+		}
 	}
 
 	/**
@@ -76,8 +86,11 @@ public final class SnapshotStore {
 	 * (tela inicial): recusa se outra instância estiver com o session.lock preso.
 	 */
 	public Optional<String> saveSnapshotWithWorldClosed(String name) {
+		lock.lock();
 		try (WorldLock ignored = lockWorldClosed()) {
 			return saveSnapshotInternal(name);
+		} finally {
+			lock.unlock();
 		}
 	}
 
@@ -107,8 +120,9 @@ public final class SnapshotStore {
 	 * mundo aberto.
 	 */
 	public RestoreResult restoreSnapshot(String nameOrHash) {
+		lock.lock();
 		try (WorldLock ignored = lockWorldClosed()) {
-			List<Snapshot> snapshots = listSnapshots();
+			List<Snapshot> snapshots = listSnapshotsInternal();
 			Snapshot target = resolve(snapshots, nameOrHash);
 
 			String backupName = prefixedMessage(BACKUP_PREFIX, target.message());
@@ -144,6 +158,8 @@ public final class SnapshotStore {
 			}
 			String restoredHash = run("rev-parse", "HEAD").stdout().strip();
 			return new RestoreResult(target, backupHash, Optional.of(restoredHash), false, backupName);
+		} finally {
+			lock.unlock();
 		}
 	}
 
@@ -191,6 +207,15 @@ public final class SnapshotStore {
 
 	/** Lista as versões guardadas, da mais nova para a mais antiga. */
 	public List<Snapshot> listSnapshots() {
+		lock.lock();
+		try {
+			return listSnapshotsInternal();
+		} finally {
+			lock.unlock();
+		}
+	}
+
+	private List<Snapshot> listSnapshotsInternal() {
 		Path dotGit = worldDir.resolve(".git");
 		if (!Files.exists(dotGit, LinkOption.NOFOLLOW_LINKS)) {
 			return List.of();

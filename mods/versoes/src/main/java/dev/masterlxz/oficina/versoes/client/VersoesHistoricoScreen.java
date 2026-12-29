@@ -164,7 +164,7 @@ public final class VersoesHistoricoScreen extends Screen {
 							rebuildWidgets();
 						}
 					});
-				} catch (RuntimeException e) {
+				} catch (Throwable e) {
 					VersoesMod.LOGGER.warn("Tela de versões fechada antes de carregar", e);
 				}
 			});
@@ -219,7 +219,7 @@ public final class VersoesHistoricoScreen extends Screen {
 							client.setScreenAndShow(new VersoesHistoricoScreen(parent, worldDir, worldClosed, finalResult, finalError));
 						}
 					});
-				} catch (RuntimeException e) {
+				} catch (Throwable e) {
 					VersoesMod.LOGGER.warn("Jogo fechando; resultado da volta descartado", e);
 				}
 			});

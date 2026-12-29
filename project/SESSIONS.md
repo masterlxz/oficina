@@ -23,7 +23,7 @@
   validação do nome), `WorldFolders`/`VersionText`, `VersoesCommand` (`/versoes salvar <nome>`,
   `/versoes lista`, só `selection.includeIntegrated`), telas (`VersoesMundosScreen`,
   `VersoesHistoricoScreen`, `GuardarVersaoScreen`, `TelaEsperaScreen`; botões **Versões** na tela
-  inicial e no menu de pausa; restore só com o mundo fechado na tela inicial) e 30 testes JUnit;
+  inicial e no menu de pausa; restore só com o mundo fechado na tela inicial) e 29 testes JUnit;
   workflow `Mod` (job `versoes`, leitura, actions por SHA) testa/compila e sobe `versoes-jar`.
   `SPEC.md`/`OVERVIEW.md`/ADR 0002/INDEX/README ajustados; P-06 e P-07 abertas.
 - **Revisões**: `security-auditor` e `adversarial-reviewer` leram `9ae294f` (relatórios literais

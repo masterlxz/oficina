@@ -115,7 +115,7 @@ public final class GuardarVersaoScreen extends Screen {
 			return;
 		}
 		try {
-			TelaEsperaScreen waiting = new TelaEsperaScreen("Guardando versão...");
+			TelaEsperaScreen waiting = new TelaEsperaScreen("Guardando versão...", returnScreen);
 			client.setScreenAndShow(waiting);
 			server.execute(() -> {
 				String result;

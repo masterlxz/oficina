@@ -110,7 +110,7 @@ public final class VersoesMundosScreen extends Screen {
 							rebuildWidgets();
 						}
 					});
-				} catch (RuntimeException e) {
+				} catch (Throwable e) {
 					VersoesMod.LOGGER.warn("Tela de mundos fechada antes de carregar", e);
 				}
 			});
