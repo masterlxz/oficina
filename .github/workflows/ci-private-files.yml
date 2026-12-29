@@ -1,0 +1,89 @@
+name: CI Private Files
+
+# Barra arquivos que não devem ser rastreados (segredos, chaves, credenciais).
+# Roda em todo push na main e em todo PR, sem filtro de caminho, para o check
+# `guard` sempre reportar (a main exige esse check). Padrões extras do projeto
+# ficam em .github/guard-patterns.txt (uma regex ERE por linha; # comenta).
+# Limites conhecidos (rede contra erro acidental, não fronteira; olha só nomes):
+#   - o arquivo de padrões em UTF-8, LF, sem BOM, sem espaço no fim da linha e sem
+#     comentário no fim da linha; com CRLF, BOM, UTF-16 ou espaço no fim o padrão
+#     extra vale em silêncio SEM casar (os padrões padrão continuam valendo).
+#   - rodamos com LC_ALL=C: `[^/]` e `.` casam por byte, inclusive nome com byte
+#     que não é UTF-8.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: No private files are tracked
+        run: |
+          set -u
+          export LC_ALL=C
+          defaults='(^|/)\.env(\.[^/]+)?$|\.(pem|key|p12|pfx|jks|keystore)$|(^|/)id_(rsa|ed25519|ecdsa)$|(^|/)credentials(\.json)?$|\.kdbx$'
+          extra=''
+          if [ -f .github/guard-patterns.txt ]; then
+            rc=0
+            extra_lines=$(grep -vE '^[[:space:]]*(#|$)' .github/guard-patterns.txt) || rc=$?
+            if [ "$rc" -gt 1 ]; then
+              echo "::error::Não consegui ler .github/guard-patterns.txt (código $rc)"
+              exit 1
+            fi
+            if [ -n "$extra_lines" ]; then
+              extra=$(printf '%s\n' "$extra_lines" | paste -sd'|' -) || {
+                echo "::error::Não consegui montar os padrões extras"
+                exit 1
+              }
+            fi
+          fi
+          pattern="$defaults${extra:+|$extra}"
+          # Falha fechada: uma ERE inválida em guard-patterns.txt faz o grep sair com 2;
+          # a checagem abaixo barra antes de qualquer scan.
+          rc=0
+          printf '' | grep -E "$pattern" > /dev/null || rc=$?
+          if [ "$rc" -gt 1 ]; then
+            echo "::error::Padrão inválido (regex ERE) em .github/guard-patterns.txt ou nos padrões do guard"
+            exit 1
+          fi
+          # Lista de arquivos em arquivo temporário; cada etapa falha fechado em código >1
+          # (1 = nenhum casamento, ok; >1 = erro de ferramenta/leitura).
+          tmp=$(mktemp -d) || { echo "::error::mktemp falhou"; exit 1; }
+          trap 'rm -rf "$tmp"' EXIT
+          git ls-files -z > "$tmp/files" || {
+            echo "::error::git ls-files falhou"
+            exit 1
+          }
+          rc=0
+          grep -zaiE "$pattern" "$tmp/files" > "$tmp/matches" || rc=$?
+          if [ "$rc" -gt 1 ]; then
+            echo "::error::grep dos padrões falhou (código $rc)"
+            exit 1
+          fi
+          rc=0
+          grep -zaviE '\.env\.(example|sample|template)$' "$tmp/matches" > "$tmp/bad" || rc=$?
+          if [ "$rc" -gt 1 ]; then
+            echo "::error::grep da exclusão falhou (código $rc)"
+            exit 1
+          fi
+          bad=$(tr '\0' '\n' < "$tmp/bad") || {
+            echo "::error::tr falhou ao formatar a lista"
+            exit 1
+          }
+          if [ -n "$bad" ]; then
+            echo "::error::Arquivos que parecem segredo, chave ou dado privado estão rastreados:"
+            echo "$bad"
+            exit 1
+          fi
+          echo "ok: nenhum arquivo privado rastreado"
