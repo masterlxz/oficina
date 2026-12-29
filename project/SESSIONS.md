@@ -41,13 +41,18 @@
   `listSnapshots`; fechado em `f8b992f` usando um arquivo vazio em `java.io.tmpdir`, fora do
   mundo (`EMPTY_CONFIG_FILE`), e o delta adversarial fechou `GIT_CONFIG_PARAMETERS`/extras,
   `createEmptyConfigFile` fora do mundo, teste de lock com processo filho real (`LockHolder`),
-  fixture dentro do `@TempDir` e truncamento por largura (`VersionText.fit`) nas telas.
+  fixture dentro do `@TempDir` e truncamento por largura (`VersionText.fit`) nas telas. A
+  revisão final adversarial achou o subtítulo da `TelaEsperaScreen` sem `fit` e falta de saída
+  na espera; fechados em `8a2a099` com botão **Voltar** na espera, `fit` no título/subtítulo,
+  `catch (Throwable)` nos `client.execute` e `ReentrantLock` por mundo no `SnapshotStore` para
+  serializar save/restore/lista no mesmo JVM.
 - **CI**: `7ecee3e` (`CI Private Files`, `Pack`, `Mod` verdes; runs `52544600803`,
   `52544601381`, `52544601544`), `15259c2` (run `Mod` `52546238590`), `d505220` (`52548394951`),
   `9ae294f` (`52550553318`), `a0b5321` (`52554510871`), `0a6bf1d` (`52555039965`), `abbf3c3`
   (`52555643577`), `697728f` (`52556350470`), `43bc956` (`52556659170`), `5b51f4c`
-  (`52556911107`) e `f8b992f` (30 testes, runs `52557664052` Mod, `52557664186` Pack,
-  `52557664139` guard): verdes, artefato `versoes-jar`.
+  (`52556911107`), `f8b992f` (`52557664052`), `d04c3e0` (`52558175395`) e `8a2a099` (29
+  testes, runs `52559321518` Mod, `52559321542` Pack, `52559321489` guard): verdes, artefato
+  `versoes-jar` (47.997 bytes).
 - **Não verificado**: P-06 (execução real no Minecraft/Prism 12, consistência durante save,
   tempo em mundo real, fluxo de pausa → tela de espera → servidor); P-07 (tamanho/GC/locks).
   Restore no menu de pausa sem sair do mundo ficou fora; o restore hoje é na tela inicial
