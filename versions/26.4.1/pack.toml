@@ -1,0 +1,9 @@
+name = "oficina"
+author = "masterlxz"
+version = "1.0.0"
+description = "Modpack modular pessoal para Minecraft 26.4.1 (Fabric)."
+pack-format = "packwiz:1.1.0"
+
+[versions]
+minecraft = "26.4.1"
+fabric = "0.20.1"

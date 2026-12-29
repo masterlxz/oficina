@@ -3,8 +3,8 @@
 Modpack modular pessoal para **Minecraft Java 26.4.1** com **Fabric 0.20.1**, distribuído pelo
 GitHub Pages e sincronizado automaticamente pelo **Prism Launcher** antes de cada abertura.
 
-> **Estado: em construção.** O link do Pages desta página só responde depois que o PR do pack
-> inicial for mesclado e o workflow `Pack` publicar o site; até lá o passo 5 falha com 404.
+> **Estado:** Minecraft 26.4.1 + Fabric 0.20.1. O workflow `Pack` publica este pack no GitHub
+> Pages a cada push/merge na `main`.
 
 O repositório guarda só o nosso conteúdo (listas de mods, configs e, quando houver, texturas).
 Os mods de terceiros não são copiados para cá: cada `.pw.toml` referencia o arquivo oficial no

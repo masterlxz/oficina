@@ -1,0 +1,3 @@
+# Módulos ligados no perfil padrao. Edite a lista e publique (merge na main):
+# o Prism baixa/remove o que mudou na próxima abertura.
+modules = ["performance", "qol"]
