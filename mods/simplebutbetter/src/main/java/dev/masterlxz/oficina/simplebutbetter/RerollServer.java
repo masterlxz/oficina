@@ -26,9 +26,10 @@ public final class RerollServer {
 	}
 
 	public static void handle(ServerPlayer player) {
-		if (!(player.containerMenu instanceof MerchantMenu menu)) {
+		if (player.containerMenu == null) {
 			return;
 		}
+		MerchantMenu menu = (MerchantMenu) player.containerMenu;
 		if (!menu.stillValid(player)) {
 			return;
 		}
