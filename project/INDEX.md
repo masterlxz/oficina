@@ -31,3 +31,6 @@
 - ADR 0005: mod `simplebutbetter` (`mods/simplebutbetter/`), interface mínima com botão-símbolo
   `⇄` na tela de troca para rerolar ofertas vanilhas de villager/wandering trader antes da
   primeira troca; some quando travado; jar artefato `simplebutbetter-jar` fora do pack/Pages.
+- ADR 0006: `simplebutbetter` auto-reroll com alvo na oferta selecionada (`TradeTarget` 3 modos
+  `=`/`≤`/`*`, custos base; `AutoReroll` no cliente a cada 4 ticks, sem teto); três controles na
+  coluna direita da tela de troca com tooltips em inglês; servidor/payload intactos.

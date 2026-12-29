@@ -65,12 +65,17 @@ datapacks — e ainda assim poderia dar falso “impossível”.
   exibido pode ser menor que o base comparado.
 - Mudança de datapack/condição no meio do loop (ou condição dependente de tempo/bioma) pode
   tornar a referência não mais gerável; o loop não tem como provar isso em runtime.
+- Se o servidor recusar todo pedido em silêncio (ex.: `MerchantMenu` de outro mod com trader que
+  não é `AbstractVillager`, outro jogador negociando, profissão inválida), a lista de ofertas
+  nunca muda e o cliente continua mandando a cada 4 ticks até o jogador parar/fechar (sem teto
+  por decisão do dono; o servidor só gasta a checagem e o cooldown).
 - `MerchantScreenAccessor` depende dos nomes `selectedOfferIndex`/`hasSelectedTrade` em 26.4.1;
   `MixinTargetsTest` falha no CI se sumirem/renomearem; aplicação real do mixin só no Prism.
 - Tooltips são literais em inglês no código (sem arquivo de tradução), como o resto da interface
   do mod; glifos `⇄`, `▶`, `■`, `≤`, `*` no fonte só se confirmam no Prism.
 - Entrypoints (`onInitializeClient`), eventos Fabric e resize continuam fora dos testes unitários
-  (cobertos por leitura e P-13 no Prism); o resto é coberto por JUnit/Mockito e mutações.
+  (cobertos por leitura e P-13 no Prism); o resto é coberto por JUnit/Mockito e pela rodada de
+  mutações da Sessão 10 (ver `SESSIONS.md`).
 
 ## Não verificado
 

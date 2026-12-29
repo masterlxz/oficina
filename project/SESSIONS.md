@@ -22,10 +22,13 @@
   `SimpleButBetterClientTest` ampliado, `MixinTargetsTest` + `selectedOfferIndex`/
   `hasSelectedTrade`.
 - **Testes/CI**: rodada vermelha em `b3d4932` (run `Mod` `52638237279`): 78 testes, 18 falhas de
-  asserção (4 de `TradeTargetTest`, 7 de `AutoRerollTest`, 7 de `SimpleButBetterClientTest`
-  dependentes do esqueleto); implementação em `eab4d96` (run `Mod` `52638457573` verde) e
-  ajustes de caso/tooltips em `4f1079a` (run `Mod` `52638652998` verde). Mutações e revisões
-  ficam registradas abaixo depois de rodadas.
+  asserção — 11 diretas de `TradeTargetTest` (4) e `AutoRerollTest` (7), mais 7 de
+  `SimpleButBetterClientTest` que falharam **indiretamente** porque o cliente já tinha o código
+  final e chamava o esqueleto de `AutoReroll`/`TradeTarget` (não provam o cliente pela rodada
+  vermelha; a prova do cliente é a tabela de mutações). `eab4d96` implementou
+  `TradeTarget`/`AutoReroll` (run `Mod` `52638457573` verde), `4f1079a` ampliou casos e tooltips
+  (run `Mod` `52638652998` verde), `f836b5d` atualizou ADR 0006/registros (run `Mod`
+  `52638852695` verde, 80 testes) e depois vieram reforços de teste/docs da revisão.
 ### 2026-12-29 — Sessão 9 (testes automatizados do `simplebutbetter`: RerollServer, botão, payload e alvos dos mixins)
 
 - **Pedido**: fechar a lacuna de testes da P-12 apontada na Sessão 8, com Mockito 5.18.0 só em
