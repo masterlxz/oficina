@@ -1,15 +1,15 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-29 (Sessão 3)
+> Última atualização: 2026-12-29 (Sessão 4)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
 (`mods/checkpoint/`, renomeado e traduzido para inglês na Sessão 3) tem comando `/checkpoint
 save|list`, linha do tempo vertical nas telas (tela inicial e pausa) e restore com o mundo
-fechado, compilando e testado no CI. O fluxo básico da versão anterior foi testado pelo dono no
-Prism 12.0.0; a tela nova de linha do tempo ainda precisa ser vista no jogo real. Falta o
-primeiro uso do pack no Prism (P-01), as medições do mod (P-06/P-07) e a conferência do nome
-para publicação (P-09).**
+fechado, compilando e testado no CI. O dono confirmou na Sessão 4 que o `checkpoint-jar` da
+`main` funcionou no Prism 12.0.0 (sem detalhar cada passo da tela nova). Falta o primeiro uso do
+pack no Prism (P-01), as medições do mod (P-06/P-07) e a conferência do nome para publicação
+(P-09).**
 
 ## O que é
 
