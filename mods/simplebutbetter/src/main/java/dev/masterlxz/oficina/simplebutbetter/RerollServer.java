@@ -90,7 +90,7 @@ public final class RerollServer {
 
 	private static boolean hasProfession(Villager villager) {
 		var key = villager.getVillagerData().profession().unwrapKey().orElse(null);
-		return key != null && !key.equals(VillagerProfession.NONE) && !key.equals(VillagerProfession.NITWIT);
+		return !key.equals(VillagerProfession.NONE) && !key.equals(VillagerProfession.NITWIT);
 	}
 
 	private static boolean anyOfferUsed(MerchantOffers offers) {
