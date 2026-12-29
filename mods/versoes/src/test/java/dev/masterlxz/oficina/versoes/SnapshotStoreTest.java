@@ -254,6 +254,7 @@ class SnapshotStoreTest {
 		String baseHash = store.saveSnapshot(longName).orElseThrow();
 		write(worldDir.resolve("level.dat"), "mundo novo");
 		assertTrue(store.saveSnapshot("Depois").isPresent());
+		write(worldDir.resolve("level.dat"), "mudanca sem guardar");
 
 		RestoreResult result = store.restoreSnapshot(baseHash.substring(0, 7));
 
