@@ -60,7 +60,7 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 		MerchantOffers offers = menu.getOffers();
 		boolean show = RerollRules.canShowButton(
 				menu.getTraderLevel(),
-				menu.getTraderXp(),
+				0,
 				anyOfferUsed(offers),
 				!offers.isEmpty());
 		button.setVisible(show);
