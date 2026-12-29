@@ -145,7 +145,7 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 		state.autoButton.setVisible(show);
 		state.autoButton.active = show && (state.auto.isActive() || selectionValid);
 
-		state.modeButton.setMessage(Component.literal(modeGlyph(state.mode)));
+		state.modeButton.setMessage(Component.literal(modeGlyph(TradeTarget.Mode.EXACT_OFFER)));
 		state.modeButton.setTooltip(Tooltip.create(Component.literal(modeTooltip(state.mode))));
 		state.autoButton.setMessage(Component.literal(state.auto.isActive() ? AUTO_STOP_GLYPH : AUTO_START_GLYPH));
 		state.autoButton.setTooltip(Tooltip.create(Component.literal(autoTooltip())));
