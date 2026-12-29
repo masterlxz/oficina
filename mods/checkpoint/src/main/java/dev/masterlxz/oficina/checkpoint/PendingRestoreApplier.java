@@ -18,8 +18,7 @@ public final class PendingRestoreApplier {
 		try {
 			PendingRestore.delete(pendingFile);
 		} catch (IOException | RuntimeException e) {
-			throw new IOException("Restore applied, but could not delete pending restore file "
-					+ pendingFile + ": " + e.getMessage(), e);
+			return Optional.of(result);
 		}
 		return Optional.of(result);
 	}
