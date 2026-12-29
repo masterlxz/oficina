@@ -74,6 +74,28 @@ class PendingRestoreTest {
 	}
 
 	@Test
+	void writeRejectsSymlinkOrDirectoryTargetAndTemp() throws Exception {
+		Path symlinkTarget = PendingRestore.path(root.resolve("symlink-target"));
+		Files.createDirectories(symlinkTarget.getParent());
+		Path realTarget = root.resolve("real-target.txt");
+		Files.writeString(realTarget, "keep");
+		Files.createSymbolicLink(symlinkTarget, realTarget);
+		assertThrows(IllegalArgumentException.class, () -> PendingRestore.write(symlinkTarget, HASH));
+		assertTrue(Files.isSymbolicLink(symlinkTarget));
+
+		Path directoryTarget = PendingRestore.path(root.resolve("directory-target"));
+		Files.createDirectories(directoryTarget);
+		assertThrows(IllegalArgumentException.class, () -> PendingRestore.write(directoryTarget, HASH));
+
+		Path tempDir = PendingRestore.path(root.resolve("temp-dir"));
+		Files.createDirectories(tempDir.getParent());
+		Path temp = tempDir.resolveSibling(tempDir.getFileName() + ".tmp");
+		Files.createDirectory(temp);
+		assertThrows(IllegalArgumentException.class, () -> PendingRestore.write(tempDir, HASH));
+		assertFalse(Files.exists(tempDir));
+	}
+
+	@Test
 	void readRejectsSymlinkDirectoryAndOversizedFile() throws Exception {
 		Path symlinkDir = root.resolve("symlink-server");
 		Path symlinkFile = PendingRestore.path(symlinkDir);

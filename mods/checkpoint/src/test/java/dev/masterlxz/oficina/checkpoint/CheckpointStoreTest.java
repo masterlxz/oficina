@@ -394,6 +394,10 @@ class CheckpointStoreTest {
 		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
 				() -> store.restoreCheckpointByHash(hexName));
 		assertTrue(error.getMessage().contains(hexName));
+		String prefix = baseHash.substring(0, 7);
+		IllegalArgumentException prefixError = assertThrows(IllegalArgumentException.class,
+				() -> store.restoreCheckpointByHash(prefix));
+		assertTrue(prefixError.getMessage().contains(prefix));
 		assertEquals("new world", read(worldDir.resolve("level.dat")));
 
 		RestoreResult result = store.restoreCheckpointByHash(baseHash);

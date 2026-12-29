@@ -129,7 +129,10 @@ Etapa 2.
    continua no disco: no próximo start o log avisa que ele será aplicado na próxima parada
    graciosa (pode ser preciso mais um Restart). Se algo falhar, o log mostra a causa real; o
    pending pode ficar para inspeção/remoção manual, e se o restore e o rollback falharem o
-   mundo pode ficar inconsistente — confira antes de liberar jogadores.
+   mundo pode ficar inconsistente — confira antes de liberar jogadores (se o Crafty estiver
+   configurado para reiniciar sozinho, pare o auto-restart até conferir). Se o processo morrer
+   no meio da aplicação (kill/timeout de stop), o mundo pode ficar parcialmente atualizado; o
+   pending continua no disco e o próximo start avisa, mas confira o mundo antes de liberar.
 
 Quem não tem cheats recebe `You need cheats to use Checkpoints.` e não lista, não salva nem
 agenda restore; console/RCON sem jogador também é recusado nesta etapa. No singleplayer a

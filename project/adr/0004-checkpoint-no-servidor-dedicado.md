@@ -45,9 +45,9 @@ e não tem como rodar no servidor.
   estiver corrompido, o alvo sumiu ou o restore falhar, o log mostra a causa real e o pending é
   mantido para inspeção/remoção manual; se o restore já foi aplicado mas o delete do pending
   falhar, a mensagem diz isso; se o rollback do store também falhar, o log não afirma que o
-  mundo ficou inalterado (o admin precisa conferir antes de liberar jogadores). Se o servidor
-  cair ou for morto sem `SERVER_STOPPED`, o pending fica para a próxima parada graciosa e o
-  start avisa no log.
+  mundo ficou inalterado (o admin precisa conferir antes de liberar jogadores, inclusive
+  segurando auto-restart do Crafty se houver). Se o servidor cair ou for morto sem
+  `SERVER_STOPPED`, o pending fica para a próxima parada graciosa e o start avisa no log.
 - **Sem rede/GUI remota nesta etapa:** o cliente conectado não ganha tela nem packet; o
   gerenciamento no servidor é por chat (`/checkpoint ...`) de quem tem cheats. A tela remota
   via payloads Fabric fica para a Etapa 2, com `CheckpointSource` local/remoto.
@@ -89,6 +89,9 @@ e não tem como rodar no servidor.
   `SERVER_STOPPED`/`storageSource.close()` e o Restart do Crafty; coberto só por compilação CI,
   leitura do bytecode 26.4.1/Fabric 26.4.1 e testes JUnit da regra de acesso, do arquivo de
   pending e do `PendingRestoreApplier` em mundo temporário.
+- Kill/timeout de stop do Crafty no meio do `restore` (mundo grande): o `read-tree` não é
+  atômico entre arquivos; o pending fica e o próximo start avisa, mas o mundo pode estar
+  parcialmente atualizado e precisa ser conferido antes de liberar jogadores.
 - Windows no host do servidor e container Docker do Crafty; o caminho de `git` depende de onde
   o processo roda.
 - Tela remota no cliente (Etapa 2) e mudanças em `fabric.mod.json` para servidor sem Fabric API
