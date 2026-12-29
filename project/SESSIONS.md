@@ -37,8 +37,20 @@
   (run 52452075054, `020be49`, 65 testes); delta final de testes/workflow no commit `c4b762e`
   com `Pack` verde (run 52453175504, 68 testes, matriz provada pelo conteúdo, `.jar` sem caixa;
   deploy pulado por ser PR). Commits seguintes só de registro/doc repetem o mesmo `Pack`.
-- **Não verificado**: ver `PENDING.md` (P-01 a P-05); o job `deploy` do Pages nunca rodou (só
-  roda na `main`, e o Pages ainda vai ser habilitado); ruleset/meta de repo ainda não ligados.
-- **Fica**: dono mescla PR #1 e PR #2; depois ligar ruleset `protect-main` e Pages (source
-  GitHub Actions), acompanhar o primeiro `deploy` na `main` e conferir a URL pública; registrar
-  o resultado real no `SESSIONS.md`/`PENDING.md`.
+- **Aplicação (2026-12-29)**: PR #1 mesclado (squash `7271ab5`); `guard` verde na `main`
+  (run `52454223794`); ruleset `protect-main` criado (id `30767462`, ativo: `deletion`,
+  `non_fast_forward`, `pull_request`, `required_status_checks` → `guard`; bypass só de admin
+  via PR) e `sha_pinning_required: true`, lidos pela API; proteção clássica 404 (esperado);
+  licença `MIT`, secret scanning/push protection `enabled`, relato privado `{"enabled":true}`,
+  `delete_branch_on_merge: true`. Pages criado com `build_type = workflow` antes do merge.
+  PR #2 mesclado (squash `fcdc4ed`) depois de trazer a `main` para a branch (head `bb8b830`,
+  `guard` + `Pack` verdes); push na `main` rodou `guard` (run `52454587552`, success) e `Pack`
+  (run `52454587628`, jobs `test` e `deploy` success). URL pública: `pack.toml` e `index.toml`
+  HTTP 200; SHA-256 do `index.toml` `0812cdca0494decb8dbd23585a1f148b9d357f9c9601d1a5ed0781cc8d99343f`
+  confere com o `[index].hash` do `pack.toml`; 9 entradas `.pw.toml` no índice. PR do
+  workspace #622 mesclado (`c8b8bd9`).
+- **Não verificado**: ver `PENDING.md` (P-01 a P-05); P-01 agora é só o primeiro sync/jogo real
+  no Prism 12 (Pages já verificado); P-02 nome em marca/pacotes, P-03 diálogo de loader,
+  P-04 resource pack como pasta, P-05 migração de versão.
+- **Fica**: você abre o Prism conforme o README (instância Fabric 26.4.1, dois jars com hash
+  conferido, comando de pré-lançamento); mudanças de mods/perfis são pedidas pelo chat.
