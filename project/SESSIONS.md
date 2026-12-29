@@ -13,9 +13,8 @@
   máquina/container; singleplayer continua como estava (regra de jogador sozinho, sem exigir
   cheats); no dedicado exige `Permissions.COMMANDS_GAMEMASTER` (cheats/op) e jogador presente;
   restore pelo Restart do Crafty; textos visíveis em inglês apresentados como opções A/B/C —
-  o dono respondeu "manda bala" sem escolher a redação, então a opção A
-  (`You need cheats to use Checkpoints.` / `Restore scheduled. Restart the server to apply it.`)
-  está usada provisoriamente no PR #13 e o merge fica aguardando a resposta do dono.
+  o dono escolheu a **opção A** (`You need cheats to use Checkpoints.` / `Restore scheduled.
+  Restart the server to apply it.`) em 2026-12-29, depois de o PR #13 já estar pronto.
 - **Feito** (branch `feat/checkpoint-server`, PR #13): `fabric.mod.json` `environment: "*"`;
   `CheckpointAccess` (singleplayer sozinho; dedicado exige cheats/op; substitui
   `CommandAccess`); `CheckpointCommand` registra em dedicado com `selection.includeDedicated`
