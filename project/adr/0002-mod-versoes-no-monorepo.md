@@ -42,9 +42,16 @@ Busca de pronto (passo 0) em 2026-12-29:
 - **Snapshot:** no esqueleto, `/versoes salvar <nome>` chama `saveEverything(false, true, true)` e
   roda o git na thread do servidor (o jogo congela durante o commit); a pausa de saves
   automáticos via mixin e o trabalho em background ficam para a próxima fatia.
-- **Restore (decisão do dono, a implementar):** salva a versão atual como segurança, sai para o
-  título, aplica os arquivos antigos e reabre o mesmo mundo. Pode começar sem o auto-reabrir, só
-  avisando para abrir o mundo de novo.
+- **Restore:** só na tela inicial, com o mundo fechado (é o caminho seguro): antes de aplicar,
+  guarda o estado atual como versão `Antes de voltar para <nome>` (se mudou), aplica a versão
+  escolhida com `git read-tree --reset -u <hash>` e registra uma versão nova
+  `Volta para: <nome>`; nada do histórico é apagado. Com o mundo aberto, a tela do menu de pausa
+  mostra a linha do tempo e guarda versões, mas manda sair do mundo para voltar a uma versão
+  antiga. (Mudança em relação à ideia inicial de sair e reabrir o mundo automaticamente dentro
+  do jogo; o dono foi avisado no fechamento.)
+- **Telas:** botão **Versões** na tela inicial (lista os mundos de `saves/` com `level.dat` e
+  abre a linha do tempo) e no menu de pausa do singleplayer (linha do tempo do mundo atual).
+  Vocabulário: "Versão", "Versões guardadas", "Guardar versão agora", "Voltar para esta versão".
 - **Comando:** `/versoes`, `/versoes salvar <nome>`, `/versoes lista`, registrado só quando a
   seleção inclui o servidor integrado (`selection.includeIntegrated`), ou seja, singleplayer.
 
@@ -75,7 +82,10 @@ Busca de pronto (passo 0) em 2026-12-29:
 
 ## Não verificado
 
-- Execução real no Minecraft/Prism 12: `/versoes salvar`/`lista` não rodaram dentro do jogo ainda.
-- Consistência dos arquivos do mundo durante o commit e tempo em mundo real (só testes de unidade
-  com um mundo falso no CI).
-- Tela, `Linha do tempo` visual, restore e pausa de saves automáticos (não implementados).
+- Execução real no Minecraft/Prism 12: `/versoes salvar`/`lista`, botões e telas não rodaram
+  dentro do jogo ainda; a cobertura do CI é compilação + 16 testes JUnit do núcleo/telas
+  auxiliares com mundo falso.
+- Consistência dos arquivos do mundo durante o commit e tempo em mundo real; pausa de saves
+  automáticos via mixin (o desenho síncrono na thread do servidor não precisou dela até aqui).
+- O fluxo pausa → `TelaEsperaScreen` (não pausa) → `server.execute` → salvar/guardar no mundo
+  aberto não foi exercitado no jogo real.

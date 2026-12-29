@@ -4,8 +4,9 @@
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `versoes`
-(`mods/versoes/`) tem esqueleto com `/versoes salvar`/`lista` compilando e testado no CI.
-Falta o primeiro uso no Prism (P-01) e as demais pendências.**
+(`mods/versoes/`) tem comando `/versoes salvar`/`lista`, telas (tela inicial e pausa) e restore
+com o mundo fechado, compilando e testado no CI (16 testes). Falta o primeiro uso no Prism
+(P-01) e as demais pendências, incluindo exercitar o mod no jogo (P-06).**
 
 ## O que é
 
@@ -30,10 +31,11 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
   `padrao` = os dois. Instalador fixado: bootstrap v0.0.3 + `packwiz-installer.jar` v0.5.14
   com `--bootstrap-no-update --bootstrap-main-jar` e hashes no README.
 - **Mod próprio `versoes` (ADR 0002):** código em `mods/versoes/` (Gradle/Fabric Loom, Java 25);
-  versionamento linear com `git` do sistema dentro de `saves/<mundo>/.git`, sem branches; a
-  primeira versão tem `/versoes salvar <nome>` e `/versoes lista`; o jar sai como artefato do
-  workflow `Mod` e é copiado à mão para a instância no Prism. Tela, restore e pausa de saves
-  automáticos ficam para as próximas fatias.
+  versionamento linear com `git` do sistema dentro de `saves/<mundo>/.git`, sem branches;
+  comandos `/versoes salvar <nome>`/`lista`, telas em tela inicial e menu de pausa e restore
+  com o mundo fechado (salva a versão atual antes e registra a volta como versão nova); o jar
+  sai como artefato do workflow `Mod` e é copiado à mão para a instância no Prism. Falta
+  exercitar no jogo real (P-06).
 
 ## Stack
 
@@ -47,5 +49,5 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
 ## Fora de escopo agora
 
 `.mrpack`, zip pronto de instância Prism, texturas nossas (módulo `visual`), outras versões do
-Minecraft, servidor; entregar o jar do `versoes` pelo pack ou Modrinth; tela e restore do
-`versoes`.
+Minecraft, servidor; entregar o jar do `versoes` pelo pack ou Modrinth; restaurar direto pelo
+menu de pausa sem sair do mundo.

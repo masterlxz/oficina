@@ -18,17 +18,24 @@
   + UX).
 - **Feito** (branch `mod-versoes-esqueleto`, PR #4 em rascunho): `mods/versoes/` com
   Gradle/Fabric Loom 1.20.2, Java 25, MC 26.4.1 + Fabric 0.20.1 + Fabric API `0.170.1+26.4.1`;
-  `SnapshotStore` (init, commit nomeado, lista, `session.lock` fora do índice, identidade local,
-  validação do nome), `VersoesCommand` (`/versoes salvar <nome>`, `/versoes lista`, só
-  `selection.includeIntegrated`) e 5 testes JUnit; workflow `Mod` (job `versoes`, leitura, actions
-  por SHA) testa/compila e sobe `versoes-jar`. `SPEC.md`/`OVERVIEW.md` ajustados; P-06 aberta.
-- **CI**: commit `7ecee3e` — `CI Private Files`, `Pack` e `Mod` verdes (runs `52544600803`,
-  `52544601381`, `52544601544`); artefato `versoes-jar` de 12.304 bytes. Commit de registro/test
-  logging repete.
+  `SnapshotStore` (init, commit nomeado, lista, restore não destrutivo com backup e
+  `read-tree --reset -u` + commit novo, `session.lock` fora do índice, identidade local,
+  validação do nome), `WorldFolders`/`VersionText`, `VersoesCommand` (`/versoes salvar <nome>`,
+  `/versoes lista`, só `selection.includeIntegrated`), telas (`VersoesMundosScreen`,
+  `VersoesHistoricoScreen`, `GuardarVersaoScreen`, `TelaEsperaScreen`; botões **Versões** na tela
+  inicial e no menu de pausa; restore só com o mundo fechado na tela inicial) e 16 testes JUnit;
+  workflow `Mod` (job `versoes`, leitura, actions por SHA) testa/compila e sobe `versoes-jar`.
+  `SPEC.md`/`OVERVIEW.md`/ADR 0002 ajustados; P-06 aberta.
+- **CI**: `7ecee3e` (`CI Private Files`, `Pack`, `Mod` verdes; runs `52544600803`,
+  `52544601381`, `52544601544`), `15259c2` (restore, run `Mod` `52546238590`), `d505220` (telas,
+  run `Mod` `52548394951`) e `9ae294f` (texto quebrado/controle, run `Mod` `52550553318`):
+  16 testes passando e artefato `versoes-jar`.
 - **Não verificado**: P-06 (execução real no Minecraft/Prism 12, consistência durante save,
-  tempo em mundo real); tela, restore e pausa de saves automáticos ainda não existem.
-- **Fica**: baixar o artefato `versoes-jar` do run, copiar o jar para `mods/` da instância no
-  Prism e testar `/versoes salvar`/`/versoes lista` no singleplayer (fecha parte de P-06).
+  tempo em mundo real, fluxo de pausa → tela de espera → servidor). Restore no menu de pausa
+  sem sair do mundo ficou fora; o restore hoje é na tela inicial (mundo fechado).
+- **Fica**: quando houver versão final revisada, baixar o artefato `versoes-jar`, copiar o jar
+  para `mods/` da instância no Prism e testar botões, telas, comandos e o voltar com o mundo
+  fechado (fecha P-06).
 
 ### 2026-12-29 — Sessão 1 (criação do projeto e pack inicial)
 
