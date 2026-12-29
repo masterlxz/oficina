@@ -1,0 +1,794 @@
+from __future__ import annotations
+
+import contextlib
+import io
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+TOOLS_DIR = Path(__file__).resolve().parents[1]
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+
+import compose  # noqa: E402
+
+VERSION = "26.4.1"
+
+PACK_TOML = """name = "oficina"
+author = "masterlxz"
+version = "1.0.0"
+pack-format = "packwiz:1.1.0"
+
+[versions]
+minecraft = "26.4.1"
+fabric = "0.20.1"
+"""
+
+
+def mod_toml(
+    *,
+    name: str = "Mod",
+    filename: str = "mod.jar",
+    side: str = "client",
+    url: str = "https://cdn.modrinth.com/data/abc/versions/xyz/mod.jar",
+    hash_format: str = "sha512",
+    digest: str | None = None,
+    mod_id: str = "abc",
+    version_id: str = "xyz",
+    option_block: str = "",
+) -> str:
+    if digest is None:
+        digest = "a" * compose.HASH_LENGTHS.get(hash_format, 128)
+    return f"""name = "{name}"
+filename = "{filename}"
+side = "{side}"
+
+[download]
+hash-format = "{hash_format}"
+hash = "{digest}"
+url = "{url}"
+
+[update]
+[update.modrinth]
+mod-id = "{mod_id}"
+version = "{version_id}"
+{option_block}
+"""
+
+
+class ComposeTestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.version_dir = self.root / "versions" / VERSION
+        self.write(self.version_dir / "pack.toml", PACK_TOML)
+        self.write(self.version_dir / "profiles" / "padrao.toml", 'modules = []\n')
+        self.write(
+            self.version_dir / "core" / "mods" / "fabric-api.pw.toml",
+            mod_toml(name="Fabric API", filename="fabric-api.jar"),
+        )
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    @staticmethod
+    def write(path: Path, text: str) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def make_module(self, module_id: str, files: dict[str, str] | None = None) -> Path:
+        module_dir = self.version_dir / "modules" / module_id
+        module_dir.mkdir(parents=True, exist_ok=True)
+        for rel, text in (files or {}).items():
+            self.write(module_dir / rel, text)
+        return module_dir
+
+    def write_profile(self, modules: list[str], name: str = "padrao") -> None:
+        items = ", ".join(f'"{m}"' for m in modules)
+        self.write(
+            self.version_dir / "profiles" / f"{name}.toml",
+            f"modules = [{items}]\n",
+        )
+
+    def assertComposeError(self, profile: str = "padrao") -> str:
+        with self.assertRaises(compose.ComposeError) as ctx:
+            compose.compose_files(self.version_dir, profile)
+        return str(ctx.exception)
+
+
+class CoreAndProfileTests(ComposeTestCase):
+    def test_core_only_composes_without_modules(self) -> None:
+        files = compose.compose_files(self.version_dir, "padrao")
+        self.assertEqual(list(files), ["mods/fabric-api.pw.toml"])
+        self.assertEqual(files["mods/fabric-api.pw.toml"], self.version_dir / "core" / "mods" / "fabric-api.pw.toml")
+
+    def test_profile_selects_only_enabled_modules(self) -> None:
+        self.make_module(
+            "performance",
+            {"mods/sodium.pw.toml": mod_toml(name="Sodium", filename="sodium.jar", mod_id="sodium")},
+        )
+        self.make_module(
+            "qol",
+            {"mods/jade.pw.toml": mod_toml(name="Jade", filename="jade.jar", mod_id="jade")},
+        )
+        self.write_profile(["performance"])
+        files = compose.compose_files(self.version_dir, "padrao")
+        self.assertEqual(list(files), ["mods/fabric-api.pw.toml", "mods/sodium.pw.toml"])
+        self.assertNotIn("mods/jade.pw.toml", files)
+
+    def test_config_and_resourcepack_files_are_copied(self) -> None:
+        self.make_module(
+            "visual",
+            {
+                "config/oficina.toml": "x = 1\n",
+                "resourcepacks/oficina/pack.mcmeta": '{"pack": {"pack_format": 1}}\n',
+            },
+        )
+        self.write_profile(["visual"])
+        files = compose.compose_files(self.version_dir, "padrao")
+        self.assertEqual(
+            list(files),
+            ["config/oficina.toml", "mods/fabric-api.pw.toml", "resourcepacks/oficina/pack.mcmeta"],
+        )
+
+    def test_unknown_module_in_profile_fails(self) -> None:
+        self.write_profile(["nao-existe"])
+        msg = self.assertComposeError()
+        self.assertIn("nao-existe", msg)
+
+    def test_duplicate_module_in_profile_fails(self) -> None:
+        self.make_module("performance")
+        self.write_profile(["performance", "performance"])
+        msg = self.assertComposeError()
+        self.assertIn("performance", msg)
+        self.assertIn("duplic", msg.lower())
+
+    def test_profile_without_modules_key_fails(self) -> None:
+        self.write(self.version_dir / "profiles" / "padrao.toml", "outro = []\n")
+        msg = self.assertComposeError()
+        self.assertIn("modules", msg)
+
+    def test_profile_with_unknown_key_fails(self) -> None:
+        self.write(self.version_dir / "profiles" / "padrao.toml", 'modules = []\nextra = "x"\n')
+        msg = self.assertComposeError()
+        self.assertIn("extra", msg)
+
+    def test_invalid_json_ish_toml_fails_with_path(self) -> None:
+        self.write(self.version_dir / "profiles" / "padrao.toml", "modules = [\n")
+        msg = self.assertComposeError()
+        self.assertIn("padrao.toml", msg)
+
+
+class PackSourceTests(ComposeTestCase):
+    def test_minecraft_version_must_match_directory(self) -> None:
+        wrong = self.root / "versions" / "26.5.0"
+        wrong.mkdir(parents=True)
+        self.write(wrong / "pack.toml", PACK_TOML)  # diz 26.4.1, pasta é 26.5.0
+        self.write(wrong / "profiles" / "padrao.toml", "modules = []\n")
+        self.write(
+            wrong / "core" / "mods" / "fabric-api.pw.toml",
+            mod_toml(name="Fabric API", filename="fabric-api.jar"),
+        )
+        with self.assertRaises(compose.ComposeError) as ctx:
+            compose.compose_files(wrong, "padrao")
+        self.assertIn("minecraft", str(ctx.exception).lower())
+
+    def test_missing_fabric_version_fails(self) -> None:
+        self.write(
+            self.version_dir / "pack.toml",
+            PACK_TOML.replace('fabric = "0.20.1"\n', ""),
+        )
+        msg = self.assertComposeError()
+        self.assertIn("fabric", msg.lower())
+
+    def test_missing_core_dir_fails(self) -> None:
+        core_mod = self.version_dir / "core" / "mods" / "fabric-api.pw.toml"
+        core_mod.unlink()
+        core_mod.parent.rmdir()
+        core_mod.parent.parent.rmdir()
+        msg = self.assertComposeError()
+        self.assertIn("core", msg)
+
+
+class ModuleTreeTests(ComposeTestCase):
+    def test_disallowed_top_level_entry_fails(self) -> None:
+        self.make_module("performance", {"extras/coisa.txt": "oi\n"})
+        self.write_profile(["performance"])
+        msg = self.assertComposeError()
+        self.assertIn("extras", msg)
+        self.assertIn("performance", msg)
+
+    def test_non_pw_toml_file_in_mods_fails(self) -> None:
+        self.make_module("performance", {"mods/sodium.jar": "fake"})
+        self.write_profile(["performance"])
+        msg = self.assertComposeError()
+        self.assertIn("sodium.jar", msg)
+        self.assertIn(".pw.toml", msg)
+
+    def test_symlink_in_module_fails(self) -> None:
+        module_dir = self.make_module("performance")
+        outside = self.root / "fora.txt"
+        outside.write_text("segredo\n", encoding="utf-8")
+        config = module_dir / "config"
+        config.mkdir()
+        link = config / "link.txt"
+        os.symlink(outside, link)
+        self.assertTrue(link.is_symlink())
+        self.write_profile(["performance"])
+        msg = self.assertComposeError()
+        self.assertIn("link.txt", msg)
+        self.assertIn("symlink", msg.lower())
+
+    def test_symlink_as_module_dir_fails(self) -> None:
+        target = self.root / "fora-modulo"
+        target.mkdir()
+        (target / "config").mkdir()
+        (target / "config" / "x.toml").write_text("a = 1\n", encoding="utf-8")
+        (self.version_dir / "modules").mkdir(exist_ok=True)
+        os.symlink(target, self.version_dir / "modules" / "malicioso")
+        self.write_profile(["malicioso"])
+        msg = self.assertComposeError()
+        self.assertIn("malicioso", msg)
+
+
+class CollisionTests(ComposeTestCase):
+    def test_collision_between_modules_names_both_origins(self) -> None:
+        self.make_module(
+            "perf",
+            {"mods/x.pw.toml": mod_toml(name="X", filename="x-perf.jar")},
+        )
+        self.make_module(
+            "qol",
+            {"mods/x.pw.toml": mod_toml(name="X", filename="x-qol.jar")},
+        )
+        self.write_profile(["perf", "qol"])
+        msg = self.assertComposeError()
+        self.assertIn("perf", msg)
+        self.assertIn("qol", msg)
+        self.assertIn("mods/x.pw.toml", msg)
+
+    def test_collision_with_core_names_both_origins(self) -> None:
+        self.make_module(
+            "shrunk",
+            {"mods/fabric-api.pw.toml": mod_toml(name="Fabric API", filename="fabric-api.jar")},
+        )
+        self.write_profile(["shrunk"])
+        msg = self.assertComposeError()
+        self.assertIn("core", msg)
+        self.assertIn("shrunk", msg)
+        self.assertIn("mods/fabric-api.pw.toml", msg)
+
+    def test_same_jar_filename_in_two_modules_fails(self) -> None:
+        self.make_module(
+            "perf",
+            {"mods/a.pw.toml": mod_toml(name="A", filename="igual.jar", mod_id="mod-a")},
+        )
+        self.make_module(
+            "qol",
+            {"mods/b.pw.toml": mod_toml(name="B", filename="igual.jar", mod_id="mod-b")},
+        )
+        self.write_profile(["perf", "qol"])
+        msg = self.assertComposeError()
+        self.assertIn("igual.jar", msg)
+        self.assertIn("perf", msg)
+        self.assertIn("qol", msg)
+
+
+class ModMetadataTests(ComposeTestCase):
+    def assertBadMod(self, text: str, expected: str) -> None:
+        self.make_module("performance", {"mods/sodium.pw.toml": text})
+        self.write_profile(["performance"])
+        msg = self.assertComposeError()
+        self.assertIn(expected.lower(), msg.lower())
+
+    def test_option_block_is_forbidden(self) -> None:
+        self.assertBadMod(
+            mod_toml(option_block="\n[option]\noptional = true\ndefault = true\n"),
+            "option",
+        )
+
+    def test_http_url_is_rejected(self) -> None:
+        self.assertBadMod(
+            mod_toml(url="http://cdn.modrinth.com/data/abc/versions/xyz/mod.jar"),
+            "https",
+        )
+
+    def test_unknown_host_is_rejected(self) -> None:
+        self.assertBadMod(
+            mod_toml(url="https://evil.example/mod.jar"),
+            "cdn.modrinth.com",
+        )
+
+    def test_url_with_userinfo_is_rejected(self) -> None:
+        self.assertBadMod(
+            mod_toml(url="https://user:pass@cdn.modrinth.com/data/abc/versions/xyz/mod.jar"),
+            "cdn.modrinth.com",
+        )
+
+    def test_invalid_hash_length_is_rejected(self) -> None:
+        self.assertBadMod(mod_toml(hash_format="sha512", digest="abc"), "hash")
+
+    def test_invalid_hash_chars_are_rejected(self) -> None:
+        self.assertBadMod(mod_toml(hash_format="sha256", digest="g" * 64), "hash")
+
+    def test_unsupported_hash_format_is_rejected(self) -> None:
+        self.assertBadMod(mod_toml(hash_format="md5", digest="a" * 32), "hash-format")
+
+    def test_filename_with_path_is_rejected(self) -> None:
+        self.assertBadMod(mod_toml(filename="../evil.jar"), "filename")
+
+    def test_filename_without_jar_is_rejected(self) -> None:
+        self.assertBadMod(mod_toml(filename="mod.txt"), ".jar")
+
+    def test_missing_update_modrinth_is_rejected(self) -> None:
+        text = """name = "Sem update"
+filename = "sem.jar"
+side = "client"
+
+[download]
+hash-format = "sha512"
+hash = "%s"
+url = "https://cdn.modrinth.com/data/abc/versions/xyz/sem.jar"
+""" % ("a" * 128)
+        self.assertBadMod(text, "update")
+
+    def test_unknown_side_is_rejected(self) -> None:
+        self.assertBadMod(mod_toml(side="universal"), "side")
+
+    def test_only_option_key_inside_nested_table_is_not_silent(self) -> None:
+        # Um bloco [option] em qualquer lugar do .pw.toml tem de ser recusado.
+        text = mod_toml() + '\n[update.option]\noptional = true\n'
+        self.assertBadMod(text, "option")
+
+    def test_download_mode_curseforge_is_rejected(self) -> None:
+        text = mod_toml().replace("[download]\n", '[download]\nmode = "metadata:curseforge"\n')
+        self.assertBadMod(text, "mode")
+
+    def test_update_curseforge_is_rejected(self) -> None:
+        text = mod_toml() + "\n[update.curseforge]\nfile-id = 1\nproject-id = 2\n"
+        self.assertBadMod(text, "curseforge")
+
+    def test_unknown_top_level_key_is_rejected(self) -> None:
+        self.assertBadMod('extra = "x"\n' + mod_toml(), "extra")
+
+    def test_unknown_download_key_is_rejected(self) -> None:
+        text = mod_toml().replace("[download]\n", '[download]\nfoo = "bar"\n')
+        self.assertBadMod(text, "foo")
+
+    def test_unknown_modrinth_key_is_rejected(self) -> None:
+        text = mod_toml().replace("[update.modrinth]\n", '[update.modrinth]\nextra = "x"\n')
+        self.assertBadMod(text, "extra")
+
+    def test_filename_with_space_or_control_is_rejected(self) -> None:
+        for bad in ["a b.jar", "a\\nb.jar", "a\\tb.jar"]:
+            with self.subTest(filename=bad):
+                self.assertBadMod(mod_toml(filename=bad), "filename")
+
+    def test_url_with_space_control_query_or_fragment_is_rejected(self) -> None:
+        base = "https://cdn.modrinth.com/data/abc/versions/xyz/mod.jar"
+        for bad in [base + "?x=1", base + "#frag", " " + base, base + "\\n", base[:-1] + " a.jar"]:
+            with self.subTest(url=bad):
+                self.assertBadMod(mod_toml(url=bad), "url")
+
+    def test_malformed_url_and_port_raise_compose_error(self) -> None:
+        for bad in [
+            "https://[::1/x.jar",
+            "https://cdn.modrinth.com:abc/x.jar",
+            "https://cdn.modrinth.com:99999/x.jar",
+        ]:
+            with self.subTest(url=bad):
+                self.assertBadMod(mod_toml(url=bad), "url")
+
+    def test_sha1_sha256_and_port_443_are_accepted(self) -> None:
+        for fmt, length in [("sha1", 40), ("sha256", 64), ("sha512", 128)]:
+            with self.subTest(fmt=fmt):
+                meta = self.root / f"{fmt}.pw.toml"
+                meta.write_text(
+                    mod_toml(
+                        hash_format=fmt,
+                        digest="A" * length,
+                        url="https://cdn.modrinth.com:443/data/abc/versions/xyz/mod.jar",
+                        mod_id="proj-1",
+                    ),
+                    encoding="utf-8",
+                )
+                self.assertEqual(compose.validate_mod_toml(meta), ("mod.jar", "proj-1"))
+
+
+class ModuleTreeExtraTests(ComposeTestCase):
+    def test_pw_toml_outside_mods_fails(self) -> None:
+        self.make_module("qol", {"config/evil.pw.toml": mod_toml()})
+        self.write_profile(["qol"])
+        msg = self.assertComposeError()
+        self.assertIn("mods", msg)
+        self.assertIn("evil.pw.toml", msg)
+
+    def test_pw_toml_in_resourcepacks_fails(self) -> None:
+        self.make_module("qol", {"resourcepacks/evil.pw.toml": mod_toml()})
+        self.write_profile(["qol"])
+        msg = self.assertComposeError()
+        self.assertIn("mods", msg)
+        self.assertIn("evil.pw.toml", msg)
+
+    def test_jar_in_config_fails(self) -> None:
+        self.make_module("performance", {"config/foo.jar": "fake"})
+        self.write_profile(["performance"])
+        msg = self.assertComposeError()
+        self.assertIn(".jar", msg)
+        self.assertIn("config/foo.jar", msg)
+
+    def test_jar_in_resourcepacks_fails(self) -> None:
+        self.make_module("performance", {"resourcepacks/foo.jar": "fake"})
+        self.write_profile(["performance"])
+        msg = self.assertComposeError()
+        self.assertIn(".jar", msg)
+        self.assertIn("resourcepacks/foo.jar", msg)
+
+    def test_pw_toml_in_mods_subfolder_fails(self) -> None:
+        self.make_module("performance", {"mods/sub/nested.pw.toml": mod_toml(mod_id="nested")})
+        self.write_profile(["performance"])
+        msg = self.assertComposeError()
+        self.assertIn("mods", msg)
+        self.assertIn("sub", msg)
+
+    def test_same_mod_id_with_different_filenames_fails(self) -> None:
+        self.make_module(
+            "performance",
+            {"mods/a.pw.toml": mod_toml(name="Sodium", filename="sodium-a.jar", mod_id="dup-mod")},
+        )
+        self.make_module(
+            "qol",
+            {"mods/b.pw.toml": mod_toml(name="Sodium", filename="sodium-b.jar", mod_id="dup-mod")},
+        )
+        self.write_profile(["performance", "qol"])
+        msg = self.assertComposeError()
+        self.assertIn("dup-mod", msg)
+        self.assertIn("performance", msg)
+        self.assertIn("qol", msg)
+
+    def test_malformed_mod_toml_fails_with_path(self) -> None:
+        self.make_module("performance", {"mods/sodium.pw.toml": "name = [\n"})
+        self.write_profile(["performance"])
+        msg = self.assertComposeError()
+        self.assertIn("sodium.pw.toml", msg)
+        self.assertIn("inválido", msg.lower())
+
+
+class PackSourceExtraTests(ComposeTestCase):
+    def test_symlinked_pack_toml_fails(self) -> None:
+        real = self.root / "pack-real.toml"
+        self.version_dir.joinpath("pack.toml").rename(real)
+        os.symlink(real, self.version_dir / "pack.toml")
+        msg = self.assertComposeError()
+        self.assertIn("symlink", msg.lower())
+        self.assertIn("pack.toml", msg)
+
+    def test_symlinked_profiles_dir_fails(self) -> None:
+        real = self.root / "profiles-real"
+        (self.version_dir / "profiles").rename(real)
+        os.symlink(real, self.version_dir / "profiles")
+        msg = self.assertComposeError()
+        self.assertIn("symlink", msg.lower())
+        self.assertIn("profiles", msg)
+
+    def test_symlinked_profile_file_fails(self) -> None:
+        profile = self.version_dir / "profiles" / "padrao.toml"
+        real = self.root / "profiles-real.toml"
+        profile.rename(real)
+        os.symlink(real, profile)
+        msg = self.assertComposeError()
+        self.assertIn("symlink", msg.lower())
+        self.assertIn("padrao.toml", msg)
+
+    def test_malformed_pack_toml_fails_with_path(self) -> None:
+        self.write(self.version_dir / "pack.toml", "name = [\n")
+        msg = self.assertComposeError()
+        self.assertIn("pack.toml", msg)
+        self.assertIn("inválido", msg.lower())
+
+
+class ValidateAllTests(ComposeTestCase):
+    def test_core_alone_and_single_module_compose(self) -> None:
+        self.make_module(
+            "performance",
+            {"mods/sodium.pw.toml": mod_toml(name="Sodium", filename="sodium.jar", mod_id="sodium")},
+        )
+        core = compose.compose_modules(self.version_dir, [])
+        self.assertEqual(list(core), ["mods/fabric-api.pw.toml"])
+        only = compose.compose_modules(self.version_dir, ["performance"])
+        self.assertEqual(list(only), ["mods/fabric-api.pw.toml", "mods/sodium.pw.toml"])
+
+    def test_validate_all_checks_core_modules_and_profiles(self) -> None:
+        self.make_module(
+            "performance",
+            {"mods/sodium.pw.toml": mod_toml(name="Sodium", filename="sodium.jar", mod_id="sodium")},
+        )
+        checks = compose.validate_all(self.root)
+        self.assertIn("26.4.1/core", checks)
+        self.assertIn("26.4.1/core+performance", checks)
+        self.assertIn("26.4.1/profile:padrao", checks)
+
+    def test_validate_all_catches_broken_module_outside_profile(self) -> None:
+        self.make_module(
+            "broken",
+            {"mods/bad.pw.toml": mod_toml(url="http://cdn.modrinth.com/data/abc/x.jar")},
+        )
+        self.write_profile([])  # módulo fora do perfil também tem de ser validado
+        with self.assertRaises(compose.ComposeError) as ctx:
+            compose.validate_all(self.root)
+        self.assertIn("broken", str(ctx.exception))
+        self.assertIn("https", str(ctx.exception).lower())
+
+
+class OutDirTests(ComposeTestCase):
+    def test_accepts_site_dir_absent_empty_or_marked(self) -> None:
+        site = self.root / "_site"
+        self.assertEqual(compose.check_out_dir(self.root, site), site.resolve())
+        site.mkdir()
+        self.assertEqual(compose.check_out_dir(self.root, site), site.resolve())
+        (site / compose.OUT_MARKER).write_text("gerado\n", encoding="utf-8")
+        (site / "v").mkdir()
+        self.assertEqual(compose.check_out_dir(self.root, site), site.resolve())
+
+    def test_rejects_other_paths(self) -> None:
+        (self.root / "project").mkdir()
+        (self.root / "README.md").write_text("x\n", encoding="utf-8")
+        (self.root / "_site").mkdir()
+        bads = [
+            self.root / "versions",
+            self.root / "project",
+            self.root / ".git",
+            self.root / "README.md",
+            self.root / "_site" / "v",
+            self.root.parent / "_site",
+        ]
+        for bad in bads:
+            with self.subTest(path=bad):
+                with self.assertRaises(compose.ComposeError):
+                    compose.check_out_dir(self.root, bad)
+
+    def test_rejects_existing_site_without_marker(self) -> None:
+        site = self.root / "_site"
+        site.mkdir()
+        (site / "x.txt").write_text("x\n", encoding="utf-8")
+        with self.assertRaises(compose.ComposeError) as ctx:
+            compose.check_out_dir(self.root, site)
+        self.assertIn(compose.OUT_MARKER, str(ctx.exception))
+
+    def test_rejects_symlink_site(self) -> None:
+        target = self.root / "real"
+        target.mkdir()
+        os.symlink(target, self.root / "_site")
+        with self.assertRaises(compose.ComposeError):
+            compose.check_out_dir(self.root, self.root / "_site")
+
+
+FAKE_PACKWIZ = """#!/usr/bin/env python3
+import hashlib
+import pathlib
+import sys
+
+MODE = "ok"
+root = pathlib.Path.cwd()
+if sys.argv[1:] != ["refresh"]:
+    print("argumentos inesperados", file=sys.stderr)
+    sys.exit(64)
+entries = []
+for p in sorted(root.rglob("*")):
+    if not p.is_file():
+        continue
+    rel = p.relative_to(root).as_posix()
+    if rel in {"pack.toml", "index.toml"}:
+        continue
+    entries.append((rel, hashlib.sha256(p.read_bytes()).hexdigest()))
+lines = ['hash-format = "sha256"', ""]
+for rel, digest in entries:
+    if MODE == "missing_file" and rel.endswith(".pw.toml"):
+        continue
+    lines += ["[[files]]", f'file = "{rel}"', f'hash = "{digest}"']
+    if rel.endswith(".pw.toml") and MODE != "no_metafile":
+        lines.append("metafile = true")
+    lines.append("")
+if MODE == "extra_file":
+    lines += ["[[files]]", 'file = "mods/extra.pw.toml"', 'hash = "' + "0" * 64 + '"', "metafile = true", ""]
+index_path = root / "index.toml"
+index_path.write_text("\\n".join(lines), encoding="utf-8")
+if MODE == "no_index_section":
+    sys.exit(0)
+pack_path = root / "pack.toml"
+text = pack_path.read_text(encoding="utf-8")
+index_hash = hashlib.sha256(index_path.read_bytes()).hexdigest()
+if MODE == "wrong_hash":
+    index_hash = "0" * 64
+pack_path.write_text(
+    text + '\\n[index]\\nfile = "index.toml"\\nhash-format = "sha256"\\nhash = "' + index_hash + '"\\n',
+    encoding="utf-8",
+)
+"""
+
+
+class BuildTests(ComposeTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.write(self.version_dir / "core" / "config" / "base.toml", "x = 1\n")
+        self.make_module(
+            "performance",
+            {"mods/sodium.pw.toml": mod_toml(name="Sodium", filename="sodium.jar", mod_id="sodium")},
+        )
+        self.write_profile(["performance"])
+
+    def make_fake_packwiz(
+        self,
+        body: str = FAKE_PACKWIZ,
+        name: str = "fake-packwiz",
+        mode: str = "ok",
+        log: Path | None = None,
+    ) -> Path:
+        script = body.replace('MODE = "ok"', f"MODE = {mode!r}")
+        if log is not None:
+            log_line = (
+                f"with open({str(log)!r}, 'a', encoding='utf-8') as log_fh:\n"
+                "    files = ','.join(sorted(p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file()))\n"
+                "    log_fh.write(str(root) + '\\t' + files + '\\n')"
+            )
+            script = script.replace(
+                "root = pathlib.Path.cwd()",
+                "root = pathlib.Path.cwd()\n" + log_line,
+                1,
+            )
+        path = self.root / "bin" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(script, encoding="utf-8")
+        path.chmod(0o755)
+        return path
+
+    def run_in_root(self, func):
+        old = os.getcwd()
+        os.chdir(self.root)
+        try:
+            return func()
+        finally:
+            os.chdir(old)
+
+    def test_build_profile_accepts_relative_packwiz_path(self) -> None:
+        self.make_fake_packwiz()
+
+        def go() -> Path:
+            return compose.build_profile(
+                self.version_dir, "padrao", self.root / "_site" / "out", "./bin/fake-packwiz"
+            )
+
+        out = self.run_in_root(go)
+        self.assertTrue((out / "index.toml").is_file())
+        self.assertTrue((out / "mods" / "sodium.pw.toml").is_file())
+
+    def test_build_profile_requires_empty_output(self) -> None:
+        fake = self.make_fake_packwiz()
+        out = self.root / "out"
+        out.mkdir()
+        (out / "x").write_text("x", encoding="utf-8")
+        with self.assertRaises(compose.ComposeError) as ctx:
+            compose.build_profile(self.version_dir, "padrao", out, str(fake))
+        self.assertIn("não está vazio", str(ctx.exception))
+
+    def test_build_profile_gets_clear_error_when_packwiz_missing(self) -> None:
+        with self.assertRaises(compose.ComposeError) as ctx:
+            compose.build_profile(self.version_dir, "padrao", self.root / "out", "/nao/existe/packwiz")
+        self.assertIn("packwiz", str(ctx.exception))
+
+    def test_build_profile_gets_clear_error_when_packwiz_fails(self) -> None:
+        fake = self.make_fake_packwiz('#!/bin/sh\necho "boom" >&2\nexit 3\n', "packwiz-fail")
+        with self.assertRaises(compose.ComposeError) as ctx:
+            compose.build_profile(self.version_dir, "padrao", self.root / "out", str(fake))
+        self.assertIn("falhou", str(ctx.exception))
+        self.assertIn("código 3", str(ctx.exception))
+        self.assertIn("boom", str(ctx.exception))
+
+    def test_build_profile_rejects_fake_packwiz_that_does_not_write_index(self) -> None:
+        fake = self.make_fake_packwiz("#!/bin/sh\nexit 0\n", "packwiz-noop")
+        with self.assertRaises(compose.ComposeError) as ctx:
+            compose.build_profile(self.version_dir, "padrao", self.root / "out", str(fake))
+        self.assertIn("index.toml", str(ctx.exception))
+
+    def test_build_profile_rejects_bad_generated_pack(self) -> None:
+        cases = [
+            ("missing_file", "faltam"),
+            ("extra_file", "sobram"),
+            ("no_metafile", "metafile"),
+            ("no_index_section", "pack.toml"),
+            ("wrong_hash", "hash"),
+        ]
+        for mode, expected in cases:
+            with self.subTest(mode=mode):
+                fake = self.make_fake_packwiz(mode=mode, name=f"packwiz-{mode}")
+                out = self.root / f"out-{mode}"
+                with self.assertRaises(compose.ComposeError) as ctx:
+                    compose.build_profile(self.version_dir, "padrao", out, str(fake))
+                self.assertIn(expected.lower(), str(ctx.exception).lower())
+
+    def test_build_all_builds_matrix_and_profiles_and_replaces_old_site(self) -> None:
+        log = self.root / "calls.log"
+        fake = self.make_fake_packwiz(log=log)
+        self.write_profile([])  # core sozinho também precisa montar
+        first = compose.build_all(self.root, str(fake), self.root / "_site")
+        self.assertEqual(list(first), [self.root.resolve() / "_site" / "v" / "26.4.1" / "padrao"])
+        self.assertTrue((self.root / "_site" / "v" / "26.4.1" / "padrao" / "index.toml").is_file())
+        self.assertTrue((self.root / "_site" / compose.OUT_MARKER).is_file())
+        by_name: dict[str, list[set[str]]] = {}
+        for line in log.read_text(encoding="utf-8").splitlines():
+            root_text, files_text = line.split("\t", 1)
+            files = set(files_text.split(",")) if files_text else set()
+            by_name.setdefault(Path(root_text).name, []).append(files)
+        self.assertTrue(by_name["core"])
+        self.assertTrue(all("mods/sodium.pw.toml" not in files for files in by_name["core"]))
+        self.assertTrue(by_name["core-performance"])
+        self.assertTrue(
+            all("mods/sodium.pw.toml" in files for files in by_name["core-performance"])
+        )
+        self.assertTrue(by_name["padrao"])
+        self.assertTrue(all("mods/sodium.pw.toml" not in files for files in by_name["padrao"]))
+        second = compose.build_all(self.root, str(fake), self.root / "_site")
+        self.assertEqual(first, second)
+
+    def test_build_all_cleans_staging_and_keeps_old_site_when_profile_fails(self) -> None:
+        good = self.make_fake_packwiz(name="packwiz-good")
+        compose.build_all(self.root, str(good), self.root / "_site")
+        old_index = (
+            self.root / "_site" / "v" / "26.4.1" / "padrao" / "index.toml"
+        ).read_text(encoding="utf-8")
+        fail_script = FAKE_PACKWIZ.replace(
+            "root = pathlib.Path.cwd()",
+            'root = pathlib.Path.cwd()\nif root.name == "padrao":\n    sys.exit(5)',
+            1,
+        )
+        bad = self.make_fake_packwiz(body=fail_script, name="packwiz-fails-profile")
+        with self.assertRaises(compose.ComposeError) as ctx:
+            compose.build_all(self.root, str(bad), self.root / "_site")
+        self.assertIn("código 5", str(ctx.exception))
+        now_index = (
+            self.root / "_site" / "v" / "26.4.1" / "padrao" / "index.toml"
+        ).read_text(encoding="utf-8")
+        self.assertEqual(now_index, old_index)
+        self.assertEqual(list(self.root.glob(".oficina-site-*")), [])
+
+    def test_build_all_keeps_old_site_when_validation_fails(self) -> None:
+        fake = self.make_fake_packwiz()
+        compose.build_all(self.root, str(fake), self.root / "_site")
+        old_index = (self.root / "_site" / "v" / "26.4.1" / "padrao" / "index.toml").read_text(encoding="utf-8")
+        self.make_module(
+            "broken",
+            {"mods/bad.pw.toml": mod_toml(url="http://cdn.modrinth.com/data/abc/x.jar")},
+        )
+        with self.assertRaises(compose.ComposeError):
+            compose.build_all(self.root, str(fake), self.root / "_site")
+        now = (self.root / "_site" / "v" / "26.4.1" / "padrao" / "index.toml").read_text(encoding="utf-8")
+        self.assertEqual(now, old_index)
+
+    def test_main_returns_2_on_error_with_stderr_message(self) -> None:
+        fake = self.make_fake_packwiz()
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            code = compose.main(
+                ["build-all", "--packwiz", str(fake), "--out", str(self.root / "project")],
+                repo_root=self.root,
+            )
+        self.assertEqual(code, 2)
+        self.assertIn("erro:", stderr.getvalue())
+        self.assertIn("_site", stderr.getvalue())
+
+    def test_main_returns_0_on_success(self) -> None:
+        fake = self.make_fake_packwiz()
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            code = compose.main(
+                ["build-all", "--packwiz", str(fake), "--out", str(self.root / "_site")],
+                repo_root=self.root,
+            )
+        self.assertEqual(code, 0)
+        self.assertIn("_site", stdout.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()
