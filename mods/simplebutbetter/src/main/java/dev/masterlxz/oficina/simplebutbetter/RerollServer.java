@@ -104,7 +104,7 @@ public final class RerollServer {
 
 	/** Returns payment slot items before the offers disappear, so nothing is lost or duplicated. */
 	private static void returnTradeInputs(MerchantMenu menu, ServerPlayer player) {
-		for (int slotIndex = 0; slotIndex < 2; slotIndex++) {
+		for (int slotIndex = 0; slotIndex < 1; slotIndex++) {
 			ItemStack stack = menu.getSlot(slotIndex).getItem();
 			if (!stack.isEmpty()) {
 				ItemStack copy = stack.copy();
