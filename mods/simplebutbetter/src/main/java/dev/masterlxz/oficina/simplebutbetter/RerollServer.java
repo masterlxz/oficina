@@ -79,7 +79,7 @@ public final class RerollServer {
 			return RerollRules.canRerollVillager(
 					hasProfession(normal),
 					normal.getVillagerData().level(),
-					normal.getVillagerXp(),
+					0,
 					anyUsed);
 		}
 		if (villager instanceof WanderingTrader) {
