@@ -216,7 +216,7 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 			case RESULT_AT_MOST_PRICE -> TOOLTIP_MAX_PRICE;
 			case RESULT_ONLY -> TOOLTIP_RESULT_ONLY;
 		};
-		return description + "\n" + TOOLTIP_CHANGE_MODE;
+		return description;
 	}
 
 	private static boolean anyOfferUsed(MerchantOffers offers) {
