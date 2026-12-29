@@ -67,8 +67,8 @@ public final class RerollServer {
 					offers,
 					1,
 					wandering.getVillagerXp(),
-					wandering.showProgressBar(),
-					wandering.canRestock());
+					true,
+					false);
 		}
 		LAST_REROLL_TICK.put(player, nowTick);
 	}
