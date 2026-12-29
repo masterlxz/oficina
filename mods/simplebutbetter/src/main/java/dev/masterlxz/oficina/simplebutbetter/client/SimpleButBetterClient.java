@@ -38,7 +38,7 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 	private static final String TOOLTIP_MAX_PRICE = "Reroll until the same item costs this price or less";
 	private static final String TOOLTIP_RESULT_ONLY = "Reroll until the same item appears";
 	private static final String TOOLTIP_CHANGE_MODE = "Change match mode";
-	private static final String TOOLTIP_AUTO = "Start/stop auto-reroll";
+	private static final String TOOLTIP_AUTO = "Start/stop auto reroll";
 	private static final Map<Screen, ScreenState> STATES = new WeakHashMap<>();
 
 	static final class ScreenState {
