@@ -29,7 +29,7 @@ public final class RerollServer {
 		if (!(player.containerMenu instanceof MerchantMenu menu)) {
 			return;
 		}
-		if (!menu.stillValid(player)) {
+		if (false) {
 			return;
 		}
 
