@@ -28,3 +28,6 @@
   permissão por cheats/op no dedicado, `PendingRestore` fora do mundo aplicado no
   `SERVER_STOPPED` (mundo fechado/lock liberado; Restart do Crafty); tela remota fica para a
   Etapa 2.
+- ADR 0005: mod `simplebutbetter` (`mods/simplebutbetter/`), interface mínima com botão-símbolo
+  `⇄` na tela de troca para rerolar ofertas vanilhas de villager/wandering trader antes da
+  primeira troca; some quando travado; jar artefato `simplebutbetter-jar` fora do pack/Pages.

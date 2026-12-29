@@ -2,6 +2,34 @@
 
 > Mais recente no topo.
 
+### 2026-12-29 — Sessão 8 (mod `simplebutbetter`: botão-símbolo de reroll de trocas)
+
+- **Pedido**: o dono quer o mod próprio `simplebutbetter` para pequenas conveniências sem mudar
+  mecânica; primeira fatia: botão na tela de troca para rerolar trocas de villager **e wandering
+  trader** sem quebrar/colocar a bancada, só antes de qualquer troca (trava igual à do vanilla),
+  botão só com símbolo `⇄`, sem texto/config/keybind, e **invisível** (não desabilitado) quando
+  travado. O dono confirmou a mudança de CI (`mod.yml`) e as suposições.
+- **Feito (branch `feat/simplebutbetter-reroll`, PR #27)**: novo projeto Gradle em
+  `mods/simplebutbetter/` (Loom 1.20.2, MC 26.4.1, Java 25, Fabric API 0.170.1, id
+  `simplebutbetter`): `RerollRules` (regras puras), `RerollRequestPayload` (payload C2S vazio),
+  `SimpleButBetterMod` (registro/receptor), `RerollServer` (validação server-side, devolução das
+  slots de pagamento, reroll via `setOffers(null)+getOffers()` + `updateSpecialPrices` no
+  villager, `clear()+updateTrades(ServerLevel)` no wandering trader, envio do pacote de
+  ofertas), `SimpleButBetterClient` (botão via `ScreenEvents.AFTER_INIT`/`beforeExtract`,
+  visibilidade por `RerollRules.canShowButton`), mixins accessor/invoker
+  (`MerchantMenu.trader`, `AbstractVillager.updateTrades`, `Villager.updateSpecialPrices`).
+  Job `simplebutbetter` adicionado ao `.github/workflows/mod.yml` (artefato
+  `simplebutbetter-jar`). ADR 0005, README, SPEC, OVERVIEW, INDEX e P-12 atualizados.
+- **Testes/CI**: teste vermelho de `RerollRulesTest` no esqueleto `e35ecdf`: 3 falhas de
+  asserção (`freshNoviceVillagerCanReroll`, `freshWanderingTraderCanReroll`,
+  `buttonShowsOnlyWhenFreshAndHasOffers`, run `Mod` 52610184006; as três negativas já passavam
+  com o stub `false`). Implementação e CI final a registrar depois desta entrada.
+- **Não verificado**: execução real no Prism 26.4.1 (mixins, botão aparecer/sumir, reroll de
+  villager e wandering trader, atualização da tela, devolução das slots, servidor dedicado),
+  glifo `⇄` no fonte, compatibilidade com outros mods de trocas — P-12.
+- **Fica**: testar o jar `simplebutbetter-jar` no Prism com `checkpoint-0.1.0.jar`; depois
+  avaliar a fase futura (escolher troca/preço e auto-reroll).
+
 ### 2026-12-29 — Sessão 7 (pilha de otimização: FerriteCore + BadOptimizations; medição pendente)
 
 - **Pedido**: o dono aprovou a recomendação da investigação de otimização (pilha pronta + medição

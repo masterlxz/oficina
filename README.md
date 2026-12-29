@@ -70,6 +70,21 @@ Sem internet ou com o Pages fora do ar o pré-lançamento não consegue sincroni
 no terminal/Prism. Pelo código da v0.5.14, o instalador pergunta antes de alterar Minecraft/loader
 no `mmc-pack.json`; esse comportamento ainda não foi medido neste fluxo (P-03 do `project/PENDING.md`).
 
+## Mod próprio: SimpleButBetter
+
+O mod `simplebutbetter` (`mods/simplebutbetter/`) começa com uma conveniência mínima: um botão
+com o símbolo `⇄` no canto superior direito da tela de troca que **rerola as ofertas vanilhas**
+de um villager ou wandering trader enquanto nenhuma troca foi feita ainda. Se já houve troca
+(ofertas usadas, XP > 0 ou nível > 1 no villager; oferta usada no wandering trader), o botão
+**não aparece**. Ele não tem texto, keybind, config nem mensagens; não quebra a bancada e não
+inventa trocas — chama o gerador de ofertas do próprio Minecraft. Itens colocados nas slots de
+troca voltam ao inventário antes do reroll.
+
+Ainda não é baixado pelo pack: o jar sai como artefato `simplebutbetter-jar` do workflow `Mod` e
+é copiado à mão para `minecraft/mods/` da instância (junto do `checkpoint-*.jar` e do Fabric
+API). O primeiro teste em jogo está registrado como P-12 em `project/PENDING.md`; a seleção de
+troca/preço e o reroll automático ficam para uma fase seguinte.
+
 ## Mod próprio: Checkpoints
 
 O mod `checkpoint` (`mods/checkpoint/`) guarda checkpoints nomeados do mundo usando o Git por

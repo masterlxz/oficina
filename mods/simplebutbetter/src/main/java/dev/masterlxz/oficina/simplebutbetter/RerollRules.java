@@ -6,14 +6,14 @@ public final class RerollRules {
 	}
 
 	public static boolean canRerollVillager(boolean hasProfession, int level, int xp, boolean anyOfferUsed) {
-		return false;
+		return hasProfession && level == 1 && xp == 0 && !anyOfferUsed;
 	}
 
 	public static boolean canRerollWanderingTrader(int xp, boolean anyOfferUsed) {
-		return false;
+		return xp == 0 && !anyOfferUsed;
 	}
 
 	public static boolean canShowButton(int level, int xp, boolean anyOfferUsed, boolean hasOffers) {
-		return false;
+		return hasOffers && level <= 1 && xp == 0 && !anyOfferUsed;
 	}
 }
