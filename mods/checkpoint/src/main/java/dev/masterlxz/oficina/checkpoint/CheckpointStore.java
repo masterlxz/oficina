@@ -187,7 +187,9 @@ public final class CheckpointStore {
 
 	private void rollbackAfterFailedRestore(String currentHead, RuntimeException failure, String message) {
 		try {
-			run("read-tree", "--reset", "-u", currentHead);
+			if (currentHead.isEmpty()) {
+				run("read-tree", "--reset", "-u", currentHead);
+			}
 		} catch (RuntimeException rollbackFailure) {
 			failure.addSuppressed(rollbackFailure);
 			throw new GitException("Going back failed and the previous state could not be restored. "
