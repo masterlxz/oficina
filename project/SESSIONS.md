@@ -50,9 +50,19 @@
   `52544601381`, `52544601544`), `15259c2` (run `Mod` `52546238590`), `d505220` (`52548394951`),
   `9ae294f` (`52550553318`), `a0b5321` (`52554510871`), `0a6bf1d` (`52555039965`), `abbf3c3`
   (`52555643577`), `697728f` (`52556350470`), `43bc956` (`52556659170`), `5b51f4c`
-  (`52556911107`), `f8b992f` (`52557664052`), `d04c3e0` (`52558175395`) e `8a2a099` (29
-  testes, runs `52559321518` Mod, `52559321542` Pack, `52559321489` guard): verdes, artefato
-  `versoes-jar` (47.997 bytes).
+  (`52556911107`), `f8b992f` (`52557664052`), `d04c3e0` (`52558175395`), `8a2a099`
+  (`52559321518`), `3cf361a` (`52559635430`) e `5aaa49f` (30 testes, runs `52564850325` Mod,
+  `52564850253` Pack, `52564850381` guard): verdes, artefato `versoes-jar` (48.497 bytes).
+- **Teste real no Prism 12.0.0 (2026-12-29)**: primeiro a instância não tinha Fabric API
+  (corrigido baixando `fabric-api-0.170.1+26.4.1.jar`); depois, clicar em Singleplayer travava
+  na tela de carregamento. O `latest.log` mostrou `UnsupportedOperationException: Unsupported
+  predicate: ...VersoesCommand$$Lambda... use vanilla's PermissionProviderCheck or fabric's
+  PermissionPredicates instead` no `CommandBox.convertNodePermissionCheck` ao carregar os
+  comandos. Causa: a Fabric API 26.4.1 recusa `.requires(predicado comum)` no comando; corrigido
+  em `5aaa49f` com `CommandAccess.allowed(...)` checado dentro de `help`/`save`/`list`
+  (`/versoes` continua só no singleplayer sozinho) e teste `CommandAccessTest`. O teste real
+  parou nesse ponto; o restante do fluxo (abrir mundo, salvar, listar, telas, voltar) ainda não
+  foi exercitado.
 - **Não verificado**: P-06 (execução real no Minecraft/Prism 12, consistência durante save,
   tempo em mundo real, fluxo de pausa → tela de espera → servidor); P-07 (tamanho/GC/locks).
   Restore no menu de pausa sem sair do mundo ficou fora; o restore hoje é na tela inicial
