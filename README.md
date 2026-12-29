@@ -70,6 +70,33 @@ Sem internet ou com o Pages fora do ar o pré-lançamento não consegue sincroni
 no terminal/Prism. Pelo código da v0.5.14, o instalador pergunta antes de alterar Minecraft/loader
 no `mmc-pack.json`; esse comportamento ainda não foi medido neste fluxo (P-03 do `project/PENDING.md`).
 
+## Mod próprio: Versões do mundo
+
+O mod `versoes` (`mods/versoes/`) guarda versões do mundo usando o Git por baixo, com termos
+simples. Ele ainda não é baixado pelo pack: por enquanto o jar sai como artefato do workflow
+`Mod` (`versoes-jar`) e é copiado à mão para `minecraft/mods/` da instância no Prism. Requer
+`git` instalado no `PATH` do Minecraft.
+
+- **Na tela inicial:** botão **Versões** (canto superior esquerdo) → escolha o mundo → linha do
+  tempo com as versões guardadas. Com o mundo fechado, **Voltar para esta versão** numa linha
+  pede confirmação: se houver mudanças não guardadas, elas viram antes a versão
+  `Antes de voltar para <nome>`; depois a volta vira a versão `Volta para: <nome>` (nada do
+  histórico é apagado). Com o mundo aberto em outra instância (ou com o `session.lock` preso), o
+  mod recusa a volta.
+- **No mundo (menu de pausa):** botão **Versões** mostra a linha do tempo e permite **Guardar
+  versão agora** (o mundo é salvo e o git roda enquanto o jogo fica parado por alguns segundos).
+  Para voltar a uma versão antiga, saia do mundo e use o botão na tela inicial.
+- **No chat:** `/versoes salvar <nome>` guarda uma versão agora; `/versoes lista` mostra as
+  versões; `/versoes` mostra a ajuda. Só funciona em singleplayer.
+- **O que é guardado:** a pasta `saves/<mundo>/` inteira, num repositório Git dentro dela
+  (`saves/<mundo>/.git`). `session.lock` fica fora do histórico. O primeiro salvamento cria o
+  repositório; os seguintes são incrementais. O mod só usa um `.git` criado por ele (se a pasta
+  já tiver um `.git` de outra ferramenta ou for symlink, ele recusa e explica na tela); mundos
+  em pasta symlink também não aparecem na lista.
+
+Para gerar o jar localmente (Precisa de Java 25 e Gradle 9.9, ou use o CI):
+`cd mods/versoes && gradle build` (o CI roda os testes com `gradle build` e publica o artefato).
+
 ## Como o projeto é organizado
 
 ```text

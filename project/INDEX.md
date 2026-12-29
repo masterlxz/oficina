@@ -18,3 +18,6 @@
 
 - ADR 0001: layout modular (`versions/<mc>/` + `core/` + `modules/<id>/` + perfis), packwiz +
   Prism, repo público MIT.
+- ADR 0002: mod próprio `versoes` no monorepo (`mods/versoes/`, ADR 0001 ajustado), git do
+  sistema dentro de `saves/<mundo>/.git`, linha única sem branches, telas e restore só com o
+  mundo fechado.

@@ -2,6 +2,88 @@
 
 > Mais recente no topo.
 
+### 2026-12-29 — Sessão 2 (mod `versoes`: esqueleto com `/versoes` e núcleo git)
+
+- **Pedido**: tela no Minecraft para versionar mundos (guardar versões com nome, ver linha do
+  tempo, voltar a uma versão antiga), com termos simples e sem branches; o dono quer tudo no
+  mesmo repositório do `oficina`; já houve protótipo no `mcgit` (launcher Rust).
+- **Decisões do dono**: tudo no monorepo (`mods/versoes/`), sem repo novo; git do sistema em vez
+  de JGit (evidência do FastBack: JGit menos performático/confiável); versões dentro de
+  `saves/<mundo>/.git`; restore = salvar a versão atual, sair pro título, restaurar, reabrir o
+  mesmo mundo; versões manuais primeiro; CI novo `mod.yml` autorizado; jar copiado à mão para o
+  Prism até decidir a distribuição pelo pack/Modrinth. ADR 0002.
+- **Busca de pronto**: FastBack (Fabric 26.4.1, GPL-2.0, 228 mil downloads, comandos, exige
+  git+git-lfs, restore em mundo novo, sem tela) é referência de comportamento, não de código;
+  Ignis/GitMC/ChronoVault/AposaBackup não cobrem 26.4.1 ou o caso. Veredito: criar (aprendizado
+  + UX).
+- **Feito** (branch `mod-versoes-esqueleto`, PR #4): `mods/versoes/` com
+  Gradle/Fabric Loom 1.20.2, Java 25, MC 26.4.1 + Fabric 0.20.1 + Fabric API `0.170.1+26.4.1`;
+  `SnapshotStore` (init, commit nomeado, lista, restore não destrutivo com backup e
+  `read-tree --reset -u` + commit novo, `session.lock` fora do índice, identidade local,
+  validação do nome), `WorldFolders`/`VersionText`, `VersoesCommand` (`/versoes salvar <nome>`,
+  `/versoes lista`, só `selection.includeIntegrated`), telas (`VersoesMundosScreen`,
+  `VersoesHistoricoScreen`, `GuardarVersaoScreen`, `TelaEsperaScreen`; botões **Versões** na tela
+  inicial e no menu de pausa; restore só com o mundo fechado na tela inicial) e 31 testes JUnit;
+  workflow `Mod` (job `versoes`, leitura, actions por SHA) testa/compila e sobe `versoes-jar`.
+  `SPEC.md`/`OVERVIEW.md`/ADR 0002/INDEX/README ajustados; P-06 e P-07 abertas.
+- **Revisões**: `security-auditor` e `adversarial-reviewer` leram `9ae294f` (relatórios literais
+  em `/tmp/opencode/oficina-pr4/relatorio-*.md`); achados fechados em `1d3e179..a0b5321`
+  (`.git` próprio com marcador, git por caminho absoluto, hooks/worktree/fsmonitor/excludes
+  isolados por `-c`, `add --force :(exclude)session.lock`, trava de `session.lock` no restore,
+  rollback em falha de `diff`/`commit`, nome longo, mensagens condicionais ao backup,
+  `.requires` singleplayer sozinho no comando, cores ARGB opacas, carregamento assíncrono das
+  listas, `Throwable` nos workers, layout/truncamento, docs). O delta de segurança achou um
+  bypass de BOM no `.git/config` (filtro executava); fechado em `697728f`/`43bc956` regravando
+  `.git/config` num conteúdo canônico mínimo antes de qualquer git, rejeitando symlinks em
+  qualquer nível do `.git`, limpando variáveis `GIT_*` do ambiente e mantendo o lock do
+  `session.lock` durante todo o restore/salvar fechado. A reauditoria achou que o antigo
+  `versoes-empty-config` dentro do mundo ainda servia de `GIT_CONFIG_GLOBAL` no caminho de
+  `listSnapshots`; fechado em `f8b992f` usando um arquivo vazio em `java.io.tmpdir`, fora do
+  mundo (`EMPTY_CONFIG_FILE`), e o delta adversarial fechou `GIT_CONFIG_PARAMETERS`/extras,
+  `createEmptyConfigFile` fora do mundo, teste de lock com processo filho real (`LockHolder`),
+  fixture dentro do `@TempDir` e truncamento por largura (`VersionText.fit`) nas telas. A
+  revisão final adversarial achou o subtítulo da `TelaEsperaScreen` sem `fit` e falta de saída
+  na espera; fechados em `8a2a099` com botão **Voltar** na espera, `fit` no título/subtítulo,
+  `catch (Throwable)` nos `client.execute` e `ReentrantLock` por mundo no `SnapshotStore` para
+  serializar save/restore/lista no mesmo JVM.
+- **CI**: `7ecee3e` (`CI Private Files`, `Pack`, `Mod` verdes; runs `52544600803`,
+  `52544601381`, `52544601544`), `15259c2` (run `Mod` `52546238590`), `d505220` (`52548394951`),
+  `9ae294f` (`52550553318`), `a0b5321` (`52554510871`), `0a6bf1d` (`52555039965`), `abbf3c3`
+  (`52555643577`), `697728f` (`52556350470`), `43bc956` (`52556659170`), `5b51f4c`
+  (`52556911107`), `f8b992f` (`52557664052`), `d04c3e0` (`52558175395`), `8a2a099`
+  (`52559321518`), `3cf361a` (`52559635430`), `5aaa49f` (`52564850325`), `875383a`
+  (`52565357565`), `189b2b6` (`52567143725`), `789c1cd` (`52567581739`) e `b649a3a` (31
+  testes, runs `52568735131` Mod, `52568735193` Pack, `52568735319` guard): verdes, artefato
+  `versoes-jar` (51.689 bytes, sha256
+  `4a99feb969dd4c0650143a86bb676dea18992d0e60e9efe2d6bb67f134f152ee`). `3debcb9` falhou no
+  compilador (sobrou um `StringArgumentType.getString`); corrigido em `189b2b6`.
+- **Teste real no Prism 12.0.0 (2026-12-29)**: primeiro a instância não tinha Fabric API
+  (corrigido baixando `fabric-api-0.170.1+26.4.1.jar`); depois, clicar em Singleplayer travava
+  na tela de carregamento. O `latest.log` mostrou `UnsupportedOperationException: Unsupported
+  predicate: ...VersoesCommand$$Lambda... use vanilla's PermissionProviderCheck or fabric's
+  PermissionPredicates instead` no `CommandBox.convertNodePermissionCheck` ao carregar os
+  comandos. Causa: a Fabric API 26.4.1 recusa `.requires(predicado comum)` no comando; corrigido
+  em `5aaa49f` com `CommandAccess.allowed(...)` checado dentro de `help`/`save`/`list`
+  (`/versoes` continua só no singleplayer sozinho) e teste `CommandAccessTest`. Com o jar novo
+  (`4ce28f…`), o mesmo clique mostrou o segundo erro: `UnsupportedOperationException: Invalid
+  argument type: string()` em `SerializableArgument.castOrThrow` na linha
+  `Commands.argument("nome", StringArgumentType.greedyString())` — a Fabric API 26.4.1 rejeita
+  o argumento do Brigadier e exige o `StringArgument` do Minecraft. Corrigido em
+  `3debcb9`/`189b2b6` com `net.minecraft.commands.arguments.StringArgument.greedyString()` e
+  `context.getArgument("nome", String.class)`. O teste real parou nesses dois crashes.
+  Depois do jar final (`4a99feb9…`, 31 testes), o dono testou no Prism 12.0.0 e **funcionou**:
+  o Singleplayer abriu, o mod carregou e o fluxo básico de telas/versões foi exercitado.
+  O dono pediu para deixar o código, comandos e telas em inglês, para uma próxima sessão
+  (registrado em P-08; não foi feito agora para não aumentar esta sessão).
+- **Não verificado**: P-06 (tempo/consistência em mundo real grande, fluxo pausa → tela de
+  espera → servidor, sair da espera antes da tarefa); P-07 (tamanho/GC/locks).
+  P-08: tradução para inglês do mod e da interface.
+  Restore no menu de pausa sem sair do mundo ficou fora; o restore hoje é na tela inicial
+  (mundo fechado), mudança em relação à ideia inicial de sair e reabrir.
+- **Fica**: baixar o artefato `versoes-jar` do run final, copiar o jar para `mods/` da
+  instância no Prism e testar botões, telas, comandos e o voltar com o mundo fechado (fecha
+  P-06); o PR #4 fica para o dono mesclar/testar (texto novo de UI é decisão do dono).
+
 ### 2026-12-29 — Sessão 1 (criação do projeto e pack inicial)
 
 - **Pedido**: criar projeto pessoal de Minecraft modular (mods/texturas em módulos no mesmo

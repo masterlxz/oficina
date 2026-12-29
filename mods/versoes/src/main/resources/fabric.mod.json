@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "versoes",
+  "version": "${version}",
+  "name": "Oficina — Versões",
+  "description": "Guarda versões do mundo com o Git, com termos simples e sem branches.",
+  "authors": ["masterlxz"],
+  "contact": {
+    "sources": "https://github.com/masterlxz/oficina"
+  },
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "main": [
+      "dev.masterlxz.oficina.versoes.VersoesMod"
+    ],
+    "client": [
+      "dev.masterlxz.oficina.versoes.client.VersoesClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.4.1",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
