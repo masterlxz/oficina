@@ -30,7 +30,21 @@
   o layout. `CheckpointStoreTest` ganhou `.git` legado real (sem `checkpoint-hooks`), rejeição
   de marcador legado com conteúdo errado e de `versoes-hooks` não vazio, e restauração por
   hash completo com precedência sobre nome igual ao hash; `CheckpointTextTest` cobre
-  `Current`/data/hash; `CheckpointColorsTest` cobre o alfa dos preenchimentos.
+  `Current`/data/hash; `CheckpointColorsTest` cobre o alfa dos preenchimentos. A versão final
+  de `TimelineLayoutTest` (asserções de ponto/cartão e `HIT_LEFT`) e os testes acrescentados
+  depois (legado/hash/nome curto) não tiveram rodada vermelha medida; a prova deles são as
+  mutações.
+- **Mutações** (PRs descartáveis #6–#11, fechados com `fechar-mutacoes.sh`): `mut/m1-gap`
+  (`f439cac`) previu `hitTestIgnoresOutsideCardGapsAndEmptyPages` → 1 falha, run 52577034983;
+  `mut/m2-hit-left` (`a680b93`) não contou (erro de compilação `illegal forward reference`),
+  refeita em `mut/m2b-hit-left` (`24970ce`) prevendo `rowsAreStackedNewestOnTopWithGapAndCardBounds`
+  e `hitTestMapsPointsToCheckpointIndicesOnTheCurrentPage` → 2 falhas, run 52577400506;
+  `mut/m3-legacy-marker` (`5fbe57a`) previu `legacyVersoesMarkerAndLegacyHooksDirStillOpenAndSave`
+  e `rejectsNonEmptyLegacyHooksDir` → 2 falhas, run 52577067367; `mut/m4-current-marker`
+  (`37102b6`) previu `subtitleShowsCurrentMarkerOnlyForCurrentAndIncludesDateAndHash` → 1
+  falha, run 52577086609; `mut/m5-full-hash` (`d70ceeb`) previu
+  `restoreByFullHashWinsOverACheckpointNamedWithThatHash` → 1 falha, run 52577103153. Todas
+  caíram exatamente nos testes previstos.
 - **Revisões**: `adversarial-reviewer` (relatório literal em
   `/tmp/opencode/oficina-pr5/relatorio-adversarial.md`) e `security-auditor`
   (`/tmp/opencode/oficina-pr5/relatorio-security.md`) leram `d3788c6`. Fechados: clique no
@@ -39,13 +53,14 @@
   dois endurecimentos de segurança (marcador lido com tamanho limitado; hash tem prioridade
   sobre nome em `resolve`). A auditoria de segurança não teve achado crítico/importante.
 - **CI**: `d3788c6` verde (`Mod` 52575092906, `Pack` 52575092972, `CI Private Files`
-  52575093120); commit das correções de revisão verde em `Mod`, `Pack` e `CI Private Files` —
-  ver corpo do PR #5.
+  52575093120); `c896303` verde (`Mod` 52576314604, `Pack` 52576314655, `CI Private Files`
+  52576314610); `f211ef3` verde com 42 testes (`Mod` 52576870725, `Pack` 52576870838, `CI
+  Private Files` 52576870720).
 - **Não verificado**: tela nova no jogo real no Prism (desenho, clique, paginação,
   confirmação; P-06), mundo legado real da Sessão 2, Windows, tempo/GC/locks (P-07). O CI prova
   compilação, os 42 testes e o layout puro.
-- **Fica**: PR #5 para revisão/mescla do dono; conferir nome/id para publicação futura (P-09);
-  baixar o `checkpoint-jar` do workflow `Mod` e testar a linha do tempo no Prism.
+- **Fica**: baixar o `checkpoint-jar` do workflow `Mod` e testar a linha do tempo no Prism
+  (P-06); conferir nome/id para publicação futura (P-09).
 
 ### 2026-12-29 — Sessão 2 (mod `versoes`: esqueleto com `/versoes` e núcleo git)
 
