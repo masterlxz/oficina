@@ -23,7 +23,7 @@
   validação do nome), `WorldFolders`/`VersionText`, `VersoesCommand` (`/versoes salvar <nome>`,
   `/versoes lista`, só `selection.includeIntegrated`), telas (`VersoesMundosScreen`,
   `VersoesHistoricoScreen`, `GuardarVersaoScreen`, `TelaEsperaScreen`; botões **Versões** na tela
-  inicial e no menu de pausa; restore só com o mundo fechado na tela inicial) e 27 testes JUnit;
+  inicial e no menu de pausa; restore só com o mundo fechado na tela inicial) e 30 testes JUnit;
   workflow `Mod` (job `versoes`, leitura, actions por SHA) testa/compila e sobe `versoes-jar`.
   `SPEC.md`/`OVERVIEW.md`/ADR 0002/INDEX/README ajustados; P-06 e P-07 abertas.
 - **Revisões**: `security-auditor` e `adversarial-reviewer` leram `9ae294f` (relatórios literais
@@ -34,15 +34,20 @@
   `.requires` singleplayer sozinho no comando, cores ARGB opacas, carregamento assíncrono das
   listas, `Throwable` nos workers, layout/truncamento, docs). O delta de segurança achou um
   bypass de BOM no `.git/config` (filtro executava); fechado em `697728f`/`43bc956` regravando
-  `.git/config` num conteúdo canônico mínimo e esvaziando `versoes-empty-config`/`-attributes`
-  antes de qualquer git, rejeitando symlinks em qualquer nível do `.git`, limpando variáveis
-  `GIT_*` do ambiente, fixando `GIT_CONFIG_NOSYSTEM`/`GIT_CONFIG_GLOBAL` vazio e mantendo o
-  lock do `session.lock` durante todo o restore/salvar fechado.
+  `.git/config` num conteúdo canônico mínimo antes de qualquer git, rejeitando symlinks em
+  qualquer nível do `.git`, limpando variáveis `GIT_*` do ambiente e mantendo o lock do
+  `session.lock` durante todo o restore/salvar fechado. A reauditoria achou que o antigo
+  `versoes-empty-config` dentro do mundo ainda servia de `GIT_CONFIG_GLOBAL` no caminho de
+  `listSnapshots`; fechado em `f8b992f` usando um arquivo vazio em `java.io.tmpdir`, fora do
+  mundo (`EMPTY_CONFIG_FILE`), e o delta adversarial fechou `GIT_CONFIG_PARAMETERS`/extras,
+  `createEmptyConfigFile` fora do mundo, teste de lock com processo filho real (`LockHolder`),
+  fixture dentro do `@TempDir` e truncamento por largura (`VersionText.fit`) nas telas.
 - **CI**: `7ecee3e` (`CI Private Files`, `Pack`, `Mod` verdes; runs `52544600803`,
   `52544601381`, `52544601544`), `15259c2` (run `Mod` `52546238590`), `d505220` (`52548394951`),
   `9ae294f` (`52550553318`), `a0b5321` (`52554510871`), `0a6bf1d` (`52555039965`), `abbf3c3`
-  (`52555643577`), `697728f` (`52556350470`) e `43bc956` (27 testes, runs `52556659170` Mod,
-  `52556658948` Pack, `52556658925` guard): verdes, artefato `versoes-jar`.
+  (`52555643577`), `697728f` (`52556350470`), `43bc956` (`52556659170`), `5b51f4c`
+  (`52556911107`) e `f8b992f` (30 testes, runs `52557664052` Mod, `52557664186` Pack,
+  `52557664139` guard): verdes, artefato `versoes-jar`.
 - **Não verificado**: P-06 (execução real no Minecraft/Prism 12, consistência durante save,
   tempo em mundo real, fluxo de pausa → tela de espera → servidor); P-07 (tamanho/GC/locks).
   Restore no menu de pausa sem sair do mundo ficou fora; o restore hoje é na tela inicial

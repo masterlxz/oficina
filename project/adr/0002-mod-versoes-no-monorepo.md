@@ -45,7 +45,8 @@ Busca de pronto (passo 0) em 2026-12-29:
   `objects/info/alternates` ausentes e `versoes-hooks` vazio). Antes de qualquer comando, o
   `.git/config` é regravado num conteúdo canônico mínimo (só `[core]`, `[user]`, `[commit]`),
   inclusive contra config com BOM; `.git` estranho ou symlink é recusado. Todo comando roda com
-  ambiente `GIT_CONFIG_GLOBAL=<vazio do mod>`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_ATTR_NOSYSTEM=1` e
+  ambiente `GIT_CONFIG_GLOBAL=<arquivo vazio em java.io.tmpdir, fora do mundo>`,
+  `GIT_CONFIG_NOSYSTEM=1`, `GIT_ATTR_NOSYSTEM=1` e
   `-c core.hooksPath=<dir vazio do mod> -c core.worktree=<mundo> -c core.fsmonitor=false
   -c core.excludesFile=<exclude do mod> -c core.attributesFile=<vazio>
   -c core.protectNTFS=true -c core.protectHFS=true`, e o commit usa `--no-verify`; hooks/filtros
@@ -105,7 +106,7 @@ Busca de pronto (passo 0) em 2026-12-29:
 ## Não verificado
 
 - Execução real no Minecraft/Prism 12: `/versoes salvar`/`lista`, botões e telas não rodaram
-  dentro do jogo ainda; a cobertura do CI é compilação + 16 testes JUnit do núcleo/telas
+  dentro do jogo ainda; a cobertura do CI é compilação + 30 testes JUnit do núcleo/telas
   auxiliares com mundo falso.
 - Consistência dos arquivos do mundo durante o commit e tempo em mundo real; pausa de saves
   automáticos via mixin (o desenho síncrono na thread do servidor não precisou dela até aqui).
