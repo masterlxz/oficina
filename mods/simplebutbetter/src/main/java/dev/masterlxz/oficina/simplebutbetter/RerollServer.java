@@ -44,6 +44,7 @@ public final class RerollServer {
 			return;
 		}
 		if (!canReroll(villager)) {
+			LAST_REROLL_TICK.put(player, level.getGameTime());
 			return;
 		}
 		long nowTick = level.getGameTime();
