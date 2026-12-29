@@ -263,6 +263,7 @@ class SnapshotStoreTest {
 		assertTrue(snapshots.stream().allMatch(snapshot -> snapshot.message().length() <= SnapshotStore.MAX_NAME_LENGTH));
 		assertTrue(snapshots.get(0).message().startsWith("Volta para: "));
 		assertTrue(snapshots.get(1).message().startsWith("Antes de voltar para "));
+		assertEquals(longName, snapshots.get(2).message());
 		assertEquals("mundo", read(worldDir.resolve("level.dat")));
 	}
 

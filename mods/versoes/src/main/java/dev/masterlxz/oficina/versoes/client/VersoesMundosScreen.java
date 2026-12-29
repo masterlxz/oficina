@@ -13,7 +13,7 @@ import java.util.List;
 
 /** Lista os mundos da pasta saves para escolher um e abrir o histórico de versões. */
 public final class VersoesMundosScreen extends Screen {
-	private static final int PER_PAGE = 8;
+	private static final int PER_PAGE = 5;
 	private final Screen parent;
 	private final Path savesDir;
 	private List<WorldFolders.World> worlds = List.of();

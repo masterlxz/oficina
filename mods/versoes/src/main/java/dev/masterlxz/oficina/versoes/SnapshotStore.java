@@ -32,7 +32,7 @@ public final class SnapshotStore {
 	static final String MARKER_CONTENT = "oficina-versoes\n";
 	private static final String BACKUP_PREFIX = "Antes de voltar para ";
 	private static final String RESTORE_PREFIX = "Volta para: ";
-	private static final long GIT_TIMEOUT_SECONDS = 120;
+	private static final long GIT_TIMEOUT_SECONDS = 600;
 	private static final Set<String> ALLOWED_CONFIG_SECTIONS = Set.of("[core]", "[user]", "[commit]");
 
 	private final Path worldDir;
