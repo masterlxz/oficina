@@ -1,0 +1,81 @@
+# 0002: Mod `versoes` no monorepo, com git do sistema e versões dentro do mundo
+
+**Data:** 2026-12-29. **Status:** aprovado pelo dono (2026-12-29, "pode seguir com as
+recomendações", "pode sim nas duas"). Ajusta o ADR 0001 e o SPEC: mods próprios saem do
+"fora de escopo" e passam a viver em `mods/<id>/` no mesmo repositório.
+
+## Contexto
+
+O dono sempre quis uma tela dentro do Minecraft para versionar mundos: guardar versões com nome,
+ver a linha do tempo e voltar a uma versão antiga, usando termos simples e sem branches. Já houve
+um protótipo no `mcgit` (launcher em Rust: git do sistema, `.git` dentro de `saves/<mundo>/`,
+restore não destrutivo que recusa com o mundo aberto, benchmark de 40 MB mostrando que objetos
+soltos crescem ~5,3 MB por snapshot e `git gc --aggressive` volta ao tamanho de ~1). O dono quer
+tudo no mesmo repositório do `oficina`, sem repo novo.
+
+Busca de pronto (passo 0) em 2026-12-29:
+- **FastBack** (`pcal43/mc-fastback`, GPL-2.0, 228 mil downloads, Fabric 26.4.1 ativo): backup
+  incremental com Git e JGit/git nativo dentro de `saves/<mundo>/.git`, comandos `/backup ...`.
+  Usa `git` e `git-lfs` nativos desde 0.17.1 (diz que JGit era "muito menos performático" e
+  "unreliable"), pausa saves automáticos via mixin durante o `git add`, e o restore sempre cria
+  um mundo novo. Não tem tela (roadmap). GPL impede copiar código para o nosso MIT.
+- **Ignis** (MIT, comandos/commits/branches) só até 1.21.1; **GitMC** (MIT) só 26.1;
+  **ChronoVault** só NeoForge 1.21.1; **AposaBackup** só até 26.2.
+- Veredito: **criar** (aprendizado assumido + UX que nenhum pronto cobre em 26.4.1/MIT: tela,
+  termos didáticos, voltar no mesmo mundo).
+
+## Decisão
+
+- **Layout:** mod em `mods/versoes/` (Gradle + Fabric Loom `1.20.2`, Java 25, Minecraft 26.4.1,
+  Fabric loader 0.20.1, Fabric API `0.170.1+26.4.1`, mod id `versoes`). CI pelo workflow
+  `mod.yml`: job `versoes` só leitura, actions fixadas por SHA, testa/compila e sobe o jar como
+  artefato `versoes-jar` (retenção de 7 dias). O jar não entra no pack/Pages agora: é baixado e
+  copiado à mão para `mods/` da instância no Prism.
+- **Modelo de versões:** linear, sem branches/merge; cada versão é um commit com o nome escolhido
+  como mensagem. Termos para o jogador: "Versão", "Linha do tempo", "Guardar versão agora",
+  "Voltar para esta versão". Versão só manual por enquanto (sem snapshot automático).
+- **Git:** binário `git` do sistema via `ProcessBuilder` (sem shell, argumentos em lista), não
+  JGit. Repositório dentro de `saves/<mundo>/.git`, identidade local
+  `oficina-versoes <versoes@localhost>`, `commit.gpgsign=false`, `core.autocrlf=false`,
+  `core.filemode=false`; `session.lock` excluído em `.git/info/exclude` (não vira commit).
+  Nome da versão validado antes de criar o repositório (não vazio, uma linha, até 200 caracteres).
+- **Snapshot:** no esqueleto, `/versoes salvar <nome>` chama `saveEverything(false, true, true)` e
+  roda o git na thread do servidor (o jogo congela durante o commit); a pausa de saves
+  automáticos via mixin e o trabalho em background ficam para a próxima fatia.
+- **Restore (decisão do dono, a implementar):** salva a versão atual como segurança, sai para o
+  título, aplica os arquivos antigos e reabre o mesmo mundo. Pode começar sem o auto-reabrir, só
+  avisando para abrir o mundo de novo.
+- **Comando:** `/versoes`, `/versoes salvar <nome>`, `/versoes lista`, registrado só quando a
+  seleção inclui o servidor integrado (`selection.includeIntegrated`), ou seja, singleplayer.
+
+## Alternativas descartadas
+
+- **Repositório separado do mod (ADR 0001 original):** o dono quis tudo no mesmo repo; o monorepo
+  mantém o pack e o mod versionados juntos.
+- **JGit embutido:** evidência do FastBack contra (desempenho/confiabilidade) e jar maior; o dono
+  tem git no PC. Fica para reavaliar se o mod for distribuído a quem não usa git.
+- **Branches/merge:** UX esquisita para mundos; o dono preferiu só a linha única.
+- **Histórico fora de `saves/<mundo>/`:** exige metadado externo/UUID e cria repo órfão ao apagar
+  o mundo; dentro da pasta o histórico viaja junto com cópia/backup do mundo.
+- **Integrar no pack/Pages agora:** `tools/compose.py` só aceita `.pw.toml` de `cdn.modrinth.com`;
+  mudar esse contrato é etapa separada com revisão de segurança (ou publicar no Modrinth).
+- **Já usar um mod pronto (FastBack):** GPL-2.0, só comandos e restore em mundo novo; não cobre a
+  UX pedida nem serve para aprender/copiar como MIT.
+
+## Consequências
+
+- O `git` precisa estar no `PATH` do processo do Minecraft. Se um dia o mod for distribuído para
+  quem não tem git, reavaliar (JGit ou exigir git documentado).
+- O `mod.yml` é um workflow novo; o check `versoes` não é obrigatório na ruleset `protect-main`
+  até decisão do dono.
+- `SPEC.md` e `OVERVIEW.md` passam a citar `mods/versoes/`; integração no pack/Pages e no
+  Modrinth fica pendente de decisão.
+- A thread do servidor bloqueia durante `git add/commit` no esqueleto; em mundo grande isso vira
+  congelamento perceptível até a próxima fatia (pausa de saves + background).
+
+## Não verificado
+
+- Execução real no Minecraft/Prism 12: `/versoes salvar`/`lista` não rodaram dentro do jogo ainda.
+- Consistência dos arquivos do mundo durante o commit e tempo em mundo real (só testes de unidade
+  com um mundo falso no CI).
+- Tela, `Linha do tempo` visual, restore e pausa de saves automáticos (não implementados).

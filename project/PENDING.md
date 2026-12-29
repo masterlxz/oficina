@@ -1,6 +1,6 @@
 # Pendências do projeto
 
-> Última atualização: 2026-12-29 (Sessão 1)
+> Última atualização: 2026-12-29 (Sessão 2)
 
 | ID | Item | Origem | Status |
 |---|---|---|---|
@@ -9,3 +9,4 @@
 | P-03 | Comportamento do `packwiz-installer-bootstrap` ao migrar Minecraft/loader no `mmc-pack.json` (diálogo de confirmação do Prism) não foi medido nesta instalação; a leitura da v0.5.14 mostra o diálogo e a escrita após confirmação. | Sessão 1 | Aberta |
 | P-04 | Resource pack nosso como pasta (sem zip) é indexado pelo packwiz e carregado pelo Minecraft: não medido ainda; entra quando existir o primeiro módulo `visual`. | Sessão 1 | Aberta |
 | P-05 | Migração para uma versão futura do Minecraft (`versions/<nova>/`) ainda não exercitada; o build já publica todas as versões encontradas. | Sessão 1 | Aberta |
+| P-06 | Mod `versoes` (`mods/versoes/`) só foi compilado e testado com mundo falso no CI: `/versoes salvar`/`lista` no Minecraft/Prism 12 real, consistência dos arquivos durante o save/commit e tempo em mundo real não foram medidos; a primeira versão faz `saveEverything` + git síncrono na thread do servidor (congela o jogo) e ainda faltam tela, restore e pausa de saves automáticos. | Sessão 2 | Aberta |

@@ -2,6 +2,34 @@
 
 > Mais recente no topo.
 
+### 2026-12-29 — Sessão 2 (mod `versoes`: esqueleto com `/versoes` e núcleo git)
+
+- **Pedido**: tela no Minecraft para versionar mundos (guardar versões com nome, ver linha do
+  tempo, voltar a uma versão antiga), com termos simples e sem branches; o dono quer tudo no
+  mesmo repositório do `oficina`; já houve protótipo no `mcgit` (launcher Rust).
+- **Decisões do dono**: tudo no monorepo (`mods/versoes/`), sem repo novo; git do sistema em vez
+  de JGit (evidência do FastBack: JGit menos performático/confiável); versões dentro de
+  `saves/<mundo>/.git`; restore = salvar a versão atual, sair pro título, restaurar, reabrir o
+  mesmo mundo; versões manuais primeiro; CI novo `mod.yml` autorizado; jar copiado à mão para o
+  Prism até decidir a distribuição pelo pack/Modrinth. ADR 0002.
+- **Busca de pronto**: FastBack (Fabric 26.4.1, GPL-2.0, 228 mil downloads, comandos, exige
+  git+git-lfs, restore em mundo novo, sem tela) é referência de comportamento, não de código;
+  Ignis/GitMC/ChronoVault/AposaBackup não cobrem 26.4.1 ou o caso. Veredito: criar (aprendizado
+  + UX).
+- **Feito** (branch `mod-versoes-esqueleto`, PR #4 em rascunho): `mods/versoes/` com
+  Gradle/Fabric Loom 1.20.2, Java 25, MC 26.4.1 + Fabric 0.20.1 + Fabric API `0.170.1+26.4.1`;
+  `SnapshotStore` (init, commit nomeado, lista, `session.lock` fora do índice, identidade local,
+  validação do nome), `VersoesCommand` (`/versoes salvar <nome>`, `/versoes lista`, só
+  `selection.includeIntegrated`) e 5 testes JUnit; workflow `Mod` (job `versoes`, leitura, actions
+  por SHA) testa/compila e sobe `versoes-jar`. `SPEC.md`/`OVERVIEW.md` ajustados; P-06 aberta.
+- **CI**: commit `7ecee3e` — `CI Private Files`, `Pack` e `Mod` verdes (runs `52544600803`,
+  `52544601381`, `52544601544`); artefato `versoes-jar` de 12.304 bytes. Commit de registro/test
+  logging repete.
+- **Não verificado**: P-06 (execução real no Minecraft/Prism 12, consistência durante save,
+  tempo em mundo real); tela, restore e pausa de saves automáticos ainda não existem.
+- **Fica**: baixar o artefato `versoes-jar` do run, copiar o jar para `mods/` da instância no
+  Prism e testar `/versoes salvar`/`/versoes lista` no singleplayer (fecha parte de P-06).
+
 ### 2026-12-29 — Sessão 1 (criação do projeto e pack inicial)
 
 - **Pedido**: criar projeto pessoal de Minecraft modular (mods/texturas em módulos no mesmo
