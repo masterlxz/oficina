@@ -51,8 +51,10 @@
   `9ae294f` (`52550553318`), `a0b5321` (`52554510871`), `0a6bf1d` (`52555039965`), `abbf3c3`
   (`52555643577`), `697728f` (`52556350470`), `43bc956` (`52556659170`), `5b51f4c`
   (`52556911107`), `f8b992f` (`52557664052`), `d04c3e0` (`52558175395`), `8a2a099`
-  (`52559321518`), `3cf361a` (`52559635430`) e `5aaa49f` (30 testes, runs `52564850325` Mod,
-  `52564850253` Pack, `52564850381` guard): verdes, artefato `versoes-jar` (48.497 bytes).
+  (`52559321518`), `3cf361a` (`52559635430`), `5aaa49f` (`52564850325`), `875383a`
+  (`52565357565`) e `189b2b6` (30 testes, runs `52567143725` Mod, `52567143643` Pack,
+  `52567143699` guard): verdes, artefato `versoes-jar` (51.689 bytes). `3debcb9` falhou no
+  compilador (sobrou um `StringArgumentType.getString`); corrigido em `189b2b6`.
 - **Teste real no Prism 12.0.0 (2026-12-29)**: primeiro a instância não tinha Fabric API
   (corrigido baixando `fabric-api-0.170.1+26.4.1.jar`); depois, clicar em Singleplayer travava
   na tela de carregamento. O `latest.log` mostrou `UnsupportedOperationException: Unsupported
@@ -60,9 +62,14 @@
   PermissionPredicates instead` no `CommandBox.convertNodePermissionCheck` ao carregar os
   comandos. Causa: a Fabric API 26.4.1 recusa `.requires(predicado comum)` no comando; corrigido
   em `5aaa49f` com `CommandAccess.allowed(...)` checado dentro de `help`/`save`/`list`
-  (`/versoes` continua só no singleplayer sozinho) e teste `CommandAccessTest`. O teste real
-  parou nesse ponto; o restante do fluxo (abrir mundo, salvar, listar, telas, voltar) ainda não
-  foi exercitado.
+  (`/versoes` continua só no singleplayer sozinho) e teste `CommandAccessTest`. Com o jar novo
+  (`4ce28f…`), o mesmo clique mostrou o segundo erro: `UnsupportedOperationException: Invalid
+  argument type: string()` em `SerializableArgument.castOrThrow` na linha
+  `Commands.argument("nome", StringArgumentType.greedyString())` — a Fabric API 26.4.1 rejeita
+  o argumento do Brigadier e exige o `StringArgument` do Minecraft. Corrigido em
+  `3debcb9`/`189b2b6` com `net.minecraft.commands.arguments.StringArgument.greedyString()` e
+  `context.getArgument("nome", String.class)`. O teste real parou nesses dois crashes; o
+  restante do fluxo (abrir mundo, salvar, listar, telas, voltar) ainda não foi exercitado.
 - **Não verificado**: P-06 (execução real no Minecraft/Prism 12, consistência durante save,
   tempo em mundo real, fluxo de pausa → tela de espera → servidor); P-07 (tamanho/GC/locks).
   Restore no menu de pausa sem sair do mundo ficou fora; o restore hoje é na tela inicial
