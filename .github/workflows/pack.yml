@@ -1,0 +1,82 @@
+name: Pack
+
+# Testa o compositor, monta o site do pack com packwiz (commit fixado) e
+# publica no GitHub Pages só na main. O job de teste não escreve no Pages;
+# o deploy é um job separado com pages: write e id-token: write.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pack-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Go (para montar o packwiz do commit fixado)
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.x'
+          cache: false
+
+      - name: Instalar packwiz fixado
+        run: go install github.com/packwiz/packwiz@170b22d785959dda5876b54b7f16e1b807a57fb6
+
+      - name: Testes do compositor
+        run: python3 -m unittest discover -s tools/tests -v
+
+      - name: Montar site (1)
+        run: python3 tools/compose.py build-all --packwiz "$(go env GOPATH)/bin/packwiz" --out _site
+
+      - name: Montar site (2) para conferir determinismo
+        run: python3 tools/compose.py build-all --packwiz "$(go env GOPATH)/bin/packwiz" --out _site2
+
+      - name: Conferir determinismo
+        run: diff -ru _site _site2
+
+      - name: Conferir URL e hashes do pack gerado
+        run: |
+          test -s _site/v/26.4.1/padrao/pack.toml
+          test -s _site/v/26.4.1/padrao/index.toml
+          grep -q 'file = "index.toml"' _site/v/26.4.1/padrao/pack.toml
+          grep -q 'hash = "' _site/v/26.4.1/padrao/pack.toml
+
+      - name: Upload do artefato do Pages
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy no GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
