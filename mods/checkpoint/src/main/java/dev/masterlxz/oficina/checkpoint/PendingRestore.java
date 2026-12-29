@@ -91,7 +91,7 @@ public record PendingRestore(String hash) {
 		}
 		String content = new String(bytes, StandardCharsets.UTF_8);
 		String[] lines = content.split("\n", -1);
-		if (lines.length != 3 || !lines[2].isEmpty() || !HEADER.equals(lines[0]) || !lines[1].startsWith(HASH_PREFIX)) {
+		if (lines.length != 3 || !lines[2].isEmpty() || !lines[1].startsWith(HASH_PREFIX)) {
 			throw new IllegalArgumentException("Invalid pending restore file.");
 		}
 		return Optional.of(new PendingRestore(lines[1].substring(HASH_PREFIX.length())));
