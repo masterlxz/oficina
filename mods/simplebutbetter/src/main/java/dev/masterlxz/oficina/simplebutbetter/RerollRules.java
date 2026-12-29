@@ -8,7 +8,7 @@ public final class RerollRules {
 	}
 
 	public static boolean withinCooldown(long nowTick, long lastRerollTick) {
-		return lastRerollTick >= 0 && nowTick - lastRerollTick < MIN_REROLL_INTERVAL_TICKS;
+		return lastRerollTick > 0 && nowTick - lastRerollTick < MIN_REROLL_INTERVAL_TICKS;
 	}
 
 	public static boolean canRerollVillager(boolean hasProfession, int level, int xp, boolean anyOfferUsed) {
