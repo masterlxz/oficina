@@ -362,13 +362,13 @@ url = "https://cdn.modrinth.com/data/abc/versions/xyz/sem.jar"
         self.assertBadMod(text, "extra")
 
     def test_filename_with_space_or_control_is_rejected(self) -> None:
-        for bad in ["a b.jar", "a\nb.jar", "a\tb.jar"]:
+        for bad in ["a b.jar", "a\\nb.jar", "a\\tb.jar"]:
             with self.subTest(filename=bad):
                 self.assertBadMod(mod_toml(filename=bad), "filename")
 
     def test_url_with_space_control_query_or_fragment_is_rejected(self) -> None:
         base = "https://cdn.modrinth.com/data/abc/versions/xyz/mod.jar"
-        for bad in [base + "?x=1", base + "#frag", " " + base, base + "\n", base[:-1] + " a.jar"]:
+        for bad in [base + "?x=1", base + "#frag", " " + base, base + "\\n", base[:-1] + " a.jar"]:
             with self.subTest(url=bad):
                 self.assertBadMod(mod_toml(url=bad), "url")
 
