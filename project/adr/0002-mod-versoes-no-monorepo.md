@@ -106,8 +106,12 @@ Busca de pronto (passo 0) em 2026-12-29:
 ## Não verificado
 
 - Execução real no Minecraft/Prism 12: `/versoes salvar`/`lista`, botões e telas não rodaram
-  dentro do jogo ainda; a cobertura do CI é compilação + 29 testes JUnit do núcleo/telas
-  auxiliares com mundo falso.
+  dentro do jogo ainda; a cobertura do CI é compilação + 30 testes JUnit do núcleo/telas
+  auxiliares com mundo falso. No primeiro teste real no Prism 12 (2026-12-29), clicar em
+  Singleplayer travava na tela de carregamento porque a Fabric API 26.4.1 recusa predicado
+  comum em `.requires` (o comando usava `.requires(VersoesCommand::onlySoloSingleplayer)`);
+  corrigido em `5aaa49f` trocando por `CommandAccess` checado nos handlers (`/versoes` segue
+  só no singleplayer sozinho). O teste real parou aí; o resto do fluxo não foi exercitado.
 - Consistência dos arquivos do mundo durante o commit e tempo em mundo real; pausa de saves
   automáticos via mixin (o desenho síncrono na thread do servidor não precisou dela até aqui).
 - O fluxo pausa → `TelaEsperaScreen` (não pausa) → `server.execute` → salvar/guardar no mundo
