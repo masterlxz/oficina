@@ -103,7 +103,7 @@ public final class TimelineUiState {
 			if (viewingMain()) {
 				return false;
 			}
-		} else if (!viewingMain() || selected < 0) {
+		} else if (selected < 0) {
 			return false;
 		}
 		confirm = kind;
