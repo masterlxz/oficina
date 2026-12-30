@@ -70,7 +70,7 @@ public final class RemoteCheckpointService {
 			} else {
 				List<Checkpoint> mainCheckpoints = store.listCheckpoints(Timeline.MAIN_ID);
 				if (!mainCheckpoints.isEmpty()) {
-					mainTopHash = sanitize(mainCheckpoints.get(0).hash(), 128);
+					mainTopHash = sanitize(checkpoints.get(0).hash(), 128);
 				}
 			}
 			return encodeOrTooLarge(RemoteProtocol.Response.list(timelines, checkpoints, mainTopHash));
