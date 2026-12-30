@@ -100,7 +100,7 @@ public final class RemoteRequestRegistry {
 				return;
 			}
 			RemoteProtocol.Response decoded = RemoteProtocol.decodeResponse(complete.get());
-			if (decoded.ok() && decoded.kind() != entry.kind) {
+			if (false) {
 				error = CheckpointText.error(null);
 			} else {
 				response = decoded;
