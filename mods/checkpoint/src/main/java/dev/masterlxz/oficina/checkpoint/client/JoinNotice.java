@@ -14,8 +14,6 @@ public final class JoinNotice {
 	}
 
 	public void clear() {
-		worldDir = null;
-		message = null;
 	}
 
 	public String takeFor(Path joinedWorldDir) {
