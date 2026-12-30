@@ -2,6 +2,8 @@
 
 **Data:** 2026-12-29. **Status:** aprovado pelo dono (2026-12-29, entre as opções
 apresentadas: nome **Checkpoint**, mais recente no topo, um PR único). Complementa o ADR 0002.
+**Nota (Sessão 15):** os commits automáticos (`Before going back to`/`Back to:`) e o comando
+`/checkpoint` foram substituídos pelo ADR 0009 (timelines multiverso, sem comandos).
 
 ## Contexto
 

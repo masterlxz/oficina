@@ -3,6 +3,9 @@
 **Data:** 2026-12-29. **Status:** aprovado pelo dono (2026-12-29: "pode seguir com a
 recomendação" + "gostei da A" + "pode seguir", com servidor Fabric 26.4.1 no Crafty, restore
 pelo botão Restart e uso restrito a quem tem cheats/op). Complementa os ADRs 0002 e 0003.
+**Nota (Sessão 15):** os comandos `/checkpoint` foram removidos na Fatia 1 do multiverso (ADR
+0009); `PendingRestore`/`CheckpointServer` ficam no código para a fatia do servidor dedicado
+(com tela remota, sem comandos).
 
 ## Contexto
 
