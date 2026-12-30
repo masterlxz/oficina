@@ -18,7 +18,6 @@ public final class CheckpointSaveFlow {
 				store.saveScreenshot(hash.get(), screenshot);
 			} catch (Throwable t) {
 				CheckpointMod.LOGGER.warn("Could not save the checkpoint screenshot for {}", hash.get(), t);
-				shotError = t;
 			}
 		}
 		if (shotError != null) {
