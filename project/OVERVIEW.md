@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-29 (Sessão 11)
+> Última atualização: 2026-12-29 (Sessão 12)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -25,7 +25,11 @@ Prism (P-13). Na Sessão 11 a estrutura foi preparada para receber outras versõ
 redesenho: coexistência de `versions/<mc>/` coberta por testes do compositor, receita de versão
 nova no README e alvo dos mods próprios (Minecraft/loader/Loom/Fabric API/Java) centralizado em
 `mods/<id>/gradle.properties` (expandido em `fabric.mod.json` e no mixin); a migração real segue
-em P-05.**
+em P-05. Na Sessão 12 entrou o módulo `visual` no perfil `padrao`: resource packs e shader
+pack referenciados por `.pw.toml` no Modrinth (resourcepacks/shaderpacks aceitos pelo
+compositor, ADR 0007), Faithful 64x, Isometric Cubic Sun & Moon, Low Fire, Low Shield, Fancy
+Items+/Fancy Glint+, Iris, LambDynamicLights e TrueLightFX Lite; Sodium subiu para o `core/`
+porque o Iris exige; ativação/ordem manual e FPS no Prism ficam em P-14.**
 
 ## O que é
 
@@ -87,6 +91,6 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
 
 ## Fora de escopo agora
 
-`.mrpack`, zip pronto de instância Prism, texturas nossas (módulo `visual`), outras versões do
+`.mrpack`, zip pronto de instância Prism, texturas próprias (resource pack nosso como pasta), outras versões do
 Minecraft; entregar o jar do `checkpoint` pelo pack ou Modrinth; restaurar direto pelo menu de
 pausa sem sair do mundo; hospedagem gerenciada/outro loader.

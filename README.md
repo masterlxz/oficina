@@ -8,9 +8,9 @@ GitHub Pages e sincronizado automaticamente pelo **Prism Launcher** antes de cad
 > 2026-12-29; primeiro uso no Prism ainda não verificado, P-01).
 
 O repositório guarda só o nosso conteúdo (listas de mods, configs e, quando houver, texturas).
-Os mods de terceiros não são copiados para cá: cada `.pw.toml` referencia o arquivo oficial no
-Modrinth com URL e hash. Este repositório é licenciado em MIT (`LICENSE`); cada mod mantém a
-sua própria licença.
+Mods, resource packs e shader packs de terceiros não são copiados para cá: cada `.pw.toml`
+referencia o arquivo oficial no Modrinth com URL e hash. Este repositório é licenciado em MIT
+(`LICENSE`); cada um mantém a própria licença.
 
 - Estado do projeto: [`project/OVERVIEW.md`](project/OVERVIEW.md)
 - Decisões: [`project/adr/`](project/adr/)
@@ -20,13 +20,19 @@ sua própria licença.
 
 | Parte | Conteúdo |
 |---|---|
-| `core/` | Sempre incluído: **Fabric API** `0.170.1+26.4.1` |
-| `modules/performance/` | **Sodium** `0.9.4+mc26.4`, **Lithium** `0.27.1+mc26.4`, **ImmediatelyFast** `1.18.1+26.4.1`, **FerriteCore** `9.0.0`, **BadOptimizations** `3.0.2` |
+| `core/` | Sempre incluído: **Fabric API** `0.170.1+26.4.1`, **Sodium** `0.9.4+mc26.4` (exigido pelo Iris no `visual`) |
+| `modules/performance/` | **Lithium** `0.27.1+mc26.4`, **ImmediatelyFast** `1.18.1+26.4.1`, **FerriteCore** `9.0.0`, **BadOptimizations** `3.0.2` |
 | `modules/qol/` | **ModMenu** `22.0.0-rc.3` (beta), **Placeholder API** `3.3.0+26.4`, **Mouse Tweaks** `26.4-2.32`, **Jade** `26.4.3`, **AppleSkin** `3.0.10+mc26.4` |
 | `modules/visual/` | **Iris** `1.12.5+26.4.1`, **LambDynamicLights** `4.14.1+26.4`; resource packs **Faithful 64x**, **Isometric Cubic Sun & Moon**, **Low Fire**, **Low Shield**, **Fancy Items+**, **Fancy Glint+**; shader **TrueLightFX Lite** `v5.7` |
 
 Perfil publicado agora: `padrao` = `performance` + `qol` + `visual`, em
 `versions/26.4.1/profiles/padrao.toml`.
+
+No jogo, os resource packs e o shader não são ativados automaticamente: ative os resource
+packs em *Options* → *Resource Packs*, nesta ordem (de cima para baixo, o de cima vence):
+**Fancy Items+**, **Fancy Glint+**, **Isometric Cubic Sun & Moon**, **Low Fire**,
+**Low Shield**, **Faithful 64x** (os cinco primeiros acima do Faithful). Em *Options* →
+*Video Settings* → *Shader Packs* (Iris), selecione **TrueLightFX Lite**.
 
 ## Jogar no Prism Launcher
 
@@ -201,8 +207,9 @@ Regras de módulo:
 - **Adicionar resource pack / shader pack:** crie `modules/<id>/resourcepacks/<slug>.pw.toml`
   ou `modules/<id>/shaderpacks/<slug>.pw.toml` com os mesmos campos, mas `filename` `.zip`
   (sem espaços) e URL/hash da versão do Modrinth. O packwiz/Prism baixam o zip; **ativar** o
-  resource pack e escolher o shader no Iris é manual no jogo. Para os contornos Fancy,
-  deixe-os acima do Faithful na lista de resource packs.
+  resource pack e escolher o shader no Iris é manual no jogo. Deixe todos os packs de ajuste
+  (Fancy Items+, Fancy Glint+, Isometric Cubic Sun & Moon, Low Fire, Low Shield) acima do
+  Faithful, com Fancy Items+ acima de Fancy Glint+.
 - **Montar localmente:** `python3 tools/compose.py build-all --packwiz <caminho-do-packwiz> --out _site`
   (Python 3.11+; o CI constrói o packwiz num commit fixado).
 - **Testes:** rodam no CI (`Pack`, job `test`) e localmente com
@@ -249,8 +256,9 @@ decisão a tomar quando houver demanda.
 
 ## Licença e créditos
 
-Código, configurações e conteúdo próprio deste repositório: MIT (`LICENSE`). Mods referenciados
-pertencem aos seus autores e são baixados das páginas oficiais no Modrinth; as licenças de cada
-mod continuam valendo. O [packwiz](https://github.com/packwiz/packwiz) (MIT) e o
+Código, configurações e conteúdo próprio deste repositório: MIT (`LICENSE`). Mods, resource
+packs e shader packs referenciados pertencem aos seus autores e são baixados das páginas
+oficiais no Modrinth; as licenças de cada um continuam valendo. O
+[packwiz](https://github.com/packwiz/packwiz) (MIT) e o
 [packwiz-installer-bootstrap](https://github.com/packwiz/packwiz-installer-bootstrap) (MIT) são
 ferramentas de terceiros usadas para montar e instalar o pack.

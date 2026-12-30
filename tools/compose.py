@@ -176,6 +176,10 @@ def validate_mod_toml(meta_path: Path, folder: str = "mods") -> tuple[str, str]:
         raise ComposeError(f"download.url sem caminho em {meta_path}")
     if parts.query or parts.fragment:
         raise ComposeError(f"download.url com query/fragment em {meta_path}")
+    if not parts.path.endswith(expected_ext):
+        raise ComposeError(
+            f"download.url precisa terminar em {expected_ext} em {meta_path}: {url!r}"
+        )
 
     update = data.get("update")
     if not isinstance(update, dict):
@@ -320,7 +324,7 @@ def _compose_selection(version_dir: Path, selected: list[str]) -> dict[str, Path
             raise ComposeError(f"módulo sem diretório: modules/{module_id}")
         add_tree(module_dir, f"modules/{module_id}")
 
-    jar_origins: dict[str, str] = {}
+    dest_origins: dict[str, str] = {}
     mod_origins: dict[str, str] = {}
     for rel in sorted(mapping):
         origin = origins[rel]
@@ -339,14 +343,25 @@ def _compose_selection(version_dir: Path, selected: list[str]) -> dict[str, Path
             filename, mod_id = validate_mod_toml(mapping[rel], folder)
             if mod_id in mod_origins:
                 raise ComposeError(
-                    f"mod {mod_id} repetido: {mod_origins[mod_id]} x {origin}"
+                    f"projeto {mod_id} repetido: {mod_origins[mod_id]} x {origin}"
                 )
             mod_origins[mod_id] = origin
-            if filename in jar_origins:
+            target = f"{folder}/{filename}"
+            if target in dest_origins:
                 raise ComposeError(
-                    f"arquivo de mod {filename} repetido: {jar_origins[filename]} x {origin}"
+                    f"arquivo {target} repetido: {dest_origins[target]} x {origin}"
                 )
-            jar_origins[filename] = origin
+            if target in mapping:
+                raise ComposeError(
+                    f"colisão de destino {target}: {origins[target]} x {origin}"
+                )
+            prefix = target + "/"
+            for other_rel in sorted(mapping):
+                if other_rel.startswith(prefix):
+                    raise ComposeError(
+                        f"colisão de destino {target}: {origins[other_rel]} x {origin}"
+                    )
+            dest_origins[target] = origin
         elif folder in {"mods", "shaderpacks"}:
             raise ComposeError(f"arquivo em {folder}/ precisa ser .pw.toml: {origin}")
         elif name.endswith(".jar"):

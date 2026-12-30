@@ -37,3 +37,7 @@
 - Estrutura multi-versão (Sessão 11): `versions/<mc>/` são independentes e o compositor publica
   todas em `/v/<mc>/<perfil>/`; alvo dos mods próprios em `mods/<id>/gradle.properties` (o
   workflow `Mod` fixa JDK 25/Gradle 9.9.4); passo a passo no README.
+- ADR 0007: módulo `visual` (resource packs e shader packs referenciados por `.pw.toml` no
+  Modrinth, `resourcepacks/`/`shaderpacks/` aceitos pelo compositor; Faithful 64x, Isometric
+  Cubic Sun & Moon, Low Fire/Low Shield, Fancy Items+/Fancy Glint+, Iris, LambDynamicLights,
+  TrueLightFX Lite); Sodium no `core/` porque o Iris exige; ativação/ordem manual (P-14).

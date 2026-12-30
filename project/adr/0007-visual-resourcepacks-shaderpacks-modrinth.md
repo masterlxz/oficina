@@ -27,8 +27,14 @@ arquivos nas pastas do jogo — ele não ativa resource packs nem escolhe shader
   Faithful 64x, Isometric Cubic Sun & Moon, Low Fire, Low Shield, Fancy Items+ e Fancy Glint+;
   `shaderpacks/` TrueLightFX Lite. Os nomes locais foram sanitizados (sem espaço) mantendo
   URL/hash/versão originais do Modrinth. O perfil `padrao` inclui `visual`.
+- O Iris exige Sodium (`sodium >=0.9.3-`); pela regra de módulo, o `sodium.pw.toml` saiu de
+  `modules/performance/` e subiu para `core/`, para `visual` continuar independente de
+  `performance`.
 - A ativação é manual no jogo (resource packs e shader no Iris); o packwiz só baixa os
-  arquivos. Os contornos Fancy devem ficar acima do Faithful na lista de resource packs.
+  arquivos. Ordem recomendada dos resource packs (cima vence): Fancy Items+ acima de Fancy
+  Glint+, ambos acima de Isometric Cubic Sun & Moon, Low Fire e Low Shield, e todos esses
+  acima do Faithful 64x (o Faithful traz texturas de sol/lua e fogo que, se ficar por cima,
+  sobrescreve os ajustes).
 
 ## Alternativas descartadas
 
@@ -50,7 +56,8 @@ arquivos nas pastas do jogo — ele não ativa resource packs nem escolhe shader
 
 ## Não verificado
 
-- Desempenho real dos shaders/texturas no Prism do notebook, ativação manual e ordem dos
-  resource packs (P-14).
-- Que `packwiz refresh` gera `metafile` para os metadados novos: o CI `Pack` monta o site duas
-  vezes com o packwiz fixado.
+- Desempenho real dos shaders/texturas no Prism do notebook, ativação manual, ordem dos
+  resource packs e download dos zips pelo `packwiz-installer` (P-14).
+- O `_verify_built_pack` exige `metafile = true` para todo `.pw.toml` no índice e o CI `Pack`
+  verde já provou que `packwiz refresh` gera isso para `resourcepacks/` e `shaderpacks/`; o
+  que segue não medido é o instalador baixar/instalar os arquivos e o jogo carregar.
