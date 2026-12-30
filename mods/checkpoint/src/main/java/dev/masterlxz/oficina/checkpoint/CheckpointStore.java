@@ -125,7 +125,6 @@ public final class CheckpointStore {
 	 */
 	public void saveScreenshot(String fullHash, byte[] png) {
 		String hash = validateCommitHash(fullHash);
-		validatePng(png);
 		lock.lock();
 		try {
 			Path dotGit = requireRepo();
