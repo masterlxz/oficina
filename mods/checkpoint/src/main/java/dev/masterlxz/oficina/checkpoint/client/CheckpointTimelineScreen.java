@@ -23,6 +23,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 
 /**
  * Checkpoint screen: tabs for Main and side timelines, a vertical timeline of
@@ -627,25 +628,24 @@ public final class CheckpointTimelineScreen extends Screen {
 		}
 		state.cancelConfirm();
 		busy = true;
-		message = "Going back to \"" + CheckpointText.truncate(target.message(), 50) + "\"...";
+		message = CheckpointText.goingBack(target.message());
 		messageError = false;
 		rebuildWidgets();
 		Minecraft client = this.minecraft;
+		if (!worldClosed) {
+			startInWorldAction(client, message,
+					() -> CheckpointText.restoreResult(target.message(),
+							new CheckpointStore(worldDir).restoreCheckpoint(target.hash())),
+					"Could not go back: ");
+			return;
+		}
 		try {
 			Thread.ofVirtual().start(() -> {
 				String result;
 				boolean error = false;
 				try {
 					RestoreResult restored = new CheckpointStore(worldDir).restoreCheckpoint(target.hash());
-					String shownName = CheckpointText.truncate(target.message(), 60);
-					if (restored.alreadyAtTarget()) {
-						result = "The world is at checkpoint \"" + shownName + "\".";
-					} else if (restored.savedTimelineName().isPresent()) {
-						result = "World is back at \"" + shownName + "\". The previous Main timeline was kept as \""
-								+ CheckpointText.truncate(restored.savedTimelineName().get(), 60) + "\".";
-					} else {
-						result = "World is back at \"" + shownName + "\".";
-					}
+					result = CheckpointText.restoreResult(target.message(), restored);
 				} catch (Throwable t) {
 					CheckpointMod.LOGGER.error("Failed to go back the world to checkpoint {}", target.hash(), t);
 					error = true;
@@ -678,10 +678,17 @@ public final class CheckpointTimelineScreen extends Screen {
 		}
 		state.cancelConfirm();
 		busy = true;
-		message = "Switching to \"" + CheckpointText.truncate(timeline.name(), 50) + "\"...";
+		message = CheckpointText.switchingTo(timeline.name());
 		messageError = false;
 		rebuildWidgets();
 		Minecraft client = this.minecraft;
+		if (!worldClosed) {
+			startInWorldAction(client, message,
+					() -> CheckpointText.switchResult(timeline.name(),
+							new CheckpointStore(worldDir).switchTimeline(timeline.id()).savedTimelineName()),
+					"Could not switch timeline: ");
+			return;
+		}
 		try {
 			Thread.ofVirtual().start(() -> {
 				String result;
@@ -710,6 +717,19 @@ public final class CheckpointTimelineScreen extends Screen {
 			CheckpointMod.LOGGER.error("Could not start switching to timeline {}", timeline.id(), t);
 			busy = false;
 			message = "Could not start switching timeline: " + CheckpointText.error(t);
+			messageError = true;
+			rebuildWidgets();
+		}
+	}
+
+	private void startInWorldAction(Minecraft client, String waitingMessage,
+			Callable<String> action, String errorPrefix) {
+		try {
+			InWorldTimelineFlow.leaveAndRun(client, worldDir, waitingMessage, action, errorPrefix);
+		} catch (Throwable t) {
+			CheckpointMod.LOGGER.error("Could not leave the world in {}", worldDir, t);
+			busy = false;
+			message = errorPrefix + CheckpointText.error(t);
 			messageError = true;
 			rebuildWidgets();
 		}
@@ -780,12 +800,7 @@ public final class CheckpointTimelineScreen extends Screen {
 	private String confirmPrompt(TimelineUiState.Confirm confirm, Timeline viewed) {
 		Checkpoint selectedCheckpoint = selectedCheckpoint();
 		if (confirm == TimelineUiState.Confirm.RESTORE && selectedCheckpoint != null) {
-			String prompt = "Go back to checkpoint \"" + CheckpointText.truncate(selectedCheckpoint.message(), 50)
-					+ "\"? Unsaved changes will be discarded.";
-			if (state.selected() > 0) {
-				prompt += " The current Main timeline will be kept as a side timeline.";
-			}
-			return prompt;
+			return CheckpointText.restoreConfirm(selectedCheckpoint.message(), state.selected() > 0, !worldClosed);
 		}
 		if (confirm == TimelineUiState.Confirm.DELETE && selectedCheckpoint != null) {
 			return CheckpointText.deleteConfirm(selectedCheckpoint.message(), state.selected() + 1, checkpoints.size());
@@ -817,10 +832,6 @@ public final class CheckpointTimelineScreen extends Screen {
 		if (message != null) {
 			drawWrapped(graphics, message, 24, 30, width - 48, 2,
 					messageError ? CheckpointColors.RED : CheckpointColors.GRAY);
-		} else if (!worldClosed) {
-			drawWrapped(graphics,
-					"Leave the world to go back or switch timelines. Renaming and deleting commits work while playing.",
-					24, 30, width - 48, 2, CheckpointColors.GRAY);
 		} else if (loaded && !checkpoints.isEmpty()) {
 			String hint = state.viewingMain()
 					? "Newest checkpoint of Main is on top. Going back keeps the old top as a side timeline and discards unsaved changes."

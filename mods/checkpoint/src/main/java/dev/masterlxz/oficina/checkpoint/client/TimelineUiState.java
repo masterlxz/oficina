@@ -119,7 +119,7 @@ public final class TimelineUiState {
 	}
 
 	public boolean canGoBack() {
-		return false;
+		return viewingMain() && selected >= 0 && confirm == Confirm.NONE;
 	}
 
 	public boolean canDelete() {
@@ -127,7 +127,7 @@ public final class TimelineUiState {
 	}
 
 	public boolean canSwitch() {
-		return false;
+		return !viewingMain() && confirm == Confirm.NONE;
 	}
 
 	public boolean canRename() {

@@ -151,8 +151,9 @@ class CheckpointTextTest {
 				CheckpointText.goingBack("Before the house"));
 		assertEquals("Switching to \"Timeline 1\"...",
 				CheckpointText.switchingTo("Timeline 1"));
-		assertEquals("Going back to \"" + shown + "\"...", CheckpointText.goingBack(longName));
-		assertEquals("Switching to \"" + shown + "\"...", CheckpointText.switchingTo(longName));
+		String shown50 = "A".repeat(49) + "…";
+		assertEquals("Going back to \"" + shown50 + "\"...", CheckpointText.goingBack(longName));
+		assertEquals("Switching to \"" + shown50 + "\"...", CheckpointText.switchingTo(longName));
 	}
 
 	@Test
