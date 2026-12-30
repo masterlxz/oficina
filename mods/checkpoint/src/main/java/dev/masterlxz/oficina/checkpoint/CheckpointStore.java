@@ -166,21 +166,15 @@ public final class CheckpointStore {
 	 */
 	public Optional<byte[]> readScreenshot(String fullHash) {
 		String hash = validateCommitHash(fullHash);
-		lock.lock();
-		try {
-			Path dotGit = worldDir.resolve(".git");
-			if (!Files.exists(dotGit, LinkOption.NOFOLLOW_LINKS)) {
-				return Optional.empty();
-			}
-			validateAndSanitizeOwnRepo(dotGit);
-			Path dir = screenshotsDir(dotGit, false);
-			if (!Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
-				return Optional.empty();
-			}
-			return Optional.ofNullable(readScreenshotFile(dir, hash));
-		} finally {
-			lock.unlock();
+		ScreenshotBatch batch = readScreenshots(List.of(hash));
+		Throwable error = batch.errors().get(hash);
+		if (error instanceof RuntimeException runtime) {
+			throw runtime;
 		}
+		if (error != null) {
+			throw new GitException("Could not read the checkpoint screenshot: " + error.getMessage(), error);
+		}
+		return Optional.ofNullable(batch.screenshots().get(hash));
 	}
 
 	/**

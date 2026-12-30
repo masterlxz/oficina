@@ -23,6 +23,9 @@ public final class TimelineLayout {
 	public static final int THUMB_HEIGHT = 18;
 	public static final int THUMB_RIGHT_MARGIN = 4;
 	public static final int THUMB_GAP = 4;
+	public static final int TEXT_LEFT_PADDING = 8;
+	public static final int TEXT_RIGHT_PADDING = 8;
+	public static final int MIN_TEXT_WIDTH = 20;
 
 	private TimelineLayout() {
 	}
@@ -114,7 +117,7 @@ public final class TimelineLayout {
 	}
 
 	public static boolean fitsThumbnail(int screenWidth) {
-		return thumbnailX(screenWidth) - THUMB_GAP >= CARD_LEFT + 8 + 20;
+		return thumbnailX(screenWidth) - THUMB_GAP >= CARD_LEFT + TEXT_LEFT_PADDING + MIN_TEXT_WIDTH;
 	}
 
 	public static int thumbnailX(int screenWidth) {
@@ -128,7 +131,7 @@ public final class TimelineLayout {
 	public static int textMaxWidth(int screenWidth, boolean hasThumbnail) {
 		int right = hasThumbnail && fitsThumbnail(screenWidth)
 				? thumbnailX(screenWidth) - THUMB_GAP : cardRight(screenWidth);
-		return Math.max(20, right - (CARD_LEFT + 8) - 8);
+		return Math.max(MIN_TEXT_WIDTH, right - (CARD_LEFT + TEXT_LEFT_PADDING) - TEXT_RIGHT_PADDING);
 	}
 
 	public static int hitTest(int screenWidth, int count, int page, double mouseX, double mouseY) {

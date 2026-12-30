@@ -906,7 +906,7 @@ public final class CheckpointTimelineScreen extends Screen {
 			ScreenshotTexture screenshot = screenshotTextures.get(checkpoint.hash());
 			Identifier thumbnail = screenshot != null && TimelineLayout.fitsThumbnail(width)
 					? screenshot.id() : null;
-			int textLeft = cardLeft + 8;
+			int textLeft = cardLeft + TimelineLayout.TEXT_LEFT_PADDING;
 			int textMaxWidth = TimelineLayout.textMaxWidth(width, thumbnail != null);
 			if (thumbnail != null) {
 				graphics.blit(GuiPipeline.TEXTURED, thumbnail,

@@ -821,8 +821,10 @@ class CheckpointStoreTest {
 		String bad = store.saveCheckpoint("Bad").orElseThrow();
 		write(screenshotFile(bad), "not a png");
 
-		CheckpointStore.ScreenshotBatch batch = store.readScreenshots(List.of(good, bad));
+		CheckpointStore.ScreenshotBatch batch = store.readScreenshots(List.of(bad, good));
 
+		assertEquals(1, batch.screenshots().size());
+		assertEquals(1, batch.errors().size());
 		assertTrue(batch.screenshots().containsKey(good));
 		assertArrayEquals(pngBytes("good"), batch.screenshots().get(good));
 		assertFalse(batch.screenshots().containsKey(bad));
