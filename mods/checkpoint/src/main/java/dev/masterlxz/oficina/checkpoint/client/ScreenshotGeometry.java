@@ -17,7 +17,7 @@ public final class ScreenshotGeometry {
 		long targetScaled = (long) imageHeight * targetWidth;
 		int cropWidth = imageWidth;
 		int cropHeight = imageHeight;
-		if (imageScaled > targetScaled) {
+		if (imageScaled < targetScaled) {
 			cropWidth = (int) Math.max(1, Math.min(imageWidth,
 					Math.round((double) imageHeight * targetWidth / targetHeight)));
 		} else if (imageScaled < targetScaled) {
