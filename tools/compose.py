@@ -47,6 +47,7 @@ ALLOWED_DOWNLOAD_KEYS = frozenset({"hash-format", "hash", "url"})
 ALLOWED_UPDATE_KEYS = frozenset({"modrinth"})
 ALLOWED_MODRINTH_KEYS = frozenset({"mod-id", "version"})
 OUT_MARKER = ".oficina-site"
+MAX_MOD_METADATA_BYTES = 1024 * 1024
 
 
 class ComposeError(Exception):
@@ -469,7 +470,15 @@ def _discover_profiles(version_dir: Path) -> list[Path]:
     return profile_paths
 
 
-def validate_all(repo_root: Path) -> list[str]:
+def validate_own_mod_jar(mod_id: str, jar_path: Path) -> str:
+    return Path(jar_path).name
+
+
+def parse_mod_jars(raw_args: list[str]) -> dict[str, Path]:
+    return {}
+
+
+def validate_all(repo_root: Path, mod_jars: dict[str, Path] | None = None) -> list[str]:
     """Valida core sozinho, core + cada módulo e cada perfil, sem rodar packwiz."""
     checks: list[str] = []
     for version_dir in _discover_versions(repo_root):
@@ -599,7 +608,12 @@ def build_modules(version_dir: Path, module_ids: list[str], out_dir: Path, packw
     return _build_files(version_dir, files, out_dir, packwiz)
 
 
-def build_all(repo_root: Path, packwiz: str, out_root: Path) -> list[Path]:
+def build_all(
+    repo_root: Path,
+    packwiz: str,
+    out_root: Path,
+    mod_jars: dict[str, Path] | None = None,
+) -> list[Path]:
     output_root = check_out_dir(repo_root, out_root)
     validate_all(repo_root)
     versions = _discover_versions(repo_root)
@@ -649,11 +663,19 @@ def main(argv: list[str] | None = None, repo_root: Path | None = None) -> int:
     build = subparsers.add_parser("build-all", help="monta todas as versões/perfis")
     build.add_argument("--packwiz", required=True, help="caminho do binário packwiz")
     build.add_argument("--out", required=True, help="diretório de saída do site")
+    build.add_argument(
+        "--mod-jar",
+        action="append",
+        default=[],
+        metavar="ID=CAMINHO",
+        help="jar de mod próprio (mods/<id>/) para incluir no pack",
+    )
     args = parser.parse_args(argv)
 
     root = repo_root if repo_root is not None else Path(__file__).resolve().parents[1]
     try:
-        built = build_all(root, args.packwiz, Path(args.out))
+        mod_jars = parse_mod_jars(args.mod_jar)
+        built = build_all(root, args.packwiz, Path(args.out), mod_jars=mod_jars)
     except ComposeError as exc:
         print(f"erro: {exc}", file=sys.stderr)
         return 2
