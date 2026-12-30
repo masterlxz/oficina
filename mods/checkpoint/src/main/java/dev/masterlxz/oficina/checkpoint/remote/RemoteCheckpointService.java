@@ -92,7 +92,6 @@ public final class RemoteCheckpointService {
 		}
 		try {
 			if (saveWorld != null) {
-				saveWorld.run();
 			}
 			Optional<String> hash = new CheckpointStore(worldDir).saveCheckpoint(name);
 			return encodeOrTooLarge(RemoteProtocol.Response.save(hash.orElse(null)));
