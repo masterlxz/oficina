@@ -171,7 +171,7 @@ public final class CheckpointStore {
 				throw new GitException("Could not apply checkpoint \"" + target.message()
 						+ "\"; the world may be partially updated. Check the world folder before opening the game.", e);
 			}
-			return new RestoreResult(target, true, Optional.empty());
+			return new RestoreResult(target, false, Optional.empty());
 		}
 		Path dotGit = worldDir.resolve(".git");
 		List<SideTimeline> sides = loadSideTimelines();
