@@ -143,13 +143,7 @@ public final class RemoteRequestRegistry {
 				continue;
 			}
 			assembler.cancel(requestId);
-			try {
-				entry.callback.accept(null, CheckpointText.error(null));
-			} catch (RuntimeException e) {
-				if (failure == null) {
-					failure = e;
-				}
-			}
+			entry.callback.accept(null, CheckpointText.error(null));
 		}
 		if (failure != null) {
 			throw failure;
