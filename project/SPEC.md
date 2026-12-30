@@ -62,5 +62,7 @@ abertura; pedidos de mudança são feitos pelo chat e viram edições no reposit
   `modules/` e `profiles/` (passo a passo no `README.md`); o build publica todas as versões
   existentes.
 - **Mod próprio:** o alvo (Minecraft, loader, Loom, Fabric API e Java) fica em
-  `mods/<id>/gradle.properties` e é expandido em `fabric.mod.json`/mixin no build; o workflow
-  `Mod` testa e compila o alvo declarado.
+  `mods/<id>/gradle.properties` e é expandido em `fabric.mod.json`/mixin no build. O workflow
+  `Mod` fixa hoje JDK 25 e Gradle 9.9.4 em `.github/workflows/mod.yml`; `java_version` maior
+  que 25 ou um `loom_version` que peça outro Gradle exige atualizar o workflow (com aprovação
+  do dono).

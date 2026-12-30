@@ -27,11 +27,11 @@
 - **Revisões**: `adversarial-reviewer` do diff
   (`/tmp/opencode/oficina-multiversao/relatorio-adversarial.md`) apontou 2 importantes (README
   prometia que só `gradle.properties` bastava, mas o workflow `Mod` fixa JDK 25/Gradle 9.9.4;
-  registro do projeto não atualizado) e 2 sugestões (faltava teste dos JSONs expandidos; teste
-  de versão quebrada usava `1.21.11`, que ordena antes de `26.4.1`); todas aplicadas em
-  `88f2809` (README explica o limite do workflow; registro nesta entrada; `ModResourcesTest`;
-  `26.5.0`; teste de `build_all` com o mesmo módulo `performance` nas duas versões). O revisor
-  conferiu os jars do run `Mod` 52647468455: `fabric.mod.json` de ambos com
+  registro do projeto não atualizado) e 3 sugestões (faltava teste dos JSONs expandidos; teste
+  de versão quebrada usava `1.21.11`, que ordena antes de `26.4.1`; teste de `build_all` usava
+  ids de módulo diferentes entre versões); todas aplicadas em `88f2809` (README/comentários,
+  `ModResourcesTest` e `test_compose.py`), `92f4acd` (registro) e `f32313f` (mutações). O
+  revisor conferiu os jars do run `Mod` 52647468455: `fabric.mod.json` de ambos com
   `>=0.20.1`/`~26.4.1`/`>=25` e mixin com `JAVA_25`.
 - **Mutações**: 3 em 3 PRs rascunho `mut/11-m01`..`mut/11-m03` (#104-#106, base
   `feat/estrutura-multi-versao`), todas derrubadas: `11-m01` (tirar `*.mixins.json` do

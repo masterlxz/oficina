@@ -785,10 +785,14 @@ class BuildTests(ComposeTestCase):
 
     def test_build_all_publishes_each_version_separately(self) -> None:
         fake = self.make_fake_packwiz()
-        other = self.make_version("1.21.11", modules=["performance"], fabric="0.16.10")
+        other = self.make_version("1.21.11", modules=["performance", "qol"], fabric="0.16.10")
         self.write(
             other / "modules" / "performance" / "mods" / "sodium.pw.toml",
             mod_toml(name="Sodium", filename="sodium-1.21.jar", mod_id="sodium"),
+        )
+        self.write(
+            other / "modules" / "qol" / "mods" / "jade.pw.toml",
+            mod_toml(name="Jade", filename="jade-1.21.jar", mod_id="jade"),
         )
         self.write(other / "core" / "config" / "base.toml", "y = 2\n")
         built = compose.build_all(self.root, str(fake), self.root / "_site")
@@ -806,6 +810,8 @@ class BuildTests(ComposeTestCase):
         self.assertIn('filename = "sodium.jar"', v1_mod)
         self.assertNotIn("sodium-1.21.jar", v1_mod)
         self.assertIn('filename = "sodium-1.21.jar"', v2_mod)
+        self.assertFalse((v1 / "mods" / "jade.pw.toml").exists())
+        self.assertTrue((v2 / "mods" / "jade.pw.toml").is_file())
         self.assertEqual((v1 / "config" / "base.toml").read_text(encoding="utf-8"), "x = 1\n")
         self.assertEqual((v2 / "config" / "base.toml").read_text(encoding="utf-8"), "y = 2\n")
 

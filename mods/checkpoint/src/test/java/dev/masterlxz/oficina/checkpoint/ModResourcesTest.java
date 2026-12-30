@@ -20,6 +20,7 @@ class ModResourcesTest {
 		String json = resource("fabric.mod.json");
 
 		assertFalse(json.contains("${"));
+		assertTrue(json.contains("\"version\": \"" + props.getProperty("mod_version") + "\""));
 		assertTrue(json.contains("\"fabricloader\": \">=" + props.getProperty("loader_version") + "\""));
 		assertTrue(json.contains("\"minecraft\": \"~" + props.getProperty("minecraft_version") + "\""));
 		assertTrue(json.contains("\"java\": \">=" + props.getProperty("java_version") + "\""));
