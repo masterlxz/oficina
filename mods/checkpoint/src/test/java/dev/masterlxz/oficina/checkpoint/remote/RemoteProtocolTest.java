@@ -144,12 +144,12 @@ class RemoteProtocolTest {
 		assertEquals("A".repeat(199) + "…", list.timelines().get(0).name());
 		assertEquals("A".repeat(199) + "…", list.checkpoints().get(0).message());
 		assertEquals("A".repeat(63) + "…", list.checkpoints().get(0).date());
-		assertEquals("b".repeat(128), list.checkpoints().get(0).hash());
-		assertEquals("b".repeat(128), list.mainTopHash());
+		assertEquals("b".repeat(127) + "…", list.checkpoints().get(0).hash());
+		assertEquals("b".repeat(127) + "…", list.mainTopHash());
 
 		RemoteProtocol.Response save = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
 				RemoteProtocol.Response.save(longHash)));
-		assertEquals("b".repeat(128), save.saveHash());
+		assertEquals("b".repeat(127) + "…", save.saveHash());
 
 		String clean = "T\u00a7est\u202E" + "A".repeat(300);
 		RemoteProtocol.Response cleaned = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
