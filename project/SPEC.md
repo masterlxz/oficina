@@ -59,4 +59,8 @@ abertura; pedidos de mudança são feitos pelo chat e viram edições no reposit
   `side`, `[download]` (hash, URL `https://cdn.modrinth.com/...`), `[update.modrinth]`
   (`mod-id`, `version`). Sem `[option]`.
 - **Versão nova do Minecraft:** criar `versions/<nova>/` copiando/adaptando `pack.toml`, `core/`,
-  `modules/` e `profiles/`; o build publica todas as versões existentes.
+  `modules/` e `profiles/` (passo a passo no `README.md`); o build publica todas as versões
+  existentes.
+- **Mod próprio:** o alvo (Minecraft, loader, Loom, Fabric API e Java) fica em
+  `mods/<id>/gradle.properties` e é expandido em `fabric.mod.json`/mixin no build; o workflow
+  `Mod` testa e compila o alvo declarado.

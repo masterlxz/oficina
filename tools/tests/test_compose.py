@@ -78,6 +78,33 @@ class ComposeTestCase(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
 
+    def make_version(
+        self,
+        version: str,
+        modules: list[str] | None = None,
+        fabric: str = "0.20.1",
+    ) -> Path:
+        version_dir = self.root / "versions" / version
+        self.write(
+            version_dir / "pack.toml",
+            f"""name = "oficina"
+author = "masterlxz"
+version = "1.0.0"
+pack-format = "packwiz:1.1.0"
+
+[versions]
+minecraft = "{version}"
+fabric = "{fabric}"
+""",
+        )
+        items = ", ".join(f'"{m}"' for m in (modules or []))
+        self.write(version_dir / "profiles" / "padrao.toml", f"modules = [{items}]\n")
+        self.write(
+            version_dir / "core" / "mods" / "fabric-api.pw.toml",
+            mod_toml(name="Fabric API", filename="fabric-api.jar"),
+        )
+        return version_dir
+
     def make_module(self, module_id: str, files: dict[str, str] | None = None) -> Path:
         module_dir = self.version_dir / "modules" / module_id
         module_dir.mkdir(parents=True, exist_ok=True)
@@ -510,6 +537,30 @@ class ValidateAllTests(ComposeTestCase):
         self.assertIn("26.4.1/core+performance", checks)
         self.assertIn("26.4.1/profile:padrao", checks)
 
+    def test_validate_all_covers_every_version(self) -> None:
+        other = self.make_version("1.21.11", modules=["performance"], fabric="0.16.10")
+        self.write(
+            other / "modules" / "performance" / "mods" / "sodium.pw.toml",
+            mod_toml(name="Sodium", filename="sodium-1.21.jar", mod_id="sodium"),
+        )
+        checks = compose.validate_all(self.root)
+        self.assertIn("26.4.1/core", checks)
+        self.assertIn("26.4.1/profile:padrao", checks)
+        self.assertIn("1.21.11/core", checks)
+        self.assertIn("1.21.11/core+performance", checks)
+        self.assertIn("1.21.11/profile:padrao", checks)
+
+    def test_validate_all_catches_broken_module_in_second_version(self) -> None:
+        other = self.make_version("1.21.11", fabric="0.16.10")
+        self.write(
+            other / "modules" / "qol" / "mods" / "bad.pw.toml",
+            mod_toml(url="http://cdn.modrinth.com/data/abc/x.jar"),
+        )
+        with self.assertRaises(compose.ComposeError) as ctx:
+            compose.validate_all(self.root)
+        self.assertIn("1.21.11", str(ctx.exception))
+        self.assertIn("https", str(ctx.exception).lower())
+
     def test_validate_all_catches_broken_module_outside_profile(self) -> None:
         self.make_module(
             "broken",
@@ -731,6 +782,31 @@ class BuildTests(ComposeTestCase):
         self.assertTrue(all("mods/sodium.pw.toml" not in files for files in by_name["padrao"]))
         second = compose.build_all(self.root, str(fake), self.root / "_site")
         self.assertEqual(first, second)
+
+    def test_build_all_publishes_each_version_separately(self) -> None:
+        fake = self.make_fake_packwiz()
+        other = self.make_version("1.21.11", modules=["qol"], fabric="0.16.10")
+        self.write(
+            other / "modules" / "qol" / "mods" / "jade.pw.toml",
+            mod_toml(name="Jade", filename="jade-1.21.jar", mod_id="jade"),
+        )
+        self.write(other / "core" / "config" / "base.toml", "y = 2\n")
+        built = compose.build_all(self.root, str(fake), self.root / "_site")
+        base = self.root.resolve() / "_site" / "v"
+        self.assertEqual(
+            list(built),
+            [base / "1.21.11" / "padrao", base / "26.4.1" / "padrao"],
+        )
+        v1 = base / "26.4.1" / "padrao"
+        v2 = base / "1.21.11" / "padrao"
+        self.assertIn('minecraft = "26.4.1"', (v1 / "pack.toml").read_text(encoding="utf-8"))
+        self.assertIn('minecraft = "1.21.11"', (v2 / "pack.toml").read_text(encoding="utf-8"))
+        self.assertTrue((v1 / "mods" / "sodium.pw.toml").is_file())
+        self.assertFalse((v1 / "mods" / "jade.pw.toml").exists())
+        self.assertTrue((v2 / "mods" / "jade.pw.toml").is_file())
+        self.assertFalse((v2 / "mods" / "sodium.pw.toml").exists())
+        self.assertEqual((v1 / "config" / "base.toml").read_text(encoding="utf-8"), "x = 1\n")
+        self.assertEqual((v2 / "config" / "base.toml").read_text(encoding="utf-8"), "y = 2\n")
 
     def test_build_all_cleans_staging_and_keeps_old_site_when_profile_fails(self) -> None:
         good = self.make_fake_packwiz(name="packwiz-good")

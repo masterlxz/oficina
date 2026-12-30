@@ -171,6 +171,10 @@ versions/<versao-minecraft>/
   core/                     # sempre incluído; mesmo layout de um módulo
   modules/<id>/             # mods/ (só *.pw.toml), config/, resourcepacks/
   profiles/<perfil>.toml    # lista de módulos habilitados
+mods/<id>/                  # mod próprio: projeto Gradle independente, fora do pack
+  gradle.properties         # alvo: Minecraft, loader, Loom, Fabric API e Java
+  build.gradle
+  src/
 tools/compose.py            # monta o pack em diretório descartável e roda packwiz refresh
 tools/tests/test_compose.py # testes do compositor (stdlib unittest)
 ```
@@ -188,7 +192,8 @@ Regras de módulo:
 
 - **Ligar/desligar módulo:** edite `profiles/padrao.toml` (lista `modules`).
 - **Adicionar mod:** crie `modules/<id>/mods/<slug>.pw.toml` com os dados da versão do Modrinth
-  (URL `cdn.modrinth.com`, hash, `update.modrinth`), compatível com Minecraft 26.4.1 + Fabric.
+  (URL `cdn.modrinth.com`, hash, `update.modrinth`), compatível com o Minecraft e o Fabric da
+  pasta `versions/<versao>/`.
 - **Montar localmente:** `python3 tools/compose.py build-all --packwiz <caminho-do-packwiz> --out _site`
   (Python 3.11+; o CI constrói o packwiz num commit fixado).
 - **Testes:** rodam no CI (`Pack`, job `test`) e localmente com
@@ -196,6 +201,40 @@ Regras de módulo:
 - **Publicação:** push/merge na `main` dispara o workflow `Pack`, que testa, monta o site
   completo em `_site/v/<versao>/<perfil>/` e publica no GitHub Pages (source GitHub Actions).
   O Prism sincroniza na próxima abertura.
+
+### Criar o pack para outra versão do Minecraft
+
+Cada pasta `versions/<mc>/` é independente e convive com as outras: o workflow `Pack` valida e
+publica todas as versões encontradas em `/v/<mc>/<perfil>/pack.toml`, e a URL antiga continua
+viva. Para abrir uma versão nova sem mexer nas existentes:
+
+1. Copie `versions/26.4.1/` para `versions/<nova>/` e edite `versions/<nova>/pack.toml`
+   (`[versions] minecraft = "<nova>"`, `fabric = "<loader>"` e `description`). O compositor
+   recusa se `minecraft` não bater com o nome da pasta.
+2. Em cada `.pw.toml` de `core/` e `modules/`, troque a versão do Modrinth pela build Fabric
+   compatível com `<nova>`: `filename`, `download.url`, `download.hash` e
+   `update.modrinth.version` mudam; `update.modrinth.mod-id` permanece. Atualize o
+   `fabric-api.pw.toml` em `core/`. Remova ou substitua um mod sem build para `<nova>` e ajuste
+   os módulos/perfis.
+3. Confira o Java exigido por `<nova>` (26.4.1 usa Java 25) e selecione-o no Prism.
+4. No Prism, crie/edite a instância com `<nova>` + Fabric e aponte o comando de pré-lançamento
+   para `https://masterlxz.github.io/oficina/v/<nova>/<perfil>/pack.toml`.
+5. Push/merge na `main`: o `Pack` valida core, cada módulo e cada perfil de todas as versões e
+   publica o site.
+
+Core, módulos e perfis são copiados por versão (não há herança entre `versions/`): um ajuste
+feito em um módulo só em uma versão não aparece nas outras.
+
+### Mods próprios (`mods/<id>/`)
+
+Cada mod próprio é um projeto Gradle independente, fora do pack/Pages, com um alvo único de
+Minecraft declarado em `mods/<id>/gradle.properties`: `minecraft_version`, `loader_version`,
+`loom_version`, `fabric_api_version` e `java_version`. O build usa esses valores e os expande
+em `fabric.mod.json` (`depends`) e no `compatibilityLevel` do mixin; não repita o número da
+versão nos JSONs. Para portar um mod a outra versão do Minecraft, edite esse arquivo e, se a
+API mudou, o código Java; o workflow `Mod` continua testando e compilando só o alvo declarado.
+Duas versões do mesmo mod coexistindo exigiriam um projeto/pasta separado por versão — decisão
+a tomar quando houver demanda.
 
 ## Licença e créditos
 
