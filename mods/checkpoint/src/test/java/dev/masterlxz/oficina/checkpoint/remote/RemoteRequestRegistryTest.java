@@ -224,6 +224,38 @@ class RemoteRequestRegistryTest {
 	}
 
 	@Test
+	void negativeNanoTimeClockStillExpiresListRequests() {
+		AtomicLong now = new AtomicLong(-100);
+		RemoteRequestRegistry registry = new RemoteRequestRegistry(now::get, 100);
+		List<String> errors = new ArrayList<>();
+		int id = registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> errors.add(error));
+		now.set(-1);
+		registry.expire();
+		assertTrue(registry.isPending(id));
+		assertTrue(errors.isEmpty());
+		now.set(0);
+		registry.expire();
+		assertFalse(registry.isPending(id));
+		assertEquals(List.of(CheckpointText.error(null)), errors);
+	}
+
+	@Test
+	void evictionCallbackExceptionRollsBackNewRequestAndPropagates() {
+		RemoteRequestRegistry registry = new RemoteRequestRegistry();
+		int first = registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> {
+			throw new IllegalStateException("evicted callback failed");
+		});
+		for (int i = 1; i < RemoteRequestRegistry.MAX_PENDING; i++) {
+			registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> {});
+		}
+		IllegalStateException failure = assertThrows(IllegalStateException.class,
+				() -> registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> {}));
+		assertEquals("evicted callback failed", failure.getMessage());
+		assertFalse(registry.isPending(first));
+		assertEquals(RemoteRequestRegistry.MAX_PENDING - 1, registry.pendingCount());
+	}
+
+	@Test
 	void expireProcessesEveryExpiredCallbackEvenIfOneThrows() {
 		AtomicLong now = new AtomicLong(0);
 		RemoteRequestRegistry registry = new RemoteRequestRegistry(now::get, 100);

@@ -41,7 +41,14 @@ final class RemoteCheckpointClient {
 			DEFERRED.add(() -> callback.accept(null, error));
 			return -1;
 		}
-		int requestId = REGISTRY.begin(kind, callback);
+		int requestId;
+		try {
+			requestId = REGISTRY.begin(kind, callback);
+		} catch (RuntimeException e) {
+			String error = CheckpointText.error(e);
+			DEFERRED.add(() -> callback.accept(null, error));
+			return -1;
+		}
 		try {
 			ClientPlayNetworking.send(new RemoteRequestPayload(requestId, data));
 		} catch (Throwable t) {
@@ -56,11 +63,27 @@ final class RemoteCheckpointClient {
 	}
 
 	static void tick() {
+		RuntimeException failure = null;
 		Runnable task;
 		while ((task = DEFERRED.poll()) != null) {
-			task.run();
+			try {
+				task.run();
+			} catch (RuntimeException e) {
+				if (failure == null) {
+					failure = e;
+				}
+			}
 		}
-		REGISTRY.expire();
+		try {
+			REGISTRY.expire();
+		} catch (RuntimeException e) {
+			if (failure == null) {
+				failure = e;
+			}
+		}
+		if (failure != null) {
+			throw failure;
+		}
 	}
 
 	static void cancel(int requestId) {

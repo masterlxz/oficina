@@ -68,14 +68,20 @@ public final class RemoteRequestRegistry {
 		assembler.expect(requestId);
 		long now = nowNanos.getAsLong();
 		long timeout = kind == RemoteProtocol.Kind.SAVE ? saveTimeoutNanos : listTimeoutNanos;
-		long deadline = timeout <= 0 || Long.MAX_VALUE - now < timeout ? Long.MAX_VALUE : now + timeout;
+		long deadline = timeout <= 0 || now > Long.MAX_VALUE - timeout ? Long.MAX_VALUE : now + timeout;
 		pending.put(requestId, new Pending(kind, callback, deadline));
 		if (pending.size() > MAX_PENDING) {
 			int oldest = pending.keySet().iterator().next();
 			Pending evicted = pending.remove(oldest);
 			assembler.cancel(oldest);
 			if (evicted != null) {
-				evicted.callback.accept(null, CheckpointText.error(null));
+				try {
+					evicted.callback.accept(null, CheckpointText.error(null));
+				} catch (RuntimeException e) {
+					pending.remove(requestId);
+					assembler.cancel(requestId);
+					throw e;
+				}
 			}
 		}
 		return requestId;
