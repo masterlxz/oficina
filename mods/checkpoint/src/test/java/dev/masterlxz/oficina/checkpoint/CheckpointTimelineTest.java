@@ -49,6 +49,36 @@ class CheckpointTimelineTest {
 	}
 
 	@Test
+	void listCheckpointsByTimelineReturnsSideHistoryAndRejectsUnknown() throws Exception {
+		CheckpointStore unversioned = new CheckpointStore(worldDir);
+		assertTrue(unversioned.listCheckpoints("Main").isEmpty());
+		assertEquals(List.of(new Timeline(Timeline.MAIN_ID, Timeline.MAIN_NAME, true)), unversioned.listTimelines());
+		assertFalse(Files.exists(worldDir.resolve(".git")));
+		assertThrows(IllegalArgumentException.class, () -> unversioned.listCheckpoints("Timeline 1"));
+		assertFalse(Files.exists(worldDir.resolve(".git")));
+
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hashA = store.saveCheckpoint("A").orElseThrow();
+		write(worldDir.resolve("level.dat"), "second");
+		String hashB = store.saveCheckpoint("B").orElseThrow();
+		store.restoreCheckpoint("A");
+		write(worldDir.resolve("level.dat"), "third");
+		store.saveCheckpoint("C").orElseThrow();
+
+		assertEquals(List.of("C", "A"), store.listCheckpoints("Main").stream().map(Checkpoint::message).toList());
+		assertEquals(List.of("B", "A"), store.listCheckpoints("Timeline 1").stream().map(Checkpoint::message).toList());
+		assertEquals(List.of("B", "A"), store.listCheckpoints("t1").stream().map(Checkpoint::message).toList());
+		assertEquals(List.of(hashB, hashA), store.listCheckpoints("t1").stream().map(Checkpoint::hash).toList());
+		IllegalArgumentException unknown = assertThrows(IllegalArgumentException.class,
+				() -> store.listCheckpoints("Nope"));
+		assertTrue(unknown.getMessage().contains("Could not find timeline"), unknown.getMessage());
+
+		store.switchTimeline("Timeline 1");
+		assertEquals(List.of("B", "A"), store.listCheckpoints("Main").stream().map(Checkpoint::message).toList());
+		assertEquals(List.of("C", "A"), store.listCheckpoints("Timeline 2").stream().map(Checkpoint::message).toList());
+	}
+
+	@Test
 	void restoreOldCheckpointAutoNamesTimelinesInOrderAndPersistsThem() throws Exception {
 		CheckpointStore store = new CheckpointStore(worldDir);
 		String first = store.saveCheckpoint("A").orElseThrow();

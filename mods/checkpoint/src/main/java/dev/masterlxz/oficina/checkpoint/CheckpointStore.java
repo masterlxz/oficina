@@ -273,6 +273,11 @@ public final class CheckpointStore {
 		}
 	}
 
+	/** Lists saved checkpoints of the chosen timeline (Main or a side timeline), newest first. */
+	public List<Checkpoint> listCheckpoints(String timelineIdOrName) {
+		return List.of();
+	}
+
 	/** Lists the current Main timeline and the saved side timelines. */
 	public List<Timeline> listTimelines() {
 		lock.lock();

@@ -3,6 +3,7 @@ package dev.masterlxz.oficina.checkpoint;
 import org.junit.jupiter.api.Test;
 
 import java.time.ZoneId;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -58,5 +59,50 @@ class CheckpointTextTest {
 		assertTrue(older.contains(shownDate));
 		assertTrue(older.contains("0123456"));
 		assertEquals("0123456", CheckpointText.shortHash(checkpoint.hash()));
+	}
+
+	@Test
+	void deleteConfirmDescribesCascadeAndEmptying() {
+		assertEquals("Delete \"B\"? World files on disk are not changed.",
+				CheckpointText.deleteConfirm("B", 1, 3));
+		assertEquals("Delete \"B\" and the 1 newer checkpoint? World files on disk are not changed.",
+				CheckpointText.deleteConfirm("B", 2, 3));
+		assertEquals("Delete \"A\" and the 2 newer checkpoints? World files on disk are not changed. "
+						+ "This empties the Main timeline; the next save starts a new one.",
+				CheckpointText.deleteConfirm("A", 3, 3));
+		assertEquals("Delete \"A\"? World files on disk are not changed. "
+						+ "This empties the Main timeline; the next save starts a new one.",
+				CheckpointText.deleteConfirm("A", 1, 1));
+	}
+
+	@Test
+	void deleteResultShowsCountAndEmptiedNote() {
+		assertEquals("Deleted 1 checkpoint.", CheckpointText.deleteResult(1, false));
+		assertEquals("Deleted 2 checkpoints.", CheckpointText.deleteResult(2, false));
+		assertEquals("Deleted 3 checkpoints. The Main timeline is empty; the next save starts a new one.",
+				CheckpointText.deleteResult(3, true));
+	}
+
+	@Test
+	void switchConfirmDependsOnWhetherMainHasCommitsKept() {
+		assertEquals("Switch to \"Timeline 1\"? The current Main top will be kept as a new side timeline, "
+						+ "and unsaved changes will be discarded.",
+				CheckpointText.switchConfirm("Timeline 1", true));
+		assertEquals("Switch to \"Timeline 1\"? The Main timeline is empty, so nothing is kept as a side timeline; "
+						+ "unsaved changes will be discarded.",
+				CheckpointText.switchConfirm("Timeline 1", false));
+	}
+
+	@Test
+	void switchResultMentionsTheKeptTimelineOnlyWhenPresent() {
+		assertEquals("Switched to \"Timeline 1\". The previous Main was kept as \"Timeline 2\".",
+				CheckpointText.switchResult("Timeline 1", Optional.of("Timeline 2")));
+		assertEquals("Switched to \"Timeline 1\".",
+				CheckpointText.switchResult("Timeline 1", Optional.empty()));
+	}
+
+	@Test
+	void renameResultShowsTheNewName() {
+		assertEquals("Timeline renamed to \"Casa antiga\".", CheckpointText.renameResult("Casa antiga"));
 	}
 }

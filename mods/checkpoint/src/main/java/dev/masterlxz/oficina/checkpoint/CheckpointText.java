@@ -5,6 +5,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.function.ToIntFunction;
 
 /** Didactic text helpers for showing checkpoints (dates and short codes). */
@@ -80,5 +81,25 @@ public final class CheckpointText {
 	public static String subtitle(Checkpoint checkpoint, boolean current) {
 		String base = date(checkpoint.date()) + " — " + shortHash(checkpoint.hash());
 		return current ? "Current — " + base : base;
+	}
+
+	public static String deleteConfirm(String name, int removeCount, int totalCount) {
+		return "";
+	}
+
+	public static String deleteResult(int removed, boolean emptied) {
+		return "";
+	}
+
+	public static String switchConfirm(String timelineName, boolean mainHasCommits) {
+		return "";
+	}
+
+	public static String switchResult(String timelineName, Optional<String> keptName) {
+		return "";
+	}
+
+	public static String renameResult(String newName) {
+		return "";
 	}
 }

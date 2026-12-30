@@ -10,8 +10,42 @@ public final class TimelineLayout {
 	public static final int HIT_LEFT = LINE_X - 4;
 	public static final int CARD_LEFT = 56;
 	public static final int CARD_RIGHT_MARGIN = 16;
+	public static final int TABS_PER_PAGE = 4;
+	public static final int TAB_LEFT = 24;
+	public static final int TAB_Y = 56;
+	public static final int TAB_HEIGHT = 16;
+	public static final int TAB_GAP = 4;
+	public static final int TAB_MAX_WIDTH = 120;
 
 	private TimelineLayout() {
+	}
+
+	public static int totalTabPages(int count) {
+		return 1;
+	}
+
+	public static int clampTabPage(int page, int count) {
+		return 0;
+	}
+
+	public static int tabStart(int page, int count) {
+		return 0;
+	}
+
+	public static int tabEnd(int page, int count) {
+		return 0;
+	}
+
+	public static int tabWidth(int screenWidth, int count) {
+		return 0;
+	}
+
+	public static int tabX(int screenWidth, int count, int position) {
+		return 0;
+	}
+
+	public static int tabHitTest(int screenWidth, int count, int tabPage, double mouseX, double mouseY) {
+		return -1;
 	}
 
 	public static int totalPages(int count) {
