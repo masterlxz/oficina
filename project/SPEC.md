@@ -31,10 +31,11 @@ abertura; pedidos de mudança são feitos pelo chat e viram edições no reposit
    cliente e servidor dedicado Fabric: `/checkpoint save|list` e, só no dedicado, `restore`
    (restrito a cheats/op; o pending restore é aplicado na parada graciosa do servidor, no
    `SERVER_STOPPED`, e o start seguinte lê o mundo restaurado). O segundo é
-   `mods/simplebutbetter/` (Fabric 26.4.1, Java 25): primeira fatia com botão-símbolo `⇄`
-   na tela de troca para rerolar ofertas vanilhas de villager/wandering trader antes da
-   primeira troca (sem quebrar bancada, some quando travado; interface mínima, sem texto/keybind/
-   config). Cada mod sai como artefato do CI (`checkpoint-jar`, `simplebutbetter-jar`) e, por
+   `mods/simplebutbetter/` (Fabric 26.4.1, Java 25): botão-símbolo `⇄` na tela de troca para
+   rerolar ofertas vanilhas de villager/wandering trader antes da primeira troca, mais os
+   controles de modo (`=`/`≤`/`*`) e auto-reroll (`▶`/`■`) com alvo na oferta selecionada (ADR
+   0006; sem quebrar bancada, some quando travado, tooltips literais em inglês, sem keybind/
+   config/mensagens). Cada mod sai como artefato do CI (`checkpoint-jar`, `simplebutbetter-jar`) e, por
    enquanto, é copiado à mão para `mods/` da instância no Prism ou no Crafty. O pack/Pages
    continua só com `.pw.toml` de `cdn.modrinth.com` até uma etapa própria decidir a distribuição
    dos mods.

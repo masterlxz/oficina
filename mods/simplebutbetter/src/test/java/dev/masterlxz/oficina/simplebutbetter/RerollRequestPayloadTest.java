@@ -1,6 +1,7 @@
 package dev.masterlxz.oficina.simplebutbetter;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -9,6 +10,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 class RerollRequestPayloadTest {
+	@BeforeAll
+	static void bootstrapMinecraft() {
+		MinecraftTestSupport.bootStrap();
+	}
+
 	@Test
 	void typeIdUsesModNamespaceAndRerollPath() {
 		assertEquals("simplebutbetter:reroll", RerollRequestPayload.TYPE.id().toString());

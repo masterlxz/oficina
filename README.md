@@ -72,18 +72,28 @@ no `mmc-pack.json`; esse comportamento ainda não foi medido neste fluxo (P-03 d
 
 ## Mod próprio: SimpleButBetter
 
-O mod `simplebutbetter` (`mods/simplebutbetter/`) começa com uma conveniência mínima: um botão
-com o símbolo `⇄` no canto superior direito da tela de troca que **rerola as ofertas vanilhas**
-de um villager ou wandering trader enquanto nenhuma troca foi feita ainda. Se já houve troca
-(ofertas usadas, XP > 0 ou nível diferente de 1 no villager; oferta usada no wandering trader),
-o botão **não aparece**. Ele não tem texto, keybind, config nem mensagens; não quebra a bancada e não
-inventa trocas — chama o gerador de ofertas do próprio Minecraft. Itens colocados nas slots de
-troca voltam ao inventário antes do reroll.
+O mod `simplebutbetter` (`mods/simplebutbetter/`) traz conveniências mínimas na tela de troca,
+sem quebrar a bancada nem inventar ofertas — usa o gerador vanilha e o servidor continua
+validando tudo:
 
-Ainda não é baixado pelo pack: o jar sai como artefato `simplebutbetter-jar` do workflow `Mod` e
-é copiado à mão para `minecraft/mods/` da instância (junto do `checkpoint-*.jar` e do Fabric
-API). O primeiro teste em jogo está registrado como P-12 em `project/PENDING.md`; a seleção de
-troca/preço e o reroll automático ficam para uma fase seguinte.
+- **`⇄` (manual):** rerola as ofertas vanilhas de um villager ou wandering trader enquanto
+  nenhuma troca foi feita ainda. Se já houve troca (ofertas usadas, XP > 0 ou nível diferente de
+  1 no villager; oferta usada no wandering trader), os três controles **não aparecem**. Itens
+  colocados nas slots de troca voltam ao inventário antes do reroll.
+- **Modo (`=` / `≤` / `*`):** escolhe como o auto-reroll compara o alvo, que é sempre a oferta
+  selecionada na lista: oferta exata (`=`, resultado + custos base), mesmo resultado com custo
+  ≤ o custo base da referência (`≤`) ou só o mesmo resultado/item/componentes (`*`). O
+  tooltip em inglês explica o modo e “Change match mode”.
+- **Auto (`▶`/`■`):** repete o reroll a cada 4 ticks até a oferta-alvo aparecer; para sozinho
+  quando casa, quando a tela fica inelegível/fecha, ao trocar o modo ou ao clicar de novo.
+  Como o alvo é uma oferta que o servidor já gerou, ele é possível por construção (não há campo
+  livre de item/preço) e não há teto de tentativas.
+
+Os controles ficam em coluna à direita da tela de troca (20x20); botões só com símbolos, sem
+keybind/config/mensagens, com tooltips literais em inglês. Ainda não é baixado pelo pack: o jar
+sai como artefato `simplebutbetter-jar` do workflow `Mod` e é copiado à mão para
+`minecraft/mods/` da instância (junto do `checkpoint-*.jar` e do Fabric API). Testes no Prism
+estão registrados como P-12 (primeira fatia) e P-13 (auto-reroll) em `project/PENDING.md`.
 
 ## Mod próprio: Checkpoints
 

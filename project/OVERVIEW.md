@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-29 (Sessão 9)
+> Última atualização: 2026-12-29 (Sessão 10)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -18,8 +18,10 @@ extras); a medição em jogo e os candidatos adiados ficam no P-11. A Sessão 8 
 `simplebutbetter` (`mods/simplebutbetter/`): botão-símbolo `⇄` na tela de troca para rerolar
 ofertas vanilhas de villager e wandering trader enquanto não houve troca, some quando travado;
 na Sessão 9 ganhou 39 testes unitários com Mockito cobrindo `RerollServer`, botão, payload e alvos
-dos mixins (46 testes no total; 39 mutações derrubadas); falta testar no Prism (P-12) e a seleção
-automática de troca/preço é fase futura.**
+dos mixins (46 testes no total; 39 mutações derrubadas); falta testar no Prism (P-12). Na Sessão
+10 a fase futura foi implementada (ADR 0006): auto-reroll com alvo na oferta selecionada, três
+modos (`=`/`≤`/`*`), loop no cliente a cada 4 ticks, servidor/payload intactos; falta testar no
+Prism (P-13).**
 
 ## O que é
 
@@ -52,12 +54,16 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
   como artefato do workflow `Mod` (`checkpoint-jar`) e é copiado à mão para a instância no
   Prism ou no Crafty. Mundos com `.git` da versão anterior (`versoes`) continuam abrindo. Falta
   exercitar a tela nova no jogo real (P-06).
-- **Mod próprio `simplebutbetter` (ADR 0005):** `mods/simplebutbetter/`, Fabric 26.4.1/Java 25,
-  interface mínima (botão 20x20 com símbolo `⇄`, sem texto/keybind/config); rerola ofertas
-  vanilhas de villager (profissão válida, nível 1, XP 0, nenhuma oferta usada) e wandering trader
-  (nenhuma oferta usada) antes da primeira troca, devolve itens das slots, esconde o botão
-  quando travado e valida tudo no servidor. Jar artefato `simplebutbetter-jar` do workflow `Mod`,
-  copiado à mão; não entra no pack/Pages agora.
+- **Mod próprio `simplebutbetter` (ADR 0005, ADR 0006):** `mods/simplebutbetter/`, Fabric
+  26.4.1/Java 25; três botões 20x20 na coluna direita da tela de troca (`⇄` manual, modo
+  `=`/`≤`/`*`, auto `▶`/`■`, tooltips literais em inglês, sem keybind/config/mensagens). Rerola
+  ofertas vanilhas de villager (profissão válida, nível 1, XP 0, nenhuma oferta usada) e
+  wandering trader (nenhuma oferta usada) antes da primeira troca, devolve itens das slots,
+  esconde os controles quando travado e valida tudo no servidor. O auto-reroll usa como alvo o
+  snapshot da oferta selecionada (3 modos, custos base), repete o payload vazio a cada 4 ticks
+  do cliente e para ao casar/travar/fechar; sem teto e sem campo livre de item/preço (alvo
+  possível por construção). Jar artefato `simplebutbetter-jar` do workflow `Mod`, copiado à mão;
+  não entra no pack/Pages agora.
 - **Servidor dedicado (ADR 0004, Etapa 1):** `environment: "*"` no mesmo jar; no servidor
   Fabric o comando `/checkpoint save|list|restore` roda sobre o mundo do servidor e exige
   cheats/op (`Permissions.COMMANDS_GAMEMASTER`); `restore` agenda um `PendingRestore` fora do
