@@ -67,12 +67,19 @@ comandos `/checkpoint`.
   (mundo aberto) usa a mesma tela.
 - **Aba de timeline lateral:** mostra os commits da lateral em leitura (novo
   `CheckpointStore.listCheckpoints(timelineIdOrName)`: aceita `Main`/id/nome, resolve lateral
-  pelo metadado e ref, lança `Could not find timeline` para desconhecido e não cria repo em
-  mundo sem `.git`) e oferece `Rename` (abre `RenameTimelineScreen` com caixa e `Save`/`Cancel`;
+  pelo metadado e ref, lança `There are no checkpoints in this world yet.` para lateral em mundo
+  sem `.git` (sem criar repo) e `Could not find timeline` para desconhecido num mundo versionado) e oferece `Rename` (abre `RenameTimelineScreen` com caixa e `Save`/`Cancel`;
   valida com `validateTimelineName` e chama `renameTimeline`; erros ficam na tela com o texto
   digitado) e, com o mundo fechado, `Switch to this timeline` (confirmação avisa se o topo atual
   da Main será guardado como lateral nova e que mudanças não salvas são descartadas;
-  `switchTimeline` consome a lateral escolhida e a tela recarrega em `Main`).
+  `switchTimeline` consome a lateral escolhida e a tela recarrega em `Main`; se a lateral já
+  está no mesmo commit do topo da Main, o aviso não promete lateral nova). A confirmação aparece
+  num painel sobre a área dos cartões, com botões em faixa própria (`height - 52`) para não
+  coincidir com a linha de ação (`height - 28`) e um duplo clique não confirmar a ação.
+- **Validação de nomes:** `validateName` e `validateTimelineName` passam a rejeitar `§` e
+  caracteres Unicode de formatação (`Cf`, como os de bidirecionalidade), para um nome não
+  forjar o rótulo na tela; nomes antigos com esses caracteres (metadado de timeline) falham
+  fechado como metadado inválido.
 - **Excluir commits:** na `Main`, com um checkpoint selecionado, `Delete commits` pede
   confirmação em cascata (remove o escolhido e os mais novos; avisa que os arquivos do disco não
   mudam e que esvaziar a Main deixa o próximo Save criar a raiz do zero). Funciona também com o

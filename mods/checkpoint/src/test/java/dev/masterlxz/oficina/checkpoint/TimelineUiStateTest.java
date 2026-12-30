@@ -97,6 +97,21 @@ class TimelineUiStateTest {
 	}
 
 	@Test
+	void revealTimelineShowsTheTabPageOfTheViewedTimeline() {
+		TimelineUiState state = new TimelineUiState();
+		state.revealTimeline(0);
+		assertEquals(0, state.tabPage());
+		state.revealTimeline(3);
+		assertEquals(0, state.tabPage());
+		state.revealTimeline(4);
+		assertEquals(1, state.tabPage());
+		state.revealTimeline(8);
+		assertEquals(2, state.tabPage());
+		state.revealTimeline(-1);
+		assertEquals(0, state.tabPage());
+	}
+
+	@Test
 	void clampKeepsPagesAndSelectionInsideTheLists() {
 		TimelineUiState state = new TimelineUiState();
 		assertTrue(state.changeTabPage(9, 12));
@@ -114,6 +129,12 @@ class TimelineUiStateTest {
 		assertTrue(state.select(1, 3));
 		assertTrue(state.beginConfirm(Confirm.RESTORE));
 		state.clamp(1, 1);
+		assertEquals(-1, state.selected());
+		assertEquals(Confirm.NONE, state.confirm());
+
+		assertTrue(state.select(0, 1));
+		assertTrue(state.beginConfirm(Confirm.DELETE));
+		state.clamp(1, 0);
 		assertEquals(-1, state.selected());
 		assertEquals(Confirm.NONE, state.confirm());
 	}
@@ -149,11 +170,14 @@ class TimelineUiStateTest {
 		state.cancelConfirm();
 
 		state.viewTimeline("t1");
-		assertTrue(state.beginConfirm(Confirm.SWITCH));
-		assertEquals(Confirm.SWITCH, state.confirm());
-		state.cancelConfirm();
+		assertTrue(state.select(0, 2));
 		assertFalse(state.beginConfirm(Confirm.DELETE));
 		assertFalse(state.beginConfirm(Confirm.RESTORE));
+		assertTrue(state.beginConfirm(Confirm.SWITCH));
+		assertEquals(Confirm.SWITCH, state.confirm());
+		assertFalse(state.changeTabPage(1, 12));
+		assertEquals(0, state.tabPage());
+		state.cancelConfirm();
 	}
 
 	@Test

@@ -132,9 +132,10 @@ dedicado/instalação manual. Requer `git` instalado no `PATH` do Minecraft.
   `session.lock` e funciona também com o mundo aberto. O histórico pode ter várias timelines (ADR 0009).
 - **Timelines laterais na tela:** a aba de uma lateral mostra os commits dela em leitura (sem
   Save nem excluir), com **Rename** (nome novo em caixa, só para laterais; nunca para a `Main`)
-  e, com o mundo fechado, **Switch to this timeline**, que pede confirmação: o topo atual da
-  `Main` vira uma lateral nova, a lateral escolhida vira `Main` (e deixa de aparecer como
-  lateral) e os arquivos são aplicados; mudanças não salvas são descartadas.
+  e, com o mundo fechado, **Switch to this timeline**, que pede confirmação: a lateral escolhida
+  vira `Main` (e deixa de aparecer como lateral), os arquivos são aplicados e mudanças não salvas
+  são descartadas; se a `Main` tiver commits, o topo atual dela vira uma lateral nova (se a
+  lateral escolhida já estiver no mesmo commit do topo da `Main`, nada é guardado).
 - **No mundo (menu de pausa):** botão **Checkpoints** abre a mesma tela repaginada (abas,
   timeline visível, **Save checkpoint**, que salva o mundo e deixa o git rodar enquanto o jogo
   fica parado por alguns segundos). Com o mundo aberto dá para **renomear** laterais e **excluir
@@ -147,7 +148,9 @@ dedicado/instalação manual. Requer `git` instalado no `PATH` do Minecraft.
   Trocar de timeline consome a lateral escolhida (vira `Main`) e guarda o topo anterior como
   lateral nova; renomear só vale para laterais (nome único, até 200 caracteres, sem `Main`);
   excluir um commit remove ele e todos os mais novos da timeline (excluir o primeiro esvazia a
-  timeline; os arquivos do mundo no disco não mudam; objetos só saem com `git gc`).
+  timeline; os arquivos do mundo no disco não mudam; objetos só saem com `git gc`). Nomes de
+  checkpoint e de timeline com `§` ou caracteres Unicode de formatação (`Cf`) são recusados
+  para evitar texto forjado na tela.
 - **Sem comandos:** `/checkpoint` foi removido (o servidor dedicado fica para uma fatia futura,
   com tela remota; veja a seção abaixo).
 - **O que é guardado:** a pasta `saves/<mundo>/` inteira, num repositório Git dentro dela

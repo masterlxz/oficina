@@ -4,6 +4,7 @@ import dev.masterlxz.oficina.checkpoint.client.TimelineLayout;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TimelineLayoutTest {
 	@Test
@@ -131,5 +132,13 @@ class TimelineLayoutTest {
 		assertEquals(-1, TimelineLayout.tabHitTest(width, count, 0, 24, 55));
 		assertEquals(-1, TimelineLayout.tabHitTest(width, 0, 0, 24, 60));
 		assertEquals(-1, TimelineLayout.tabHitTest(width, 5, 1, 119, 60));
+		assertEquals(0, TimelineLayout.tabHitTest(width, count, -5, 24, 60));
+		assertEquals(8, TimelineLayout.tabHitTest(width, count, 99, 24, 60));
+	}
+
+	@Test
+	void confirmButtonsDoNotOverlapTheActionButtonRow() {
+		assertTrue(TimelineLayout.CONFIRM_BUTTON_BOTTOM_OFFSET - TimelineLayout.ACTION_BUTTON_BOTTOM_OFFSET
+				>= TimelineLayout.ACTION_BUTTON_HEIGHT);
 	}
 }

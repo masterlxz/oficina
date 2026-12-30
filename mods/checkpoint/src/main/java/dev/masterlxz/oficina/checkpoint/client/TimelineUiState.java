@@ -76,12 +76,23 @@ public final class TimelineUiState {
 	}
 
 	public boolean changeTabPage(int delta, int timelineCount) {
+		if (confirm != Confirm.NONE) {
+			return false;
+		}
 		int next = TimelineLayout.clampTabPage(tabPage + delta, timelineCount);
 		if (next == tabPage) {
 			return false;
 		}
 		tabPage = next;
 		return true;
+	}
+
+	public void revealTimeline(int index) {
+		if (index < 0) {
+			tabPage = 0;
+			return;
+		}
+		tabPage = index / TimelineLayout.TABS_PER_PAGE;
 	}
 
 	public boolean beginConfirm(Confirm kind) {
@@ -92,7 +103,7 @@ public final class TimelineUiState {
 			if (viewingMain()) {
 				return false;
 			}
-		} else if (selected < 0) {
+		} else if (!viewingMain() || selected < 0) {
 			return false;
 		}
 		confirm = kind;

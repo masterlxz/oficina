@@ -36,6 +36,18 @@ class CheckpointStoreTest {
 	}
 
 	@Test
+	void rejectsFormattingCharactersInCheckpointAndTimelineNames() {
+		assertEquals("ok", CheckpointStore.validateName(" ok "));
+		assertEquals("Casa antiga", CheckpointStore.validateTimelineName("  Casa antiga  "));
+		for (String bad : List.of("bad§name", "bad\u202Ename", "bad\u2066name")) {
+			assertTrue(assertThrows(IllegalArgumentException.class, () -> CheckpointStore.validateName(bad))
+					.getMessage().contains("formatting characters"), bad);
+			assertTrue(assertThrows(IllegalArgumentException.class, () -> CheckpointStore.validateTimelineName(bad))
+					.getMessage().contains("formatting characters"), bad);
+		}
+	}
+
+	@Test
 	void firstCheckpointCreatesRepoAndDoesNotTrackSessionLock() throws Exception {
 		writeWorldFiles();
 		CheckpointStore store = new CheckpointStore(worldDir);

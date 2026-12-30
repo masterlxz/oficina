@@ -11,10 +11,12 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 import java.nio.file.Path;
+import java.util.List;
 
 /** Asks for a new name for a side timeline and renames it in the metadata. */
 public final class RenameTimelineScreen extends Screen {
 	private final Screen parent;
+	private final Screen listParent;
 	private final Path worldDir;
 	private final boolean worldClosed;
 	private final String timelineId;
@@ -25,9 +27,11 @@ public final class RenameTimelineScreen extends Screen {
 	private boolean busy;
 	private String pendingName;
 
-	public RenameTimelineScreen(Screen parent, Path worldDir, boolean worldClosed, String timelineId, String timelineName) {
+	public RenameTimelineScreen(Screen parent, Screen listParent, Path worldDir, boolean worldClosed,
+			String timelineId, String timelineName) {
 		super(Component.literal("Rename timeline"));
 		this.parent = parent;
+		this.listParent = listParent;
 		this.worldDir = worldDir;
 		this.worldClosed = worldClosed;
 		this.timelineId = timelineId;
@@ -109,7 +113,7 @@ public final class RenameTimelineScreen extends Screen {
 						}
 						if (finalError == null) {
 							client.setScreenAndShow(
-									new CheckpointTimelineScreen(parent, worldDir, worldClosed,
+									new CheckpointTimelineScreen(listParent, worldDir, worldClosed,
 											CheckpointText.renameResult(name), false, timelineId));
 						} else {
 							busy = false;
@@ -142,10 +146,16 @@ public final class RenameTimelineScreen extends Screen {
 						Math.max(40, width - 20), this.font::width)),
 				width / 2, 52, CheckpointColors.GRAY);
 		if (status != null) {
-			String shown = CheckpointText.fit(CheckpointText.truncate(status, 160),
-					Math.max(40, (width - 48) * 2), this.font::width);
-			graphics.textWithWordWrap(this.font, Component.literal(shown),
-					24, 142, width - 48, statusError ? CheckpointColors.RED : CheckpointColors.YELLOW);
+			List<String> lines = CheckpointText.wrap(status, Math.max(40, width - 48), this.font::width);
+			int shown = Math.min(lines.size(), 2);
+			for (int i = 0; i < shown; i++) {
+				String line = lines.get(i);
+				if (i == shown - 1 && lines.size() > 2) {
+					line = CheckpointText.fit(line + "…", Math.max(40, width - 48), this.font::width);
+				}
+				graphics.text(this.font, Component.literal(line), 24, 142 + i * 10,
+						statusError ? CheckpointColors.RED : CheckpointColors.YELLOW);
+			}
 		}
 	}
 }

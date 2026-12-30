@@ -16,6 +16,9 @@ public final class TimelineLayout {
 	public static final int TAB_HEIGHT = 16;
 	public static final int TAB_GAP = 4;
 	public static final int TAB_MAX_WIDTH = 120;
+	public static final int ACTION_BUTTON_HEIGHT = 20;
+	public static final int ACTION_BUTTON_BOTTOM_OFFSET = 28;
+	public static final int CONFIRM_BUTTON_BOTTOM_OFFSET = 52;
 
 	private TimelineLayout() {
 	}

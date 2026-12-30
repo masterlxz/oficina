@@ -1,6 +1,6 @@
 # Pendências do projeto
 
-> Última atualização: 2026-12-30 (Sessão 15; ideias P-16/P-17 anotadas a pedido do dono)
+> Última atualização: 2026-12-30 (Sessão 16; Fatia 2 da tela multiverso do `checkpoint`)
 
 | ID | Item | Origem | Status |
 |---|---|---|---|

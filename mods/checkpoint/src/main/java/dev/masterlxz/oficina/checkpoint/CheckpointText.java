@@ -4,6 +4,8 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.ToIntFunction;
@@ -83,6 +85,48 @@ public final class CheckpointText {
 		return current ? "Current — " + base : base;
 	}
 
+	public static List<String> wrap(String text, int maxWidth, ToIntFunction<String> width) {
+		List<String> lines = new ArrayList<>();
+		if (text == null || text.isEmpty() || maxWidth <= 0) {
+			return lines;
+		}
+		StringBuilder line = new StringBuilder();
+		String[] words = text.split("\\s+");
+		for (String word : words) {
+			if (word.isEmpty()) {
+				continue;
+			}
+			String candidate = line.isEmpty() ? word : line + " " + word;
+			if (width.applyAsInt(candidate) <= maxWidth) {
+				line.setLength(0);
+				line.append(candidate);
+				continue;
+			}
+			if (!line.isEmpty()) {
+				lines.add(line.toString());
+				line.setLength(0);
+			}
+			if (width.applyAsInt(word) <= maxWidth) {
+				line.append(word);
+				continue;
+			}
+			String rest = word;
+			while (!rest.isEmpty() && width.applyAsInt(rest) > maxWidth) {
+				int end = rest.length();
+				while (end > 1 && width.applyAsInt(rest.substring(0, end)) > maxWidth) {
+					end = rest.offsetByCodePoints(end, -1);
+				}
+				lines.add(rest.substring(0, end));
+				rest = rest.substring(end);
+			}
+			line.append(rest);
+		}
+		if (!line.isEmpty()) {
+			lines.add(line.toString());
+		}
+		return lines;
+	}
+
 	public static String deleteConfirm(String name, int removeCount, int totalCount) {
 		String shownName = truncate(name == null ? "" : name, 50);
 		StringBuilder text = new StringBuilder("Delete \"").append(shownName).append('"');
@@ -103,8 +147,12 @@ public final class CheckpointText {
 		return emptied ? result + " The Main timeline is empty; the next save starts a new one." : result;
 	}
 
-	public static String switchConfirm(String timelineName, boolean mainHasCommits) {
+	public static String switchConfirm(String timelineName, boolean mainHasCommits, boolean sameTop) {
 		String shownName = truncate(timelineName == null ? "" : timelineName, 50);
+		if (sameTop) {
+			return "Switch to \"" + shownName + "\"? It is already at the current Main top, so no side timeline "
+					+ "will be kept; unsaved changes will be discarded.";
+		}
 		if (mainHasCommits) {
 			return "Switch to \"" + shownName + "\"? The current Main top will be kept as a new side timeline, "
 					+ "and unsaved changes will be discarded.";

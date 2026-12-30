@@ -22,6 +22,8 @@ import java.util.List;
  * switching timelines, renaming side timelines and deleting commits.
  */
 public final class CheckpointTimelineScreen extends Screen {
+	private static final int CONFIRM_PANEL_TOP = 80;
+	private static final int CONFIRM_PANEL_BOTTOM = 174;
 	private final Screen parent;
 	private final Path worldDir;
 	private final boolean worldClosed;
@@ -31,7 +33,7 @@ public final class CheckpointTimelineScreen extends Screen {
 	private boolean messageError;
 	private List<Timeline> timelines = List.of();
 	private List<Checkpoint> checkpoints = List.of();
-	private boolean mainHasCommits;
+	private String mainTopHash;
 	private String loadError;
 	private boolean loaded;
 	private boolean loading;
@@ -67,9 +69,15 @@ public final class CheckpointTimelineScreen extends Screen {
 
 	@Override
 	public void onClose() {
-		if (!busy) {
-			this.minecraft.setScreenAndShow(parent);
+		if (busy) {
+			return;
 		}
+		if (state.confirm() != TimelineUiState.Confirm.NONE) {
+			state.cancelConfirm();
+			rebuildWidgets();
+			return;
+		}
+		this.minecraft.setScreenAndShow(parent);
 	}
 
 	@Override
@@ -109,14 +117,15 @@ public final class CheckpointTimelineScreen extends Screen {
 			case SWITCH -> "Switch";
 			case NONE -> "Back";
 		};
+		int y = height - TimelineLayout.CONFIRM_BUTTON_BOTTOM_OFFSET;
 		addRenderableWidget(Button.builder(Component.literal(confirmLabel), button -> confirmPending())
-				.bounds(width / 2 - 160, height - 28, 150, 20)
+				.bounds(width / 2 - 160, y, 150, TimelineLayout.ACTION_BUTTON_HEIGHT)
 				.build());
 		addRenderableWidget(Button.builder(Component.literal("Cancel"), button -> {
 					state.cancelConfirm();
 					rebuildWidgets();
 				})
-				.bounds(width / 2 + 10, height - 28, 150, 20)
+				.bounds(width / 2 + 10, y, 150, TimelineLayout.ACTION_BUTTON_HEIGHT)
 				.build());
 	}
 
@@ -163,6 +172,9 @@ public final class CheckpointTimelineScreen extends Screen {
 
 	private void addActionButtons() {
 		if (state.viewingMain()) {
+			if (!state.canSave()) {
+				return;
+			}
 			boolean canGoBack = state.canGoBack(worldClosed);
 			boolean canDelete = state.canDelete();
 			if (canGoBack && canDelete) {
@@ -221,7 +233,8 @@ public final class CheckpointTimelineScreen extends Screen {
 			String label = CheckpointText.fit(labels[i], Math.max(10, widths[i] - 8), this.font::width);
 			Runnable action = actions[i];
 			addRenderableWidget(Button.builder(Component.literal(label), button -> action.run())
-					.bounds(x, height - 28, widths[i], 20)
+					.bounds(x, height - TimelineLayout.ACTION_BUTTON_BOTTOM_OFFSET, widths[i],
+							TimelineLayout.ACTION_BUTTON_HEIGHT)
 					.build());
 			x += widths[i] + gap;
 		}
@@ -245,8 +258,8 @@ public final class CheckpointTimelineScreen extends Screen {
 		if (busy || viewed == null || viewed.current()) {
 			return;
 		}
-		this.minecraft.setScreenAndShow(
-				new RenameTimelineScreen(this, worldDir, worldClosed, viewed.id(), viewed.name()));
+		this.minecraft.setScreenAndShow(new RenameTimelineScreen(
+				this, parent, worldDir, worldClosed, viewed.id(), viewed.name()));
 	}
 
 	private void confirmPending() {
@@ -321,6 +334,8 @@ public final class CheckpointTimelineScreen extends Screen {
 		loaded = false;
 		loading = false;
 		checkpoints = List.of();
+		message = null;
+		messageError = false;
 		rebuildWidgets();
 	}
 
@@ -333,7 +348,7 @@ public final class CheckpointTimelineScreen extends Screen {
 			Thread.ofVirtual().start(() -> {
 				List<Timeline> loadedTimelines = List.of();
 				List<Checkpoint> loadedCheckpoints = List.of();
-				boolean loadedMainHasCommits = false;
+				String loadedMainTopHash = null;
 				String error = null;
 				String effectiveTimeline = requestedTimeline;
 				try {
@@ -350,16 +365,16 @@ public final class CheckpointTimelineScreen extends Screen {
 						effectiveTimeline = Timeline.MAIN_ID;
 					}
 					loadedCheckpoints = store.listCheckpoints(effectiveTimeline);
-					loadedMainHasCommits = Timeline.MAIN_ID.equals(effectiveTimeline)
-							? !loadedCheckpoints.isEmpty()
-							: !store.listCheckpoints(Timeline.MAIN_ID).isEmpty();
+					List<Checkpoint> mainCheckpoints = Timeline.MAIN_ID.equals(effectiveTimeline)
+							? loadedCheckpoints : store.listCheckpoints(Timeline.MAIN_ID);
+					loadedMainTopHash = mainCheckpoints.isEmpty() ? null : mainCheckpoints.get(0).hash();
 				} catch (Throwable t) {
 					CheckpointMod.LOGGER.error("Failed to list checkpoints of {}", worldDir, t);
 					error = CheckpointText.error(t);
 				}
 				List<Timeline> finalTimelines = loadedTimelines;
 				List<Checkpoint> finalCheckpoints = loadedCheckpoints;
-				boolean finalMainHasCommits = loadedMainHasCommits;
+				String finalMainTopHash = loadedMainTopHash;
 				String finalError = error;
 				String finalTimeline = effectiveTimeline;
 				try {
@@ -367,13 +382,19 @@ public final class CheckpointTimelineScreen extends Screen {
 						if (client.gui.screen() == this && token == loadToken) {
 							timelines = finalTimelines;
 							checkpoints = finalCheckpoints;
-							mainHasCommits = finalMainHasCommits;
+							mainTopHash = finalMainTopHash;
 							loadError = finalError;
 							loaded = true;
 							loading = false;
 							if (loadError == null) {
 								if (!state.timelineId().equals(finalTimeline)) {
 									state.viewTimeline(finalTimeline);
+								}
+								for (int i = 0; i < timelines.size(); i++) {
+									if (timelines.get(i).id().equals(state.timelineId())) {
+										state.revealTimeline(i);
+										break;
+									}
 								}
 								state.clamp(timelines.size(), checkpoints.size());
 							}
@@ -490,7 +511,6 @@ public final class CheckpointTimelineScreen extends Screen {
 		if (busy || target == null) {
 			return;
 		}
-		int previousTotal = checkpoints.size();
 		state.cancelConfirm();
 		busy = true;
 		message = "Deleting checkpoints...";
@@ -502,8 +522,10 @@ public final class CheckpointTimelineScreen extends Screen {
 				String result;
 				boolean error = false;
 				try {
-					int removed = new CheckpointStore(worldDir).deleteCheckpoint(target.hash());
-					result = CheckpointText.deleteResult(removed, previousTotal > 0 && removed >= previousTotal);
+					CheckpointStore store = new CheckpointStore(worldDir);
+					int removed = store.deleteCheckpoint(target.hash());
+					boolean emptied = store.listCheckpoints().isEmpty();
+					result = CheckpointText.deleteResult(removed, emptied);
 				} catch (Throwable t) {
 					CheckpointMod.LOGGER.error("Failed to delete checkpoint {} of {}", target.hash(), worldDir, t);
 					error = true;
@@ -530,9 +552,37 @@ public final class CheckpointTimelineScreen extends Screen {
 		}
 	}
 
-	private String fitTwoLines(String text) {
-		int twoLines = Math.max(40, (width - 48) * 3 / 2);
-		return CheckpointText.fit(text, twoLines, this.font::width);
+	private void drawWrapped(GuiGraphicsExtractor graphics, String text, int x, int y, int maxWidth, int maxLines, int color) {
+		List<String> lines = CheckpointText.wrap(text, maxWidth, this.font::width);
+		int shown = Math.min(lines.size(), maxLines);
+		for (int i = 0; i < shown; i++) {
+			String line = lines.get(i);
+			if (i == shown - 1 && lines.size() > maxLines) {
+				line = CheckpointText.fit(line + "…", maxWidth, this.font::width);
+			}
+			graphics.text(this.font, Component.literal(line), x, y + i * 10, color);
+		}
+	}
+
+	private String confirmPrompt(TimelineUiState.Confirm confirm, Timeline viewed) {
+		Checkpoint selectedCheckpoint = selectedCheckpoint();
+		if (confirm == TimelineUiState.Confirm.RESTORE && selectedCheckpoint != null) {
+			String prompt = "Go back to checkpoint \"" + CheckpointText.truncate(selectedCheckpoint.message(), 50)
+					+ "\"? Unsaved changes will be discarded.";
+			if (state.selected() > 0) {
+				prompt += " The current Main timeline will be kept as a side timeline.";
+			}
+			return prompt;
+		}
+		if (confirm == TimelineUiState.Confirm.DELETE && selectedCheckpoint != null) {
+			return CheckpointText.deleteConfirm(selectedCheckpoint.message(), state.selected() + 1, checkpoints.size());
+		}
+		if (confirm == TimelineUiState.Confirm.SWITCH && viewed != null) {
+			String sideTop = checkpoints.isEmpty() ? null : checkpoints.get(0).hash();
+			boolean sameTop = mainTopHash != null && mainTopHash.equals(sideTop);
+			return CheckpointText.switchConfirm(viewed.name(), mainTopHash != null, sameTop);
+		}
+		return null;
 	}
 
 	@Override
@@ -546,30 +596,28 @@ public final class CheckpointTimelineScreen extends Screen {
 				Component.literal(CheckpointText.fit(titleText, Math.max(40, width - 20), this.font::width)),
 				width / 2, 12, CheckpointColors.WHITE);
 		if (loadError != null) {
-			graphics.textWithWordWrap(this.font,
-					Component.literal(fitTwoLines("Could not read checkpoints: " + loadError)),
-					24, 30, width - 48, CheckpointColors.RED);
+			drawWrapped(graphics, "Could not read checkpoints: " + loadError, 24, 30, width - 48, 2,
+					CheckpointColors.RED);
 			return;
 		}
 		Timeline viewed = viewedTimeline();
 		if (message != null) {
-			graphics.textWithWordWrap(this.font, Component.literal(fitTwoLines(CheckpointText.truncate(message, 160))),
-					24, 30, width - 48, messageError ? CheckpointColors.RED : CheckpointColors.GRAY);
+			drawWrapped(graphics, message, 24, 30, width - 48, 2,
+					messageError ? CheckpointColors.RED : CheckpointColors.GRAY);
 		} else if (!worldClosed) {
-			graphics.textWithWordWrap(this.font,
-					Component.literal(fitTwoLines(
-							"To go back or switch timelines, leave the world and open Checkpoints from the title screen. You can still rename side timelines and delete commits while playing.")),
-					24, 30, width - 48, CheckpointColors.GRAY);
+			drawWrapped(graphics,
+					"Leave the world to go back or switch timelines. Renaming and deleting commits work while playing.",
+					24, 30, width - 48, 2, CheckpointColors.GRAY);
 		} else if (loaded && !checkpoints.isEmpty()) {
 			String hint = state.viewingMain()
-					? "Each point is a saved moment of Main, newest on top. Going back keeps the current Main top as a side timeline and discards unsaved changes."
-					: "Side timeline \"" + (viewed == null ? "" : viewed.name())
-							+ "\": another future saved when you went back. Switch to it from the title screen to play it.";
-			graphics.textWithWordWrap(this.font, Component.literal(fitTwoLines(hint)),
-					24, 30, width - 48, CheckpointColors.GRAY);
+					? "Newest checkpoint of Main is on top. Going back keeps the old top as a side timeline and discards unsaved changes."
+					: "Side timeline \"" + CheckpointText.truncate(viewed == null ? "" : viewed.name(), 24)
+							+ "\": use Switch to this timeline to play it; switching discards unsaved changes.";
+			drawWrapped(graphics, hint, 24, 30, width - 48, 2, CheckpointColors.GRAY);
 		}
 		if (!loaded) {
-			graphics.centeredText(this.font, Component.literal("Loading checkpoints..."), width / 2, 96, CheckpointColors.GRAY);
+			graphics.centeredText(this.font, Component.literal("Loading checkpoints..."), width / 2, 96,
+					CheckpointColors.GRAY);
 			return;
 		}
 		int mouseX = graphics.mouseX();
@@ -592,6 +640,17 @@ public final class CheckpointTimelineScreen extends Screen {
 					selectedTab ? CheckpointColors.CARD_BORDER_SELECTED : CheckpointColors.CARD_BORDER);
 			String tabLabel = CheckpointText.fit(timeline.name(), Math.max(10, tabWidth - 8), this.font::width);
 			graphics.text(this.font, Component.literal(tabLabel), x + 4, y + 4, CheckpointColors.WHITE);
+		}
+		TimelineUiState.Confirm confirm = state.confirm();
+		if (confirm != TimelineUiState.Confirm.NONE && !busy) {
+			String prompt = confirmPrompt(confirm, viewed);
+			if (prompt != null) {
+				graphics.fill(16, CONFIRM_PANEL_TOP, width - 16, CONFIRM_PANEL_BOTTOM, CheckpointColors.CARD);
+				graphics.outline(16, CONFIRM_PANEL_TOP, width - 32, CONFIRM_PANEL_BOTTOM - CONFIRM_PANEL_TOP,
+						CheckpointColors.CARD_BORDER_SELECTED);
+				drawWrapped(graphics, prompt, 24, CONFIRM_PANEL_TOP + 8, width - 48, 7, CheckpointColors.YELLOW);
+			}
+			return;
 		}
 		if (checkpoints.isEmpty()) {
 			graphics.centeredText(this.font, Component.literal("No checkpoints yet."),
@@ -639,27 +698,6 @@ public final class CheckpointTimelineScreen extends Screen {
 			String fittedSubtitle = CheckpointText.fit(subtitle, textMaxWidth, this.font::width);
 			graphics.text(this.font, Component.literal(fittedSubtitle), textLeft, y + 13,
 					isCurrent ? CheckpointColors.GREEN : CheckpointColors.GRAY);
-		}
-		TimelineUiState.Confirm confirm = state.confirm();
-		if (confirm == TimelineUiState.Confirm.NONE || busy) {
-			return;
-		}
-		Checkpoint selectedCheckpoint = selectedCheckpoint();
-		String prompt = null;
-		if (confirm == TimelineUiState.Confirm.RESTORE && selectedCheckpoint != null) {
-			prompt = "Go back to checkpoint \"" + CheckpointText.truncate(selectedCheckpoint.message(), 50)
-					+ "\"? Unsaved changes will be discarded.";
-			if (state.selected() > 0) {
-				prompt += " The current Main timeline will be kept as a side timeline.";
-			}
-		} else if (confirm == TimelineUiState.Confirm.DELETE && selectedCheckpoint != null) {
-			prompt = CheckpointText.deleteConfirm(selectedCheckpoint.message(), state.selected() + 1, checkpoints.size());
-		} else if (confirm == TimelineUiState.Confirm.SWITCH && viewed != null) {
-			prompt = CheckpointText.switchConfirm(viewed.name(), mainHasCommits);
-		}
-		if (prompt != null) {
-			graphics.textWithWordWrap(this.font, Component.literal(fitTwoLines(prompt)),
-					24, height - 56, width - 48, CheckpointColors.YELLOW);
 		}
 	}
 }

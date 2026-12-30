@@ -54,7 +54,9 @@ class CheckpointTimelineTest {
 		assertTrue(unversioned.listCheckpoints("Main").isEmpty());
 		assertEquals(List.of(new Timeline(Timeline.MAIN_ID, Timeline.MAIN_NAME, true)), unversioned.listTimelines());
 		assertFalse(Files.exists(worldDir.resolve(".git")));
-		assertThrows(IllegalArgumentException.class, () -> unversioned.listCheckpoints("Timeline 1"));
+		IllegalArgumentException noRepo = assertThrows(IllegalArgumentException.class,
+				() -> unversioned.listCheckpoints("Timeline 1"));
+		assertTrue(noRepo.getMessage().contains("There are no checkpoints in this world yet"), noRepo.getMessage());
 		assertFalse(Files.exists(worldDir.resolve(".git")));
 
 		CheckpointStore store = new CheckpointStore(worldDir);
@@ -67,11 +69,17 @@ class CheckpointTimelineTest {
 
 		assertEquals(List.of("C", "A"), store.listCheckpoints("Main").stream().map(Checkpoint::message).toList());
 		assertEquals(List.of("B", "A"), store.listCheckpoints("Timeline 1").stream().map(Checkpoint::message).toList());
+		assertEquals(List.of("B", "A"), store.listCheckpoints("  timeline 1  ").stream().map(Checkpoint::message).toList());
 		assertEquals(List.of("B", "A"), store.listCheckpoints("t1").stream().map(Checkpoint::message).toList());
 		assertEquals(List.of(hashB, hashA), store.listCheckpoints("t1").stream().map(Checkpoint::hash).toList());
+		assertEquals(List.of("C", "A"), store.listCheckpoints("  MAIN ").stream().map(Checkpoint::message).toList());
 		IllegalArgumentException unknown = assertThrows(IllegalArgumentException.class,
 				() -> store.listCheckpoints("Nope"));
 		assertTrue(unknown.getMessage().contains("Could not find timeline"), unknown.getMessage());
+		assertTrue(assertThrows(IllegalArgumentException.class, () -> store.listCheckpoints((String) null))
+				.getMessage().contains("Could not find timeline"));
+		assertTrue(assertThrows(IllegalArgumentException.class, () -> store.listCheckpoints("   "))
+				.getMessage().contains("Could not find timeline"));
 
 		store.switchTimeline("Timeline 1");
 		assertEquals(List.of("B", "A"), store.listCheckpoints("Main").stream().map(Checkpoint::message).toList());
