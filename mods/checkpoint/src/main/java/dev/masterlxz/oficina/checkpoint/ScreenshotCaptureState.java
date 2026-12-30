@@ -26,7 +26,7 @@ public final class ScreenshotCaptureState {
 			return false;
 		}
 		ticks++;
-		if (ticks >= TIMEOUT_TICKS) {
+		if (ticks > TIMEOUT_TICKS) {
 			pending = false;
 			return true;
 		}
