@@ -220,7 +220,7 @@ public final class CheckpointText {
 	}
 
 	public static String switchingTo(String timelineName) {
-		return "Switching to \"" + truncate(timelineName == null ? "" : timelineName, 50) + "\"...";
+		return "Switching to \"" + truncate(timelineName == null ? "" : timelineName, 49) + "\"...";
 	}
 
 	public static String switchResult(String timelineName, Optional<String> keptName) {
