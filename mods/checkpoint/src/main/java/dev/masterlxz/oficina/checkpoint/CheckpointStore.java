@@ -204,7 +204,7 @@ public final class CheckpointStore {
 			throw new GitException("Could not apply checkpoint \"" + target.message()
 					+ "\"; the world was returned to the previous checkpoint (unsaved changes were discarded).", e);
 		}
-		return new RestoreResult(target, false, Optional.of(preserved.name()));
+		return new RestoreResult(target, false, Optional.empty());
 	}
 
 	private void applyTree(String hash) {
