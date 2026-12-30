@@ -177,7 +177,7 @@ public final class CheckpointText {
 			return "Switch to \"" + shownName + "\"? The Main timeline is empty, so nothing is kept as a side "
 					+ "timeline; unsaved changes will be discarded.";
 		}
-		String leaveAndReopen = " The game will leave the world, apply this timeline and reopen the world.";
+		String leaveAndReopen = " Unsaved changes will be discarded.";
 		if (sameTop) {
 			return "Switch to \"" + shownName + "\"? It is already at the current Main top, so no side timeline "
 					+ "will be kept." + leaveAndReopen + " Unsaved changes will be discarded.";
