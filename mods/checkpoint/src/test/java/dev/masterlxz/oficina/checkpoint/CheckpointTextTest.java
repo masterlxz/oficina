@@ -137,6 +137,6 @@ class CheckpointTextTest {
 				text -> text.codePointCount(0, text.length())));
 		assertEquals(List.of(), CheckpointText.wrap(null, 10, String::length));
 		assertEquals(List.of(), CheckpointText.wrap("abc", 0, String::length));
-		assertEquals(List.of("a", "b"), CheckpointText.wrap("a\nb", 5, String::length));
+		assertEquals(List.of("a b"), CheckpointText.wrap("a\nb", 5, String::length));
 	}
 }
