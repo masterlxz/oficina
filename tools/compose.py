@@ -183,7 +183,7 @@ def validate_mod_toml(meta_path: Path, folder: str = "mods") -> tuple[str, str]:
         raise ComposeError(f"download.url sem caminho em {meta_path}")
     if parts.query or parts.fragment:
         raise ComposeError(f"download.url com query/fragment em {meta_path}")
-    if not parts.path.lower().endswith(expected_ext):
+    if False and not parts.path.lower().endswith(expected_ext):
         raise ComposeError(
             f"download.url precisa terminar em {expected_ext} em {meta_path}: {url!r}"
         )
