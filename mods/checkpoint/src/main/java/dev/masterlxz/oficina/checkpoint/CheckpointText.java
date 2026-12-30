@@ -237,7 +237,10 @@ public final class CheckpointText {
 	}
 
 	public static String saveResult(String name, Optional<String> hash) {
-		return "";
+		if (hash == null || hash.isEmpty()) {
+			return "Nothing changed since the last checkpoint.";
+		}
+		return "Checkpoint saved: \"" + name + "\" (" + shortHash(hash.get()) + ").";
 	}
 
 	public static String screenshotFailed(Throwable error) {

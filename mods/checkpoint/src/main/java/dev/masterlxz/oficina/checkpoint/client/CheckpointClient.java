@@ -1,7 +1,11 @@
 package dev.masterlxz.oficina.checkpoint.client;
 
+import dev.masterlxz.oficina.checkpoint.CheckpointText;
+import dev.masterlxz.oficina.checkpoint.remote.RemoteResponsePayload;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.gui.components.Button;
@@ -26,6 +30,10 @@ public final class CheckpointClient implements ClientModInitializer {
 
 	@Override
 	public void onInitializeClient() {
+		ClientPlayNetworking.registerGlobalReceiver(RemoteResponsePayload.TYPE,
+				(payload, context) -> RemoteCheckpointClient.onResponse(payload));
+		ClientPlayConnectionEvents.DISCONNECT.register(
+				(handler, client) -> RemoteCheckpointClient.clear());
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			if (client.player == null || client.getSingleplayerServer() == null) {
 				return;
@@ -44,16 +52,27 @@ public final class CheckpointClient implements ClientModInitializer {
 						.bounds(4, 4, 90, 20)
 						.build();
 				Screens.getWidgets(screen).add(checkpoints);
-			} else if (screen instanceof PauseScreen pauseScreen
-					&& pauseScreen.showsPauseMenu()
-					&& client.getSingleplayerServer() != null) {
-				Path worldDir = client.getSingleplayerServer().getWorldPath(LevelResource.ROOT);
-				Button checkpoints = Button.builder(Component.literal("Checkpoints"),
-								button -> client.setScreenAndShow(
-										new CheckpointTimelineScreen(screen, worldDir, false, null, false)))
-						.bounds(4, 4, 90, 20)
-						.build();
-				Screens.getWidgets(screen).add(checkpoints);
+			} else if (screen instanceof PauseScreen pauseScreen && pauseScreen.showsPauseMenu()) {
+				if (client.getSingleplayerServer() != null) {
+					Path worldDir = client.getSingleplayerServer().getWorldPath(LevelResource.ROOT);
+					Button checkpoints = Button.builder(Component.literal("Checkpoints"),
+									button -> client.setScreenAndShow(
+											new CheckpointTimelineScreen(screen, worldDir, false, null, false)))
+							.bounds(4, 4, 90, 20)
+							.build();
+					Screens.getWidgets(screen).add(checkpoints);
+				} else if (RemoteCheckpointClient.isAvailable() && client.getCurrentServer() != null
+						&& !client.getCurrentServer().isLan()) {
+					String rawName = client.getCurrentServer().name;
+					String cleanedName = rawName == null ? "" : CheckpointText.cleanDisplay(rawName);
+					String titleName = cleanedName.isBlank() ? "Server" : cleanedName;
+					Button checkpoints = Button.builder(Component.literal("Checkpoints"),
+									button -> client.setScreenAndShow(
+											new CheckpointTimelineScreen(screen, titleName, null, false)))
+							.bounds(4, 4, 90, 20)
+							.build();
+					Screens.getWidgets(screen).add(checkpoints);
+				}
 			}
 		});
 	}

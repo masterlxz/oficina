@@ -3,6 +3,10 @@ package dev.masterlxz.oficina.checkpoint.remote;
 import dev.masterlxz.oficina.checkpoint.Checkpoint;
 import dev.masterlxz.oficina.checkpoint.Timeline;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /** Wire format for the client/server checkpoint requests (protocol versioned). */
@@ -31,7 +35,12 @@ public final class RemoteProtocol {
 		}
 
 		public static Kind fromId(byte id) {
-			return LIST;
+			for (Kind kind : values()) {
+				if (kind.id == id) {
+					return kind;
+				}
+			}
+			throw new IllegalArgumentException("Unknown request kind.");
 		}
 	}
 
@@ -45,7 +54,8 @@ public final class RemoteProtocol {
 		}
 
 		public static Response list(List<Timeline> timelines, List<Checkpoint> checkpoints, String mainTopHash) {
-			return new Response(true, null, Kind.LIST, List.copyOf(timelines), List.copyOf(checkpoints), mainTopHash, null);
+			return new Response(true, null, Kind.LIST, List.copyOf(timelines), List.copyOf(checkpoints),
+					mainTopHash, null);
 		}
 
 		public static Response save(String saveHash) {
@@ -63,22 +73,239 @@ public final class RemoteProtocol {
 	}
 
 	public static byte[] encodeRequest(Kind kind, String argument) {
-		return new byte[0];
+		if (kind == null) {
+			throw new IllegalArgumentException("Missing request kind.");
+		}
+		if (argument == null) {
+			throw new IllegalArgumentException("Missing request argument.");
+		}
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		out.write(VERSION & 0xFF);
+		out.write(kind.id() & 0xFF);
+		writeString(out, argument, MAX_STRING_BYTES);
+		byte[] bytes = out.toByteArray();
+		if (bytes.length > MAX_REQUEST_BYTES) {
+			throw new IllegalArgumentException("Request is too large.");
+		}
+		return bytes;
 	}
 
 	public static Request decodeRequest(byte[] data) {
-		return new Request(Kind.LIST, "");
+		if (data == null) {
+			throw new IllegalArgumentException("Missing request data.");
+		}
+		if (data.length > MAX_REQUEST_BYTES) {
+			throw new IllegalArgumentException("Request is too large.");
+		}
+		Reader in = new Reader(data);
+		byte version = (byte) in.readByte();
+		if (version != VERSION) {
+			throw new IllegalArgumentException("Unsupported protocol version.");
+		}
+		Kind kind = Kind.fromId((byte) in.readByte());
+		String argument = in.readString(MAX_STRING_BYTES);
+		in.requireEnd();
+		return new Request(kind, argument);
 	}
 
 	public static byte[] encodeResponse(Response response) {
-		return new byte[0];
+		if (response == null) {
+			throw new IllegalArgumentException("Missing response.");
+		}
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		out.write(VERSION & 0xFF);
+		if (!response.ok()) {
+			out.write(0);
+			writeString(out, response.error() == null ? "unknown error" : response.error(), MAX_STRING_BYTES);
+		} else {
+			if (response.kind() == null) {
+				throw new IllegalArgumentException("Missing response kind.");
+			}
+			out.write(1);
+			out.write(response.kind().id() & 0xFF);
+			if (response.kind() == Kind.LIST) {
+				List<Timeline> timelines = response.timelines() == null ? List.of() : response.timelines();
+				List<Checkpoint> checkpoints = response.checkpoints() == null ? List.of() : response.checkpoints();
+				if (timelines.size() > MAX_TIMELINES) {
+					throw new ResponseTooLargeException("Too many timelines in the response.");
+				}
+				if (checkpoints.size() > MAX_CHECKPOINTS) {
+					throw new ResponseTooLargeException("Too many checkpoints in the response.");
+				}
+				writeString(out, response.mainTopHash() == null ? "" : response.mainTopHash(), MAX_STRING_BYTES);
+				writeInt(out, timelines.size());
+				for (Timeline timeline : timelines) {
+					writeString(out, timeline.id() == null ? "" : timeline.id(), MAX_STRING_BYTES);
+					writeString(out, timeline.name() == null ? "" : timeline.name(), MAX_STRING_BYTES);
+					out.write(timeline.current() ? 1 : 0);
+				}
+				writeInt(out, checkpoints.size());
+				for (Checkpoint checkpoint : checkpoints) {
+					writeString(out, checkpoint.hash() == null ? "" : checkpoint.hash(), MAX_STRING_BYTES);
+					writeString(out, checkpoint.date() == null ? "" : checkpoint.date(), MAX_STRING_BYTES);
+					writeString(out, checkpoint.message() == null ? "" : checkpoint.message(), MAX_STRING_BYTES);
+				}
+			} else if (response.kind() == Kind.SAVE) {
+				writeString(out, response.saveHash() == null ? "" : response.saveHash(), MAX_STRING_BYTES);
+			} else {
+				throw new IllegalArgumentException("Unknown response kind.");
+			}
+		}
+		byte[] bytes = out.toByteArray();
+		if (bytes.length > MAX_RESPONSE_BYTES) {
+			throw new ResponseTooLargeException("Response is too large.");
+		}
+		return bytes;
 	}
 
 	public static Response decodeResponse(byte[] data) {
-		return new Response(true, null, Kind.LIST, List.of(), List.of(), null, null);
+		if (data == null) {
+			throw new IllegalArgumentException("Missing response data.");
+		}
+		Reader in = new Reader(data);
+		byte version = (byte) in.readByte();
+		if (version != VERSION) {
+			throw new IllegalArgumentException("Unsupported protocol version.");
+		}
+		int status = in.readByte();
+		if (status == 0) {
+			String error = in.readString(MAX_STRING_BYTES);
+			in.requireEnd();
+			return Response.error(error);
+		}
+		if (status != 1) {
+			throw new IllegalArgumentException("Unknown response status.");
+		}
+		Kind kind = Kind.fromId((byte) in.readByte());
+		if (kind == Kind.LIST) {
+			String mainTopHash = in.readString(MAX_STRING_BYTES);
+			if (mainTopHash.isEmpty()) {
+				mainTopHash = null;
+			}
+			int timelineCount = in.readCount(MAX_TIMELINES);
+			List<Timeline> timelines = new ArrayList<>(timelineCount);
+			for (int i = 0; i < timelineCount; i++) {
+				String id = in.readString(MAX_STRING_BYTES);
+				String name = in.readString(MAX_STRING_BYTES);
+				boolean current = in.readBoolean();
+				timelines.add(new Timeline(id, name, current));
+			}
+			int checkpointCount = in.readCount(MAX_CHECKPOINTS);
+			List<Checkpoint> checkpoints = new ArrayList<>(checkpointCount);
+			for (int i = 0; i < checkpointCount; i++) {
+				String hash = in.readString(MAX_STRING_BYTES);
+				String date = in.readString(MAX_STRING_BYTES);
+				String message = in.readString(MAX_STRING_BYTES);
+				checkpoints.add(new Checkpoint(hash, date, message));
+			}
+			in.requireEnd();
+			return new Response(true, null, Kind.LIST, List.copyOf(timelines), List.copyOf(checkpoints),
+					mainTopHash, null);
+		}
+		if (kind == Kind.SAVE) {
+			String saveHash = in.readString(MAX_STRING_BYTES);
+			if (saveHash.isEmpty()) {
+				saveHash = null;
+			}
+			in.requireEnd();
+			return new Response(true, null, Kind.SAVE, List.of(), List.of(), null, saveHash);
+		}
+		throw new IllegalArgumentException("Unknown response kind.");
 	}
 
 	public static List<byte[]> splitChunks(byte[] response) {
-		return List.of();
+		if (response == null) {
+			throw new IllegalArgumentException("Missing response data.");
+		}
+		if (response.length > MAX_RESPONSE_BYTES) {
+			throw new ResponseTooLargeException("Response is too large.");
+		}
+		int chunkCount = Math.max(1, (response.length + MAX_CHUNK_BYTES - 1) / MAX_CHUNK_BYTES);
+		List<byte[]> chunks = new ArrayList<>(chunkCount);
+		for (int i = 0; i < chunkCount; i++) {
+			int start = i * MAX_CHUNK_BYTES;
+			int end = Math.min(response.length, start + MAX_CHUNK_BYTES);
+			chunks.add(Arrays.copyOfRange(response, start, end));
+		}
+		return List.copyOf(chunks);
+	}
+
+	private static void writeInt(ByteArrayOutputStream out, int value) {
+		out.write((value >>> 24) & 0xFF);
+		out.write((value >>> 16) & 0xFF);
+		out.write((value >>> 8) & 0xFF);
+		out.write(value & 0xFF);
+	}
+
+	private static void writeString(ByteArrayOutputStream out, String value, int maxBytes) {
+		byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
+		if (bytes.length > maxBytes) {
+			throw new IllegalArgumentException("String is too long.");
+		}
+		writeInt(out, bytes.length);
+		out.writeBytes(bytes);
+	}
+
+	private static final class Reader {
+		private final byte[] data;
+		private int pos;
+
+		private Reader(byte[] data) {
+			this.data = data;
+		}
+
+		private int readByte() {
+			if (pos >= data.length) {
+				throw new IllegalArgumentException("Truncated data.");
+			}
+			return data[pos++] & 0xFF;
+		}
+
+		private boolean readBoolean() {
+			int value = readByte();
+			if (value != 0 && value != 1) {
+				throw new IllegalArgumentException("Invalid boolean.");
+			}
+			return value == 1;
+		}
+
+		private int readInt() {
+			int value = 0;
+			for (int i = 0; i < 4; i++) {
+				value = (value << 8) | readByte();
+			}
+			return value;
+		}
+
+		private int readCount(int max) {
+			int count = readInt();
+			if (count < 0 || count > max) {
+				throw new IllegalArgumentException("Invalid count.");
+			}
+			return count;
+		}
+
+		private byte[] readBytes(int length) {
+			if (length < 0 || length > data.length - pos) {
+				throw new IllegalArgumentException("Truncated data.");
+			}
+			byte[] bytes = Arrays.copyOfRange(data, pos, pos + length);
+			pos += length;
+			return bytes;
+		}
+
+		private String readString(int maxBytes) {
+			int length = readInt();
+			if (length < 0 || length > maxBytes) {
+				throw new IllegalArgumentException("Invalid string length.");
+			}
+			return new String(readBytes(length), StandardCharsets.UTF_8);
+		}
+
+		private void requireEnd() {
+			if (pos != data.length) {
+				throw new IllegalArgumentException("Trailing data.");
+			}
+		}
 	}
 }

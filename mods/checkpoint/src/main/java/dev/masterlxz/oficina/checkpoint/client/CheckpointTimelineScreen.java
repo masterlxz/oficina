@@ -36,6 +36,7 @@ public final class CheckpointTimelineScreen extends Screen {
 	private static final int CONFIRM_PANEL_BOTTOM = 174;
 	private final Screen parent;
 	private final Path worldDir;
+	private final boolean remote;
 	private final boolean worldClosed;
 	private final String worldName;
 	private final TimelineUiState state;
@@ -64,11 +65,23 @@ public final class CheckpointTimelineScreen extends Screen {
 
 	public CheckpointTimelineScreen(Screen parent, Path worldDir, boolean worldClosed, String message,
 			boolean messageError, String timelineId) {
+		this(parent, worldDir, worldClosed, null, false, message, messageError, timelineId);
+	}
+
+	public CheckpointTimelineScreen(Screen parent, String remoteName, String message, boolean messageError) {
+		this(parent, null, false, remoteName, true, message, messageError, Timeline.MAIN_ID);
+	}
+
+	private CheckpointTimelineScreen(Screen parent, Path worldDir, boolean worldClosed, String remoteName,
+			boolean remote, String message, boolean messageError, String timelineId) {
 		super(Component.literal("World checkpoints"));
 		this.parent = parent;
 		this.worldDir = worldDir;
+		this.remote = remote;
 		this.worldClosed = worldClosed;
-		this.worldName = worldDir.getFileName() == null ? "world" : worldDir.getFileName().toString();
+		this.worldName = remote
+				? (remoteName == null || remoteName.isBlank() ? "Server" : remoteName)
+				: (worldDir.getFileName() == null ? "world" : worldDir.getFileName().toString());
 		this.message = message;
 		this.messageError = messageError;
 		this.state = new TimelineUiState();
@@ -120,7 +133,7 @@ public final class CheckpointTimelineScreen extends Screen {
 			return;
 		}
 		state.clamp(timelines.size(), checkpoints.size());
-		if (!screenshotsLoaded && !screenshotLoading) {
+		if (!remote && !screenshotsLoaded && !screenshotLoading) {
 			startScreenshotLoading();
 		}
 		if (state.confirm() != TimelineUiState.Confirm.NONE) {
@@ -203,6 +216,18 @@ public final class CheckpointTimelineScreen extends Screen {
 	}
 
 	private void addActionButtons() {
+		if (remote) {
+			if (state.viewingMain()) {
+				if (!state.canSave()) {
+					return;
+				}
+				addButtonRow(new String[] {"Save checkpoint", "Close"},
+						new Runnable[] {this::openSave, this::onClose}, new int[] {60, 40});
+			} else {
+				addButtonRow(new String[] {"Close"}, new Runnable[] {this::onClose}, new int[] {100});
+			}
+			return;
+		}
 		if (state.viewingMain()) {
 			if (!state.canSave()) {
 				return;
@@ -273,7 +298,7 @@ public final class CheckpointTimelineScreen extends Screen {
 	}
 
 	private void requestConfirm(TimelineUiState.Confirm kind) {
-		if (busy) {
+		if (remote || busy) {
 			return;
 		}
 		if (state.beginConfirm(kind)) {
@@ -282,12 +307,16 @@ public final class CheckpointTimelineScreen extends Screen {
 	}
 
 	private void openSave() {
+		if (remote) {
+			this.minecraft.setScreenAndShow(new RemoteSaveCheckpointScreen(this, parent, worldName));
+			return;
+		}
 		this.minecraft.setScreenAndShow(new SaveCheckpointScreen(this, parent, worldDir, worldClosed));
 	}
 
 	private void openRename() {
 		Timeline viewed = viewedTimeline();
-		if (busy || viewed == null || viewed.current()) {
+		if (remote || busy || viewed == null || viewed.current()) {
 			return;
 		}
 		this.minecraft.setScreenAndShow(new RenameTimelineScreen(
@@ -296,7 +325,7 @@ public final class CheckpointTimelineScreen extends Screen {
 
 	private void confirmPending() {
 		TimelineUiState.Confirm kind = state.confirm();
-		if (busy || kind == null || kind == TimelineUiState.Confirm.NONE) {
+		if (remote || busy || kind == null || kind == TimelineUiState.Confirm.NONE) {
 			return;
 		}
 		if (kind == TimelineUiState.Confirm.RESTORE) {
@@ -376,6 +405,10 @@ public final class CheckpointTimelineScreen extends Screen {
 	}
 
 	private void startLoading() {
+		if (remote) {
+			startRemoteLoading();
+			return;
+		}
 		loading = true;
 		int token = ++loadToken;
 		String requestedTimeline = state.timelineId();
@@ -454,7 +487,72 @@ public final class CheckpointTimelineScreen extends Screen {
 		}
 	}
 
+	private void startRemoteLoading() {
+		loading = true;
+		int token = ++loadToken;
+		String requestedTimeline = state.timelineId();
+		RemoteCheckpointClient.list(requestedTimeline, (response, error) -> {
+			if (this.minecraft == null || this.minecraft.gui.screen() != this || token != loadToken) {
+				return;
+			}
+			if (error != null) {
+				loadError = error;
+				loaded = true;
+				loading = false;
+				rebuildWidgets();
+				return;
+			}
+			if (response == null) {
+				loadError = "unknown error";
+				loaded = true;
+				loading = false;
+				rebuildWidgets();
+				return;
+			}
+			if (!response.ok()) {
+				loadError = response.error() == null ? "unknown error" : response.error();
+				loaded = true;
+				loading = false;
+				rebuildWidgets();
+				return;
+			}
+			timelines = response.timelines();
+			checkpoints = response.checkpoints();
+			mainTopHash = response.mainTopHash();
+			loadError = null;
+			loaded = true;
+			loading = false;
+			String effectiveTimeline = requestedTimeline;
+			boolean found = false;
+			for (Timeline timeline : timelines) {
+				if (timeline.id().equals(requestedTimeline)) {
+					found = true;
+					break;
+				}
+			}
+			if (!found) {
+				effectiveTimeline = Timeline.MAIN_ID;
+			}
+			if (!state.timelineId().equals(effectiveTimeline)) {
+				state.viewTimeline(effectiveTimeline);
+			}
+			for (int i = 0; i < timelines.size(); i++) {
+				if (timelines.get(i).id().equals(state.timelineId())) {
+					state.revealTimeline(i);
+					break;
+				}
+			}
+			state.clamp(timelines.size(), checkpoints.size());
+			rebuildWidgets();
+		});
+	}
+
 	private void startScreenshotLoading() {
+		if (remote) {
+			screenshotsLoaded = true;
+			screenshotLoading = false;
+			return;
+		}
 		int token = ++screenshotToken;
 		screenshotLoading = true;
 		screenshotsLoaded = false;
@@ -624,7 +722,7 @@ public final class CheckpointTimelineScreen extends Screen {
 	}
 
 	private void confirmRestore(Checkpoint target) {
-		if (busy || target == null) {
+		if (remote || busy || target == null) {
 			return;
 		}
 		state.cancelConfirm();
@@ -674,7 +772,7 @@ public final class CheckpointTimelineScreen extends Screen {
 	}
 
 	private void confirmSwitch(Timeline timeline) {
-		if (busy || timeline == null || timeline.current()) {
+		if (remote || busy || timeline == null || timeline.current()) {
 			return;
 		}
 		state.cancelConfirm();
@@ -747,7 +845,7 @@ public final class CheckpointTimelineScreen extends Screen {
 	}
 
 	private void confirmDelete(Checkpoint target) {
-		if (busy || target == null) {
+		if (remote || busy || target == null) {
 			return;
 		}
 		state.cancelConfirm();
@@ -843,7 +941,7 @@ public final class CheckpointTimelineScreen extends Screen {
 		if (message != null) {
 			drawWrapped(graphics, message, 24, 30, width - 48, 2,
 					messageError ? CheckpointColors.RED : CheckpointColors.GRAY);
-		} else if (loaded && !checkpoints.isEmpty()) {
+		} else if (!remote && loaded && !checkpoints.isEmpty()) {
 			String hint = state.viewingMain()
 					? "Newest checkpoint of Main is on top. Going back keeps the old top as a side timeline and discards unsaved changes."
 					: "Side timeline \"" + CheckpointText.truncate(viewed == null ? "" : viewed.name(), 24)

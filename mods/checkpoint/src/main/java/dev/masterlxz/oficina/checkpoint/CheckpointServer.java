@@ -1,7 +1,13 @@
 package dev.masterlxz.oficina.checkpoint;
 
+import dev.masterlxz.oficina.checkpoint.remote.CheckpointNetwork;
+import dev.masterlxz.oficina.checkpoint.remote.RemoteCheckpointService;
+import dev.masterlxz.oficina.checkpoint.remote.RemoteRequestPayload;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.level.storage.LevelResource;
 
 import java.io.IOException;
@@ -20,6 +26,33 @@ public final class CheckpointServer {
 	public static void register() {
 		ServerLifecycleEvents.SERVER_STARTING.register(CheckpointServer::onServerStarting);
 		ServerLifecycleEvents.SERVER_STOPPED.register(CheckpointServer::onServerStopped);
+		ServerPlayNetworking.registerGlobalReceiver(RemoteRequestPayload.TYPE, CheckpointServer::onRemoteRequest);
+	}
+
+	static void onRemoteRequest(RemoteRequestPayload payload, ServerPlayNetworking.Context context) {
+		MinecraftServer server = context.server();
+		ServerPlayer player = context.player();
+		if (server == null || player == null || !server.isDedicatedServer()) {
+			return;
+		}
+		boolean allowed = player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
+		byte[] response;
+		try {
+			response = RemoteCheckpointService.handleRequest(payload.data(), true, allowed,
+					server.getWorldPath(LevelResource.ROOT),
+					() -> server.saveEverything(false, true, true));
+		} catch (Throwable t) {
+			CheckpointMod.LOGGER.error("Remote checkpoint request failed", t);
+			return;
+		}
+		if (response == null) {
+			return;
+		}
+		try {
+			CheckpointNetwork.sendResponse(player, payload.requestId(), response);
+		} catch (Throwable t) {
+			CheckpointMod.LOGGER.warn("Could not send the checkpoint response", t);
+		}
 	}
 
 	static void onServerStarting(MinecraftServer server) {
