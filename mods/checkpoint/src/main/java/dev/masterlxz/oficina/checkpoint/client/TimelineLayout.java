@@ -130,7 +130,7 @@ public final class TimelineLayout {
 
 	public static int textMaxWidth(int screenWidth, boolean hasThumbnail) {
 		int right = hasThumbnail && fitsThumbnail(screenWidth)
-				? thumbnailX(screenWidth) - THUMB_GAP : cardRight(screenWidth);
+				? thumbnailX(screenWidth) : cardRight(screenWidth);
 		return Math.max(MIN_TEXT_WIDTH, right - (CARD_LEFT + TEXT_LEFT_PADDING) - TEXT_RIGHT_PADDING);
 	}
 
