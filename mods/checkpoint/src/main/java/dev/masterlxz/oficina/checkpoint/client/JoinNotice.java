@@ -24,7 +24,6 @@ public final class JoinNotice {
 		}
 		Path joined = joinedWorldDir.toAbsolutePath().normalize();
 		if (!Objects.equals(worldDir, joined)) {
-			clear();
 			return null;
 		}
 		String result = message;
