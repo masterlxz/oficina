@@ -167,7 +167,9 @@ class RemoteRequestRegistryTest {
 		List<String> errors = new ArrayList<>();
 		List<RemoteProtocol.Response> responses = new ArrayList<>();
 		int first = registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> {
-			responses.add(response);
+			if (response != null) {
+				responses.add(response);
+			}
 			errors.add(error);
 		});
 		for (int i = 1; i < RemoteRequestRegistry.MAX_PENDING; i++) {
