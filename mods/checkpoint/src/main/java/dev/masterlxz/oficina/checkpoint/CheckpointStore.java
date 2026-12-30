@@ -275,7 +275,19 @@ public final class CheckpointStore {
 
 	/** Lists saved checkpoints of the chosen timeline (Main or a side timeline), newest first. */
 	public List<Checkpoint> listCheckpoints(String timelineIdOrName) {
-		return List.of();
+		lock.lock();
+		try {
+			String query = timelineIdOrName == null ? "" : timelineIdOrName.strip();
+			if (query.equalsIgnoreCase(Timeline.MAIN_ID) || query.equalsIgnoreCase(Timeline.MAIN_NAME)) {
+				return listCheckpointsInternal();
+			}
+			Path dotGit = requireRepo();
+			SideTimeline chosen = findSideTimeline(loadSideTimelines(), query);
+			GitResult log = run("log", "--format=%H%x1f%aI%x1f%s", chosen.hash());
+			return parseCheckpointLog(log.stdout());
+		} finally {
+			lock.unlock();
+		}
 	}
 
 	/** Lists the current Main timeline and the saved side timelines. */
