@@ -149,7 +149,7 @@ public final class CheckpointText {
 		if (removeCount > 1) {
 			int newer = removeCount - 1;
 			text.append(" and the ").append(newer)
-					.append(newer == 1 ? " newer checkpoint" : " newer checkpoints");
+					.append(" newer checkpoints");
 		}
 		text.append("? World files on disk are not changed.");
 		if (totalCount > 0 && removeCount >= totalCount) {
