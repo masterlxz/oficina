@@ -560,7 +560,25 @@ class ModuleTreeExtraTests(ComposeTestCase):
         self.write_profile(["a", "b", "c"])
         msg = self.assertComposeError()
         self.assertIn("colisão de caminho", msg)
-        self.assertIn("config/foo", msg)
+        self.assertIn("config/foo/bar.txt", msg)
+        self.assertIn("modules/a/config/foo", msg)
+
+    def test_loose_file_dir_collision_mixed_case_reports_original_paths(self) -> None:
+        self.make_module("a", {"resourcepacks/Pack.zip": "file"})
+        self.make_module("b", {"resourcepacks/pack.zip/asset.txt": "file"})
+        self.write_profile(["a", "b"])
+        msg = self.assertComposeError()
+        self.assertIn("colisão de caminho", msg)
+        self.assertIn("resourcepacks/pack.zip/asset.txt", msg)
+        self.assertIn("modules/a/resourcepacks/Pack.zip", msg)
+
+    def test_sibling_name_is_not_collision_with_file_dir_pair(self) -> None:
+        self.make_module("a", {"config/foo-bar": "file"})
+        self.make_module("b", {"config/foo/bar.txt": "file"})
+        self.write_profile(["a", "b"])
+        files = compose.compose_files(self.version_dir, "padrao")
+        self.assertIn("config/foo-bar", files)
+        self.assertIn("config/foo/bar.txt", files)
 
     def test_same_mod_id_between_mod_and_resourcepack_fails(self) -> None:
         self.make_module(
