@@ -333,6 +333,27 @@ class CheckpointTimelineTest {
 	}
 
 	@Test
+	void switchTimelineWithEmptyMainDoesNotClaimRollbackOnFailure() throws Exception {
+		CheckpointStore store = new CheckpointStore(worldDir);
+		store.saveCheckpoint("A").orElseThrow();
+		write(worldDir.resolve("level.dat"), "second");
+		String hashB = store.saveCheckpoint("B").orElseThrow();
+		store.restoreCheckpoint("A");
+		assertEquals(1, store.deleteCheckpoint("A"));
+		assertTrue(store.listCheckpoints().isEmpty());
+
+		String output = runSwitchWithFakeGit("read-tree", 1, "Timeline 1");
+
+		assertTrue(output.contains(
+				"ERR GitException: Could not switch timeline to \"Timeline 1\"; the Main timeline was empty and the world files may be partially updated. Check the world folder before opening the game."),
+				output);
+		CheckpointStore after = new CheckpointStore(worldDir);
+		assertTrue(after.listCheckpoints().isEmpty());
+		assertEquals(List.of("Main", "Timeline 1"), sideAndMainNames(after));
+		assertEquals(hashB, git("rev-parse", "refs/checkpoint/timelines/t1").strip());
+	}
+
+	@Test
 	void switchTimelineKeepsRefsAndMetadataConsistentWhenRemovingChosenRefFails() throws Exception {
 		CheckpointStore store = new CheckpointStore(worldDir);
 		store.saveCheckpoint("A").orElseThrow();

@@ -523,6 +523,36 @@ class CheckpointStoreTest {
 	}
 
 	@Test
+	void restoreRollbackRestoresPreviousCheckpointWhenCleanFailsAfterReadTree() throws Exception {
+		writeWorldFiles();
+		write(worldDir.resolve("extra.txt"), "base only");
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+		write(worldDir.resolve("level.dat"), "new world");
+		Files.delete(worldDir.resolve("extra.txt"));
+		write(worldDir.resolve("region/r.1.0.mca"), "later region");
+		String laterHash = store.saveCheckpoint("Later").orElseThrow();
+		write(worldDir.resolve("level.dat"), "unsaved change");
+		write(worldDir.resolve("data/new.dat"), "untracked file");
+
+		String output = runRestoreWithFakeGit("clean", 1);
+
+		assertTrue(output.contains(
+				"ERR GitException: Could not apply checkpoint \"Base\"; the world was returned to the previous checkpoint (unsaved changes were discarded)."),
+				output);
+		assertTrue(output.endsWith("\nCOUNT=2"), output);
+		assertEquals("new world", read(worldDir.resolve("level.dat")));
+		assertFalse(Files.exists(worldDir.resolve("extra.txt")));
+		assertEquals("later region", read(worldDir.resolve("region/r.1.0.mca")));
+		assertFalse(Files.exists(worldDir.resolve("data/new.dat")));
+		assertEquals(laterHash, git("rev-parse", "refs/heads/main").strip());
+		CheckpointStore after = new CheckpointStore(worldDir);
+		assertEquals(List.of("Later", "Base"),
+				after.listCheckpoints().stream().map(Checkpoint::message).toList());
+		assertEquals(List.of(new Timeline(Timeline.MAIN_ID, Timeline.MAIN_NAME, true)), after.listTimelines());
+	}
+
+	@Test
 	void restoreReportsRollbackFailureWhenSecondReadTreeAlsoFails() throws Exception {
 		writeWorldFiles();
 		CheckpointStore store = new CheckpointStore(worldDir);
@@ -562,11 +592,11 @@ class CheckpointStoreTest {
 				+ "done\n"
 				+ "cmd=\"${args[$i]:-}\"\n"
 				+ "case \"${FAKE_MODE:-}\" in\n"
-				+ "  read-tree)\n"
-				+ "    if [ \"$cmd\" = \"read-tree\" ] && [ -n \"${FAKE_COUNT_FILE:-}\" ]; then\n"
+				+ "  read-tree|clean)\n"
+				+ "    if [ \"$cmd\" = \"${FAKE_MODE}\" ] && [ -n \"${FAKE_COUNT_FILE:-}\" ]; then\n"
 				+ "      n=0; if [ -f \"$FAKE_COUNT_FILE\" ]; then n=$(cat \"$FAKE_COUNT_FILE\"); fi\n"
 				+ "      n=$((n+1)); echo \"$n\" > \"$FAKE_COUNT_FILE\"\n"
-				+ "      if [ \"$n\" -le \"${FAKE_FAIL_TIMES:-0}\" ]; then echo \"fake read-tree failure $n\" >&2; exit 1; fi\n"
+				+ "      if [ \"$n\" -le \"${FAKE_FAIL_TIMES:-0}\" ]; then echo \"fake $cmd failure $n\" >&2; exit 1; fi\n"
 				+ "    fi ;;\n"
 				+ "esac\n"
 				+ "exec \"" + realGit + "\" \"${args[@]}\"\n";

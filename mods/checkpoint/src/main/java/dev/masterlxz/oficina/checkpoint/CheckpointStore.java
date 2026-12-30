@@ -336,6 +336,11 @@ public final class CheckpointStore {
 								+ (preserved != null ? " as \"" + preserved.name() + "\"" : "") + ".", e);
 					}
 					cleanupSide(dotGit, preserved, originalMeta, e);
+					if (oldHead.isEmpty()) {
+						throw new GitException("Could not switch timeline to \"" + chosen.name()
+								+ "\"; the Main timeline was empty and the world files may be partially updated. "
+								+ "Check the world folder before opening the game.", e);
+					}
 					throw new GitException("Could not switch timeline to \"" + chosen.name()
 							+ "\"; the world was returned to the previous checkpoint (unsaved changes were discarded).", e);
 				}
