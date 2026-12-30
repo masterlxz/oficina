@@ -2,6 +2,74 @@
 
 > Mais recente no topo.
 
+### 2026-12-30 — Sessão 16 (checkpoint Fatia 2: tela multiverso com abas, Rename, Switch e Delete commits)
+
+- **Pedido**: o dono escolheu a Fatia 2 do ADR 0009 na abertura de sessão ("segue a recomendação")
+  e respondeu ao plano: listar os commits da timeline lateral em leitura (novo
+  `listCheckpoints(timelineIdOrName)`), liberar renomear e excluir commits também com o mundo
+  aberto (ESC), e aprovar os textos novos em inglês.
+- **Decisão (ADR 0009, seção Fatia 2)**: `CheckpointTimelineScreen` repaginada com abas no topo
+  (`Main` + laterais, 4 por página com `<`/`>`), 3 checkpoints por página, `Current` na `Main`
+  com borda verde (`CARD_BORDER_CURRENT`), commits da lateral em leitura, `Rename` por
+  `RenameTimelineScreen`, `Switch to this timeline` (só com mundo fechado; consome a lateral,
+  guarda o topo da Main como lateral nova se houver commits, e o texto trata o caso de a lateral
+  já estar no topo da Main), `Delete commits` em cascata com confirmação (funciona com mundo
+  aberto; arquivos do disco não mudam e esvaziar deixa o próximo Save criar a raiz). Estado de
+  seleção/página/confirmação em `TimelineUiState` puro; confirmações num painel sobre os cartões
+  com botões em faixa própria (`height - 52`, separada da linha de ação em `height - 28`) para
+  duplo clique não confirmar a ação; Esc cancela a confirmação pendente; textos quebrados por
+  `CheckpointText.wrap` (sem `fitTwoLines`). Validação de nomes (fora do plano aprovado, achado
+  do security-auditor): `validateName`/`validateTimelineName` rejeitam `§` e `Character.FORMAT`
+  (nomes antigos com esses caracteres no metadado falham fechado) e
+  `CheckpointText.cleanDisplay` limpa `§`/`Cf` dos assuntos de commits já existentes na leitura.
+- **Feito**: `CheckpointStore.java` (`listCheckpoints(timelineIdOrName)`, `hasFormattingCharacter`,
+  `parseCheckpointLog` com `cleanDisplay`), `CheckpointText.java` (`wrap`, `cleanDisplay`,
+  `deleteConfirm`, `deleteResult`, `switchConfirm` com `sameTop`, `switchResult`, `renameResult`),
+  `client/TimelineLayout.java` (PER_PAGE 3, `ROW_START` 84, barra/abas e offsets dos botões),
+  `client/TimelineUiState.java` novo, `client/CheckpointColors.java` (`CARD_BORDER_CURRENT`),
+  `client/CheckpointTimelineScreen.java` (repaginada), `client/RenameTimelineScreen.java` novo;
+  testes JUnit novos/atualizados (`CheckpointTimelineTest`, `CheckpointStoreTest`,
+  `CheckpointTextTest`, `TimelineLayoutTest`, `TimelineUiStateTest`, `CheckpointColorsTest`);
+  README, ADR 0009, OVERVIEW, INDEX, PENDING (P-06).
+- **Testes/CI**: rodada vermelha `a12d488` (Pack 52767945388 / `mods (checkpoint)`): 100 testes
+  rodaram, 25 falharam por asserção no esqueleto compilando (`startsOnMainWithNothingSelected`
+  passou já no esqueleto, fixa só o estado inicial). `9e7cbf5`: Pack 52768188070 / CI Private
+  Files 52768187939 (verdes, 100 testes). `22a65e8`: 52768567826 / 52768567813 (verdes).
+  `888bc2f`: Pack 52770739491 caiu só em `wrapBreaksWordsAndSplitsWordsWiderThanTheLine` (o
+  teste esperava duas linhas para `"a\nb"`, e `wrap` normaliza para `"a b"`; 105 testes, defeito
+  do teste corrigido em `8e7f607`); `8e7f607`: 52770994859 / 52770994894 (verdes).
+  `89ed303`: Pack 52772145716 caiu só em
+  `listCheckpointsSanitizesFormattingCharactersFromLegacySubjects` (faltava o commit "A" na
+  expectativa do histórico; 107 testes, defeito do teste corrigido em `35848d4`); `35848d4`:
+  Pack 52772394831 / CI Private Files 52772394809 (verdes, 107 testes). O `ci-falhas.sh` não lê o
+  Gradle/JUnit; nomes lidos com `gh run view --log | grep FAILED`.
+- **Revisões**: `adversarial-reviewer` em `22a65e8` (`/tmp/opencode/oficina-fatia2/relatorio-adversarial.md`):
+  1 crítico (duplo clique confirmava restore/switch/delete porque os botões de confirmação
+  ocupavam a mesma faixa dos de ação), 5 importantes (parent do Rename encadeava tela velha;
+  página de abas não revelava a timeline após Rename/fallback; textos de confirmação/dica
+  truncados em 427x240; dica da lateral mandava para a tela inicial estando nela; lacunas de
+  testes), sugestões (beginConfirm na lateral, SESSIONS, canSave/dotGit, delete com lista velha,
+  message persistindo/Esc, docs). `security-auditor` (`relatorio-security.md`): 2 baixos (`§`/bidi
+  aceitos em nomes; Switch prometendo lateral nova com a lateral no mesmo commit da Main) e 1
+  sugestão (`beginConfirm` fora da Main). Aplicados em `888bc2f`/`8e7f607` (exceto sugestões
+  cosméticas: `cleanDisplay` remove o `§` mas mantém o caractere de código legado, ex. "§aCasa" →
+  "aCasa"; concorrência entre processos já documentada). Deltas 1 e 2 dos dois: primeiro delta do
+  security achou loop infinito do `wrap` com code point astral maior que `maxWidth` e assuntos
+  antigos com `§`/`Cf` crus (corrigidos em `89ed303`/`35848d4` junto do S4 do adversarial:
+  releitura pós-delete em try próprio); delta 2 dos dois limpo
+  (`relatorio-adversarial-delta2.md`/`relatorio-security-delta2.md`).
+- **Mutações**: 17 PRs rascunho #151–#167 (`mut/16-m01`..`mut/16-m17`, base `35848d4`, uma
+  chamada de `mutacao-patch.sh` cada, fechadas por `fechar-mutacoes.sh`). Todas derrubaram os
+  testes previstos; extras além da previsão: `m01` (totalTabPages truncado) também derrubou
+  `clampKeepsPagesAndSelectionInsideTheLists` (a página 2 virava 1 no clamp de 9 timelines);
+  `m04` (`ROW_START` 64) também derrubou `hitTestMapsPointsToCheckpointIndicesOnTheCurrentPage`
+  (borda inferior do cartão caía na linha de baixo). Nenhum sobrevivente. Previsão em
+  `/tmp/opencode/oficina-fatia2/previsao.txt`.
+- **Não verificado**: nada da tela no Prism (P-06): abas/borda/Current, Rename, Switch, Delete,
+  painel/wrap em 427x240, duplo clique e fio das threads virtuais/`loadToken` só pelo
+  compilador/CI; Windows e `git gc`/lock (P-07); concorrência entre duas instâncias no
+  delete/rename (limite já documentado no ADR).
+
 ### 2026-12-30 — Sessão 15 (checkpoint multiverso — Fatia 1: Main atual, timelines laterais, excluir commits, sem comandos)
 
 - **Pedido**: o dono voltou a um checkpoint antigo, continuou jogando e pediu um "multiverso"
