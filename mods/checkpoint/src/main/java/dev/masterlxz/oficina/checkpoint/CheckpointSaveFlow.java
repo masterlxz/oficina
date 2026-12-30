@@ -10,7 +10,7 @@ public final class CheckpointSaveFlow {
 	public static String finishSave(CheckpointStore store, String name, Optional<String> hash,
 			byte[] screenshot, Throwable screenshotError) {
 		if (hash.isEmpty()) {
-			return "Nothing changed since the last checkpoint.";
+			return "Nothing changed since the last checkpoint";
 		}
 		Throwable shotError = screenshotError;
 		if (screenshot != null && shotError == null) {
