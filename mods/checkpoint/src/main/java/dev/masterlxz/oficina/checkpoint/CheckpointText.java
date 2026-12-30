@@ -163,7 +163,7 @@ public final class CheckpointText {
 		return emptied ? result + " The Main timeline is empty; the next save starts a new one." : result;
 	}
 
-	public static String switchConfirm(String timelineName, boolean mainHasCommits, boolean sameTop) {
+	public static String switchConfirm(String timelineName, boolean mainHasCommits, boolean sameTop, boolean inWorld) {
 		String shownName = truncate(timelineName == null ? "" : timelineName, 50);
 		if (sameTop) {
 			return "Switch to \"" + shownName + "\"? It is already at the current Main top, so no side timeline "
@@ -175,6 +175,22 @@ public final class CheckpointText {
 		}
 		return "Switch to \"" + shownName + "\"? The Main timeline is empty, so nothing is kept as a side "
 				+ "timeline; unsaved changes will be discarded.";
+	}
+
+	public static String restoreConfirm(String checkpointName, boolean olderCheckpoint, boolean inWorld) {
+		return "";
+	}
+
+	public static String restoreResult(String checkpointName, RestoreResult restored) {
+		return "";
+	}
+
+	public static String goingBack(String checkpointName) {
+		return "";
+	}
+
+	public static String switchingTo(String timelineName) {
+		return "";
 	}
 
 	public static String switchResult(String timelineName, Optional<String> keptName) {

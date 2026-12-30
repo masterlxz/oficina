@@ -205,7 +205,7 @@ public final class CheckpointTimelineScreen extends Screen {
 			if (!state.canSave()) {
 				return;
 			}
-			boolean canGoBack = state.canGoBack(worldClosed);
+			boolean canGoBack = state.canGoBack();
 			boolean canDelete = state.canDelete();
 			if (canGoBack && canDelete) {
 				addButtonRow(
@@ -228,7 +228,7 @@ public final class CheckpointTimelineScreen extends Screen {
 			if (!state.canRename()) {
 				return;
 			}
-			if (state.canSwitch(worldClosed)) {
+			if (state.canSwitch()) {
 				addButtonRow(
 						new String[] {"Switch to this timeline", "Rename", "Close"},
 						new Runnable[] {() -> requestConfirm(TimelineUiState.Confirm.SWITCH), this::openRename, this::onClose},
@@ -793,7 +793,7 @@ public final class CheckpointTimelineScreen extends Screen {
 		if (confirm == TimelineUiState.Confirm.SWITCH && viewed != null) {
 			String sideTop = checkpoints.isEmpty() ? null : checkpoints.get(0).hash();
 			boolean sameTop = mainTopHash != null && mainTopHash.equals(sideTop);
-			return CheckpointText.switchConfirm(viewed.name(), mainTopHash != null, sameTop);
+			return CheckpointText.switchConfirm(viewed.name(), mainTopHash != null, sameTop, !worldClosed);
 		}
 		return null;
 	}

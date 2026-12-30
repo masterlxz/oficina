@@ -88,13 +88,71 @@ class CheckpointTextTest {
 	void switchConfirmDependsOnWhetherMainHasCommitsKept() {
 		assertEquals("Switch to \"Timeline 1\"? The current Main top will be kept as a new side timeline, "
 						+ "and unsaved changes will be discarded.",
-				CheckpointText.switchConfirm("Timeline 1", true, false));
+				CheckpointText.switchConfirm("Timeline 1", true, false, false));
 		assertEquals("Switch to \"Timeline 1\"? The Main timeline is empty, so nothing is kept as a side timeline; "
 						+ "unsaved changes will be discarded.",
-				CheckpointText.switchConfirm("Timeline 1", false, false));
+				CheckpointText.switchConfirm("Timeline 1", false, false, false));
 		assertEquals("Switch to \"Timeline 1\"? It is already at the current Main top, so no side timeline "
 						+ "will be kept; unsaved changes will be discarded.",
-				CheckpointText.switchConfirm("Timeline 1", true, true));
+				CheckpointText.switchConfirm("Timeline 1", true, true, false));
+	}
+
+	@Test
+	void switchConfirmInWorldWarnsThatTheWorldLeavesAndReopens() {
+		String leaveAndReopen = " The game will leave the world, apply this timeline and reopen the world.";
+		assertEquals("Switch to \"Timeline 1\"? The current Main top will be kept as a new side timeline."
+						+ leaveAndReopen + " Unsaved changes will be discarded.",
+				CheckpointText.switchConfirm("Timeline 1", true, false, true));
+		assertEquals("Switch to \"Timeline 1\"? The Main timeline is empty, so nothing is kept as a side timeline."
+						+ leaveAndReopen + " Unsaved changes will be discarded.",
+				CheckpointText.switchConfirm("Timeline 1", false, false, true));
+		assertEquals("Switch to \"Timeline 1\"? It is already at the current Main top, so no side timeline "
+						+ "will be kept." + leaveAndReopen + " Unsaved changes will be discarded.",
+				CheckpointText.switchConfirm("Timeline 1", true, true, true));
+	}
+
+	@Test
+	void restoreConfirmMentionsLeavingAndReopeningOnlyInWorld() {
+		assertEquals("Go back to checkpoint \"Before the house\"? Unsaved changes will be discarded.",
+				CheckpointText.restoreConfirm("Before the house", false, false));
+		assertEquals("Go back to checkpoint \"Before the house\"? Unsaved changes will be discarded. "
+						+ "The current Main timeline will be kept as a side timeline.",
+				CheckpointText.restoreConfirm("Before the house", true, false));
+		assertEquals("Go back to checkpoint \"Before the house\"? The game will leave the world, "
+						+ "apply the checkpoint and reopen the world. Unsaved changes will be discarded.",
+				CheckpointText.restoreConfirm("Before the house", false, true));
+		assertEquals("Go back to checkpoint \"Before the house\"? The game will leave the world, "
+						+ "apply the checkpoint and reopen the world. Unsaved changes will be discarded. "
+						+ "The current Main timeline will be kept as a side timeline.",
+				CheckpointText.restoreConfirm("Before the house", true, true));
+	}
+
+	@Test
+	void restoreResultAndWaitingMessagesUseTheLimits() {
+		Checkpoint target = new Checkpoint("0123456789abcdef0123456789abcdef01234567",
+				"2026-12-29T17:05:00Z", "Before the house");
+		assertEquals("The world is at checkpoint \"Before the house\".",
+				CheckpointText.restoreResult("Before the house",
+						new RestoreResult(target, true, Optional.empty())));
+		assertEquals("World is back at \"Before the house\". "
+						+ "The previous Main timeline was kept as \"Timeline 1\".",
+				CheckpointText.restoreResult("Before the house",
+						new RestoreResult(target, false, Optional.of("Timeline 1"))));
+		assertEquals("World is back at \"Before the house\".",
+				CheckpointText.restoreResult("Before the house",
+						new RestoreResult(target, false, Optional.empty())));
+		String longName = "A".repeat(60);
+		String shown = "A".repeat(59) + "…";
+		assertEquals("World is back at \"" + shown + "\". "
+						+ "The previous Main timeline was kept as \"" + shown + "\".",
+				CheckpointText.restoreResult(longName,
+						new RestoreResult(target, false, Optional.of(longName))));
+		assertEquals("Going back to \"Before the house\"...",
+				CheckpointText.goingBack("Before the house"));
+		assertEquals("Switching to \"Timeline 1\"...",
+				CheckpointText.switchingTo("Timeline 1"));
+		assertEquals("Going back to \"" + shown + "\"...", CheckpointText.goingBack(longName));
+		assertEquals("Switching to \"" + shown + "\"...", CheckpointText.switchingTo(longName));
 	}
 
 	@Test
@@ -131,8 +189,13 @@ class CheckpointTextTest {
 				CheckpointText.deleteConfirm(longName, 1, 2));
 		assertEquals("Delete \"\"? World files on disk are not changed.",
 				CheckpointText.deleteConfirm(null, 1, 2));
-		assertTrue(CheckpointText.switchConfirm(longName, true, false).startsWith("Switch to \"" + shown + "\"? "));
-		assertTrue(CheckpointText.switchConfirm(null, false, false).startsWith("Switch to \"\"? "));
+		assertTrue(CheckpointText.switchConfirm(longName, true, false, false)
+				.startsWith("Switch to \"" + shown + "\"? "));
+		assertTrue(CheckpointText.switchConfirm(null, false, false, false).startsWith("Switch to \"\"? "));
+		assertTrue(CheckpointText.restoreConfirm(longName, false, false)
+				.startsWith("Go back to checkpoint \"" + shown + "\"? "));
+		assertTrue(CheckpointText.restoreConfirm(null, false, true)
+				.startsWith("Go back to checkpoint \"\"? "));
 		assertEquals("Switched to \"" + shown + "\". The previous Main was kept as \"" + shown + "\".",
 				CheckpointText.switchResult(longName, Optional.of(longName)));
 		assertEquals("Switched to \"\".", CheckpointText.switchResult(null, null));

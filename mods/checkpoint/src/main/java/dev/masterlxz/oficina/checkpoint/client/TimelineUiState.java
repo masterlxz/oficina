@@ -118,16 +118,16 @@ public final class TimelineUiState {
 		return viewingMain() && confirm == Confirm.NONE;
 	}
 
-	public boolean canGoBack(boolean worldClosed) {
-		return viewingMain() && worldClosed && selected >= 0 && confirm == Confirm.NONE;
+	public boolean canGoBack() {
+		return false;
 	}
 
 	public boolean canDelete() {
 		return viewingMain() && selected >= 0 && confirm == Confirm.NONE;
 	}
 
-	public boolean canSwitch(boolean worldClosed) {
-		return !viewingMain() && worldClosed && confirm == Confirm.NONE;
+	public boolean canSwitch() {
+		return false;
 	}
 
 	public boolean canRename() {
