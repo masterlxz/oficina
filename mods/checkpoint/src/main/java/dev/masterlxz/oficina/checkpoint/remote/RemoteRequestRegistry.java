@@ -75,13 +75,7 @@ public final class RemoteRequestRegistry {
 			Pending evicted = pending.remove(oldest);
 			assembler.cancel(oldest);
 			if (evicted != null) {
-				try {
-					evicted.callback.accept(null, CheckpointText.error(null));
-				} catch (RuntimeException e) {
-					pending.remove(requestId);
-					assembler.cancel(requestId);
-					throw e;
-				}
+				evicted.callback.accept(null, CheckpointText.error(null));
 			}
 		}
 		return requestId;
