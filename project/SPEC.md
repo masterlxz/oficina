@@ -29,11 +29,12 @@ abertura; pedidos de mudança são feitos pelo chat e viram edições no reposit
    `id-token: write`), só na `main`; actions e fonte do packwiz fixadas; `guard` obrigatório pela
    ruleset.
 8. Mods próprios em Java vivem em `mods/<id>/` no mesmo repositório (ADR 0002, ADR 0003,
-   ADR 0004, ADR 0005, ADR 0008). O primeiro é `mods/checkpoint/` (Fabric 26.4.1, Java 25),
-   interface em inglês e linha do tempo vertical, testado e compilado pelo workflow `Pack`; o
-   mesmo jar funciona em cliente e servidor dedicado Fabric: `/checkpoint save|list` e, só no
-   dedicado, `restore` (restrito a cheats/op; o pending restore é aplicado na parada graciosa do
-   servidor, no `SERVER_STOPPED`, e o start seguinte lê o mundo restaurado). O segundo é
+   ADR 0004, ADR 0005, ADR 0008, ADR 0009). O primeiro é `mods/checkpoint/` (Fabric 26.4.1,
+   Java 25), interface em inglês e linha do tempo vertical, testado e compilado pelo workflow
+   `Pack`; o histórico é um multiverso de timelines com a `Main` sempre atual, timelines
+   laterais auto-nomeadas/editáveis, sem commits automáticos e excluir commits em cascata
+   (ADR 0009; comandos `/checkpoint` removidos; o servidor dedicado fica para uma fatia futura,
+   com `PendingRestore` aplicado no `SERVER_STOPPED` e Restart do Crafty). O segundo é
    `mods/simplebutbetter/` (Fabric 26.4.1, Java 25): botão-símbolo `⇄` na tela de troca para
    rerolar ofertas vanilhas de villager/wandering trader antes da primeira troca, mais os
    controles de modo (`=`/`≤`/`*`) e auto-reroll (`▶`/`■`) com alvo na oferta selecionada (ADR

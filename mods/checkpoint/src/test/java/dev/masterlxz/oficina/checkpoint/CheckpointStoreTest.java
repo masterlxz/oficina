@@ -98,7 +98,7 @@ class CheckpointStoreTest {
 	}
 
 	@Test
-	void restoreBringsBackOldFilesKeepsHistoryAndBacksUpPendingChanges() throws Exception {
+	void restoreBringsBackOldFilesPreservesOldMainAsSideTimelineAndCreatesNoCommits() throws Exception {
 		writeWorldFiles();
 		write(worldDir.resolve("extra.txt"), "was there");
 		CheckpointStore store = new CheckpointStore(worldDir);
@@ -107,30 +107,31 @@ class CheckpointStoreTest {
 		write(worldDir.resolve("region/r.0.0.mca"), "new region");
 		write(worldDir.resolve("region/r.1.0.mca"), "region that did not exist");
 		Files.delete(worldDir.resolve("extra.txt"));
-		assertTrue(store.saveCheckpoint("Later").isPresent());
+		String laterHash = store.saveCheckpoint("Later").orElseThrow();
 
 		write(worldDir.resolve("level.dat"), "new world with unsaved change");
+		write(worldDir.resolve("region/r.2.0.mca"), "untracked file after save");
 		RestoreResult result = store.restoreCheckpoint("Base");
 
 		assertEquals("Base", result.target().message());
 		assertEquals(baseHash, result.target().hash());
-		assertTrue(result.backupHash().isPresent());
-		assertTrue(result.restoreHash().isPresent());
 		assertFalse(result.alreadyAtTarget());
+		assertEquals(Optional.of("Timeline 1"), result.savedTimelineName());
 		assertEquals("world", read(worldDir.resolve("level.dat")));
 		assertEquals("region", read(worldDir.resolve("region/r.0.0.mca")));
 		assertEquals("was there", read(worldDir.resolve("extra.txt")));
 		assertFalse(Files.exists(worldDir.resolve("region/r.1.0.mca")));
+		assertFalse(Files.exists(worldDir.resolve("region/r.2.0.mca")));
 		assertEquals("lock", read(worldDir.resolve("session.lock")));
-		assertEquals("new world with unsaved change",
-				git("show", result.backupHash().orElseThrow() + ":level.dat").strip());
-		assertEquals("", git("diff", baseHash, result.restoreHash().orElseThrow()));
-		assertEquals(List.of("Back to: Base", "Before going back to Base", "Later", "Base"),
-				store.listCheckpoints().stream().map(Checkpoint::message).toList());
+		assertEquals(List.of("Base"), store.listCheckpoints().stream().map(Checkpoint::message).toList());
+		assertEquals(baseHash, git("rev-parse", "HEAD").strip());
+		assertEquals("1", git("rev-list", "--count", "HEAD").strip());
+		assertEquals(laterHash, git("rev-parse", "refs/checkpoint/timelines/t1").strip());
+		assertEquals(List.of("Later", "Base"), lines(git("log", "--format=%s", "refs/checkpoint/timelines/t1")));
 	}
 
 	@Test
-	void restoreResolvesByShortHashAndIsARealCommitOnTop() throws Exception {
+	void restoreResolvesByShortHashAndSwitchesMainWithoutNewCommit() throws Exception {
 		writeWorldFiles();
 		CheckpointStore store = new CheckpointStore(worldDir);
 		String baseHash = store.saveCheckpoint("Base").orElseThrow();
@@ -140,25 +141,32 @@ class CheckpointStoreTest {
 		RestoreResult result = store.restoreCheckpoint(baseHash.substring(0, 7));
 
 		assertEquals("Base", result.target().message());
-		assertTrue(result.restoreHash().isPresent());
+		assertEquals(baseHash, result.target().hash());
+		assertFalse(result.alreadyAtTarget());
+		assertEquals(Optional.of("Timeline 1"), result.savedTimelineName());
 		List<Checkpoint> checkpoints = store.listCheckpoints();
-		assertEquals(List.of("Back to: Base", "Later", "Base"),
-				checkpoints.stream().map(Checkpoint::message).toList());
-		assertEquals(result.restoreHash().orElseThrow(), checkpoints.get(0).hash());
+		assertEquals(List.of("Base"), checkpoints.stream().map(Checkpoint::message).toList());
+		assertEquals(baseHash, checkpoints.get(0).hash());
 	}
 
 	@Test
-	void restoreToCurrentStateCreatesNoCommit() throws Exception {
+	void restoreToCurrentStateCreatesNoCommitAndDiscardsUnsavedChanges() throws Exception {
 		writeWorldFiles();
 		CheckpointStore store = new CheckpointStore(worldDir);
-		assertTrue(store.saveCheckpoint("Only").isPresent());
+		String only = store.saveCheckpoint("Only").orElseThrow();
+		write(worldDir.resolve("level.dat"), "unsaved change");
+		write(worldDir.resolve("data/new.dat"), "untracked file after save");
 
 		RestoreResult result = store.restoreCheckpoint("Only");
 
 		assertTrue(result.alreadyAtTarget());
-		assertTrue(result.backupHash().isEmpty());
-		assertTrue(result.restoreHash().isEmpty());
+		assertTrue(result.savedTimelineName().isEmpty());
 		assertEquals(1, store.listCheckpoints().size());
+		assertEquals("world", read(worldDir.resolve("level.dat")));
+		assertFalse(Files.exists(worldDir.resolve("data/new.dat")));
+		assertEquals("lock", read(worldDir.resolve("session.lock")));
+		assertEquals(only, git("rev-parse", "HEAD").strip());
+		assertEquals(List.of(new Timeline(Timeline.MAIN_ID, Timeline.MAIN_NAME, true)), store.listTimelines());
 	}
 
 	@Test
@@ -444,52 +452,6 @@ class CheckpointStoreTest {
 		assertEquals("world", read(worldDir.resolve("level.dat")));
 	}
 
-	@Test
-	void restoreWithLongCheckpointNameKeepsAutoMessagesWithinLimit() throws Exception {
-		writeWorldFiles();
-		CheckpointStore store = new CheckpointStore(worldDir);
-		String longName = "a".repeat(CheckpointStore.MAX_NAME_LENGTH);
-		String baseHash = store.saveCheckpoint(longName).orElseThrow();
-		write(worldDir.resolve("level.dat"), "new world");
-		assertTrue(store.saveCheckpoint("Later").isPresent());
-		write(worldDir.resolve("level.dat"), "unsaved change");
-
-		RestoreResult result = store.restoreCheckpoint(baseHash.substring(0, 7));
-
-		assertEquals(longName, result.target().message());
-		List<Checkpoint> checkpoints = store.listCheckpoints();
-		assertTrue(checkpoints.stream().allMatch(checkpoint -> checkpoint.message().length() <= CheckpointStore.MAX_NAME_LENGTH));
-		assertTrue(checkpoints.get(0).message().startsWith("Back to: "));
-		assertTrue(checkpoints.get(1).message().startsWith("Before going back to "));
-		assertTrue(result.backupName().length() <= CheckpointStore.MAX_NAME_LENGTH);
-		assertEquals(longName, checkpoints.get(3).message());
-		assertEquals("world", read(worldDir.resolve("level.dat")));
-	}
-
-	@Test
-	void restoreWithSurrogatePairAtTruncationBoundaryKeepsValidMessages() throws Exception {
-		writeWorldFiles();
-		CheckpointStore store = new CheckpointStore(worldDir);
-		String nameAtLimit = "a".repeat(177) + "😀" + "b".repeat(21);
-		assertEquals(CheckpointStore.MAX_NAME_LENGTH, nameAtLimit.length());
-		String baseHash = store.saveCheckpoint(nameAtLimit).orElseThrow();
-		write(worldDir.resolve("level.dat"), "new world");
-		assertTrue(store.saveCheckpoint("Later").isPresent());
-		write(worldDir.resolve("level.dat"), "pending");
-
-		RestoreResult result = store.restoreCheckpoint(baseHash.substring(0, 7));
-
-		assertTrue(result.backupName().length() <= CheckpointStore.MAX_NAME_LENGTH);
-		assertTrue(result.backupName().startsWith("Before going back to "));
-		for (int i = 0; i < result.backupName().length(); i++) {
-			char c = result.backupName().charAt(i);
-			if (Character.isHighSurrogate(c)) {
-				assertTrue(i + 1 < result.backupName().length()
-						&& Character.isLowSurrogate(result.backupName().charAt(i + 1)));
-			}
-		}
-	}
-
 	private Path savesRoot() {
 		return root;
 	}
@@ -539,19 +501,55 @@ class CheckpointStoreTest {
 	}
 
 	@Test
-	void restoreRollbackRestoresPreAttemptFilesWhenFirstReadTreeFails() throws Exception {
+	void restoreRollbackRestoresRefsAndSideTimelinesWhenFirstReadTreeFails() throws Exception {
 		writeWorldFiles();
 		CheckpointStore store = new CheckpointStore(worldDir);
 		assertTrue(store.saveCheckpoint("Base").isPresent());
 		write(worldDir.resolve("level.dat"), "new world");
-		assertTrue(store.saveCheckpoint("Later").isPresent());
+		String laterHash = store.saveCheckpoint("Later").orElseThrow();
 		write(worldDir.resolve("level.dat"), "unsaved change");
 
 		String output = runRestoreWithFakeGit("read-tree", 1);
 
-		assertTrue(output.contains("ERR GitException: Could not apply checkpoint \"Base\"; the world was left as it was before the attempt."), output);
+		assertTrue(output.contains("ERR GitException: Could not apply checkpoint \"Base\"; the world was returned to the previous checkpoint (unsaved changes were discarded)."), output);
 		assertTrue(output.endsWith("\nCOUNT=2"), output);
-		assertEquals("unsaved change", read(worldDir.resolve("level.dat")));
+		assertEquals("new world", read(worldDir.resolve("level.dat")));
+		CheckpointStore after = new CheckpointStore(worldDir);
+		assertEquals(laterHash, git("rev-parse", "refs/heads/main").strip());
+		assertEquals(List.of("Later", "Base"),
+				after.listCheckpoints().stream().map(Checkpoint::message).toList());
+		assertEquals(List.of(new Timeline(Timeline.MAIN_ID, Timeline.MAIN_NAME, true)), after.listTimelines());
+		assertTrue(gitExit("rev-parse", "--verify", "refs/checkpoint/timelines/t1") != 0);
+	}
+
+	@Test
+	void restoreRollbackRestoresPreviousCheckpointWhenCleanFailsAfterReadTree() throws Exception {
+		writeWorldFiles();
+		write(worldDir.resolve("extra.txt"), "base only");
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+		write(worldDir.resolve("level.dat"), "new world");
+		Files.delete(worldDir.resolve("extra.txt"));
+		write(worldDir.resolve("region/r.1.0.mca"), "later region");
+		String laterHash = store.saveCheckpoint("Later").orElseThrow();
+		write(worldDir.resolve("level.dat"), "unsaved change");
+		write(worldDir.resolve("data/new.dat"), "untracked file");
+
+		String output = runRestoreWithFakeGit("clean", 1);
+
+		assertTrue(output.contains(
+				"ERR GitException: Could not apply checkpoint \"Base\"; the world was returned to the previous checkpoint (unsaved changes were discarded)."),
+				output);
+		assertTrue(output.endsWith("\nCOUNT=2"), output);
+		assertEquals("new world", read(worldDir.resolve("level.dat")));
+		assertFalse(Files.exists(worldDir.resolve("extra.txt")));
+		assertEquals("later region", read(worldDir.resolve("region/r.1.0.mca")));
+		assertFalse(Files.exists(worldDir.resolve("data/new.dat")));
+		assertEquals(laterHash, git("rev-parse", "refs/heads/main").strip());
+		CheckpointStore after = new CheckpointStore(worldDir);
+		assertEquals(List.of("Later", "Base"),
+				after.listCheckpoints().stream().map(Checkpoint::message).toList());
+		assertEquals(List.of(new Timeline(Timeline.MAIN_ID, Timeline.MAIN_NAME, true)), after.listTimelines());
 	}
 
 	@Test
@@ -565,40 +563,16 @@ class CheckpointStoreTest {
 
 		String output = runRestoreWithFakeGit("read-tree", 2);
 
-		assertTrue(output.contains("ERR GitException: Going back failed and the previous state could not be restored."), output);
+		assertTrue(output.contains(
+				"ERR GitException: Going back failed and the previous state could not be restored. "
+						+ "Check the world folder before opening the game; the previous timeline was saved as \"Timeline 1\"."),
+				output);
 		// The fake exits before running the real read-tree, so this test proves the error report
 		// and that rollback was attempted (COUNT=2), not that a failed rollback preserves files.
 		assertTrue(output.endsWith("\nCOUNT=2"), output);
-	}
-
-	@Test
-	void restoreCommitFailureRollsBackToPreAttemptFiles() throws Exception {
-		writeWorldFiles();
-		CheckpointStore store = new CheckpointStore(worldDir);
-		assertTrue(store.saveCheckpoint("Base").isPresent());
-		write(worldDir.resolve("level.dat"), "new world");
-		assertTrue(store.saveCheckpoint("Later").isPresent());
-		write(worldDir.resolve("level.dat"), "unsaved change");
-
-		String output = runRestoreWithFakeGit("commit-restore", 0);
-
-		assertTrue(output.contains("ERR GitException: Could not record the restore to \"Base\"; the world was left as it was before the attempt."), output);
-		assertEquals("unsaved change", read(worldDir.resolve("level.dat")));
-	}
-
-	@Test
-	void restoreDiffFailureRollsBackToPreAttemptFiles() throws Exception {
-		writeWorldFiles();
-		CheckpointStore store = new CheckpointStore(worldDir);
-		assertTrue(store.saveCheckpoint("Base").isPresent());
-		write(worldDir.resolve("level.dat"), "new world");
-		assertTrue(store.saveCheckpoint("Later").isPresent());
-		write(worldDir.resolve("level.dat"), "unsaved change");
-
-		String output = runRestoreWithFakeGit("diff-restore", 0);
-
-		assertTrue(output.contains("ERR GitException: Could not check the restore to \"Base\"; the world was left as it was before the attempt."), output);
-		assertEquals("unsaved change", read(worldDir.resolve("level.dat")));
+		CheckpointStore after = new CheckpointStore(worldDir);
+		assertEquals(List.of("Timeline 1"),
+				after.listTimelines().stream().filter(timeline -> !timeline.current()).map(Timeline::name).toList());
 	}
 
 	private String runRestoreWithFakeGit(String mode, int failTimes) throws Exception {
@@ -617,22 +591,12 @@ class CheckpointStoreTest {
 				+ "  if [ \"${args[$i]}\" = \"-c\" ]; then i=$((i+2)); else break; fi\n"
 				+ "done\n"
 				+ "cmd=\"${args[$i]:-}\"\n"
-				+ "msg=\"\"\n"
-				+ "for ((j=0; j<${#args[@]}; j++)); do\n"
-				+ "  if [ \"${args[$j]}\" = \"-m\" ] && [ $((j+1)) -lt ${#args[@]} ]; then msg=\"${args[$((j+1))]}\"; fi\n"
-				+ "done\n"
 				+ "case \"${FAKE_MODE:-}\" in\n"
-				+ "  read-tree)\n"
-				+ "    if [ \"$cmd\" = \"read-tree\" ] && [ -n \"${FAKE_COUNT_FILE:-}\" ]; then\n"
+				+ "  read-tree|clean)\n"
+				+ "    if [ \"$cmd\" = \"${FAKE_MODE}\" ] && [ -n \"${FAKE_COUNT_FILE:-}\" ]; then\n"
 				+ "      n=0; if [ -f \"$FAKE_COUNT_FILE\" ]; then n=$(cat \"$FAKE_COUNT_FILE\"); fi\n"
 				+ "      n=$((n+1)); echo \"$n\" > \"$FAKE_COUNT_FILE\"\n"
-				+ "      if [ \"$n\" -le \"${FAKE_FAIL_TIMES:-0}\" ]; then echo \"fake read-tree failure $n\" >&2; exit 1; fi\n"
-				+ "    fi ;;\n"
-				+ "  commit-restore)\n"
-				+ "    if [ \"$cmd\" = \"commit\" ] && [ \"$msg\" = \"Back to: Base\" ]; then echo \"fake restore commit failure\" >&2; exit 1; fi ;;\n"
-				+ "  diff-restore)\n"
-				+ "    if [ \"$cmd\" = \"diff\" ]; then\n"
-				+ "      for a in \"${args[@]}\"; do if [ \"$a\" = \"HEAD\" ]; then echo \"fake restore diff failure\" >&2; exit 2; fi; done\n"
+				+ "      if [ \"$n\" -le \"${FAKE_FAIL_TIMES:-0}\" ]; then echo \"fake $cmd failure $n\" >&2; exit 1; fi\n"
 				+ "    fi ;;\n"
 				+ "esac\n"
 				+ "exec \"" + realGit + "\" \"${args[@]}\"\n";
@@ -744,6 +708,18 @@ class CheckpointStoreTest {
 		int exit = process.waitFor();
 		assertEquals(0, exit, "git " + String.join(" ", args) + " failed: " + output);
 		return output;
+	}
+
+	private int gitExit(String... args) throws Exception {
+		List<String> command = new ArrayList<>();
+		command.add("git");
+		command.addAll(List.of(args));
+		ProcessBuilder builder = new ProcessBuilder(command);
+		builder.directory(worldDir.toFile());
+		builder.redirectErrorStream(true);
+		Process process = builder.start();
+		process.getInputStream().readAllBytes();
+		return process.waitFor();
 	}
 
 	private static List<String> lines(String output) {

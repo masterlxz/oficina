@@ -3,18 +3,16 @@ package dev.masterlxz.oficina.checkpoint;
 import java.util.Optional;
 
 /**
- * Result of going back the world to an older checkpoint.
+ * Result of going back to an older checkpoint or switching the current timeline.
  *
- * @param target           chosen checkpoint
- * @param backupHash       hash of the safety checkpoint created before (empty if nothing changed)
- * @param restoreHash      hash of the new checkpoint that records the restore (empty if the world already matched it)
- * @param alreadyAtTarget  true if the world already had the content of the chosen checkpoint
- * @param backupName       name used for the safety checkpoint (exists even when backupHash is empty)
+ * @param target            chosen checkpoint (the new top of the current timeline)
+ * @param alreadyAtTarget   true if the chosen checkpoint was already the top of the
+ *                          Main timeline; the world files are still reapplied and
+ *                          unsaved changes are discarded
+ * @param savedTimelineName name of the side timeline that preserved the previous current timeline, if any
  */
 public record RestoreResult(
 		Checkpoint target,
-		Optional<String> backupHash,
-		Optional<String> restoreHash,
 		boolean alreadyAtTarget,
-		String backupName) {
+		Optional<String> savedTimelineName) {
 }

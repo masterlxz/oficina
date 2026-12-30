@@ -52,7 +52,7 @@ public final class CheckpointServer {
 			if (result.isPresent()) {
 				RestoreResult restored = result.get();
 				if (restored.alreadyAtTarget()) {
-					CheckpointMod.LOGGER.info("Pending restore: world already matches checkpoint \"{}\"",
+					CheckpointMod.LOGGER.info("Pending restore: world is at checkpoint \"{}\"",
 							restored.target().message());
 				} else {
 					CheckpointMod.LOGGER.info("Pending restore applied: world is back at checkpoint \"{}\"; it will be loaded on the next start",

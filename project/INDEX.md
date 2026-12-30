@@ -18,16 +18,21 @@
 
 - ADR 0001: layout modular (`versions/<mc>/` + `core/` + `modules/<id>/` + perfis), packwiz +
   Prism, repo público MIT.
-- ADR 0002 (nomes históricos; atualizado pelo ADR 0003): mod próprio `versoes` no monorepo
-  (`mods/versoes/`, ADR 0001 ajustado), git do sistema dentro de `saves/<mundo>/.git`, linha
-  única sem branches, telas e restore só com o mundo fechado.
+- ADR 0002 (nomes históricos; atualizado pelo ADR 0003 e pelo ADR 0009): mod próprio `versoes`
+  no monorepo (`mods/versoes/`, ADR 0001 ajustado), git do sistema dentro de
+  `saves/<mundo>/.git`; a linha única sem branches foi substituída pelas timelines do ADR 0009.
 - ADR 0003: mod renomeado para `checkpoint` (`mods/checkpoint/`), código/interface em inglês,
-  comando `/checkpoint` e linha do tempo vertical (mais recente no topo); aceita `.git` da
-  versão anterior (`versoes`).
-- ADR 0004: mod universal em servidor dedicado Fabric (`/checkpoint save|list|restore`),
-  permissão por cheats/op no dedicado, `PendingRestore` fora do mundo aplicado no
-  `SERVER_STOPPED` (mundo fechado/lock liberado; Restart do Crafty); tela remota fica para a
-  Etapa 2.
+  linha do tempo vertical (mais recente no topo); aceita `.git` da versão anterior (`versoes`);
+  os comandos e commits automáticos citados foram substituídos pelo ADR 0009.
+- ADR 0004: mod universal em servidor dedicado Fabric (permissão por cheats/op, `PendingRestore`
+  fora do mundo aplicado no `SERVER_STOPPED` com mundo fechado/lock liberado e Restart do
+  Crafty); os comandos `/checkpoint` foram removidos no ADR 0009 e a tela remota/servidor fica
+  para uma fatia futura.
+- ADR 0009: `checkpoint` multiverso (Fatia 1): `main` é sempre a timeline atual; voltar para
+  checkpoint antigo preserva o topo antigo como timeline lateral (`Timeline N`) e move `Main`,
+  sem commits automáticos; trocar timeline consome a lateral; renomear só laterais; excluir
+  commit trunca ele e os mais novos; metadado em `.git/checkpoint-meta/timelines`; comandos
+  removidos; UI repaginada/screenshot/servidor nas próximas fatias.
 - ADR 0005: mod `simplebutbetter` (`mods/simplebutbetter/`), interface mínima com botão-símbolo
   `⇄` na tela de troca para rerolar ofertas vanilhas de villager/wandering trader antes da
   primeira troca; some quando travado. A distribuição do jar foi mudada pelo ADR 0008: ele vai

@@ -2,6 +2,70 @@
 
 > Mais recente no topo.
 
+### 2026-12-30 — Sessão 15 (checkpoint multiverso — Fatia 1: Main atual, timelines laterais, excluir commits, sem comandos)
+
+- **Pedido**: o dono voltou a um checkpoint antigo, continuou jogando e pediu um "multiverso"
+  no `checkpoint`; escolheu (2026-12-30) `Main` sempre atual, timelines laterais auto-nomeadas
+  (`Timeline 1`, …), **sem commits automáticos** (quem salva é ele), excluir commits em cascata
+  em vez de excluir timeline, renomear timeline lateral, remover os comandos `/checkpoint` e
+  deixar repaginada da tela/screenshot/servidor para fatias seguintes. Plano da Fatia 1
+  aprovado ("sim").
+- **Decisão (ADR 0009)**: `refs/heads/main` = timeline atual; laterais em
+  `refs/checkpoint/timelines/tN` com nome em `.git/checkpoint-meta/timelines` (validado em toda
+  operação; `Main` e nomes `tN` reservados; arquivo apagado quando vazio). Voltar a checkpoint
+  antigo preserva o topo da Main como lateral auto-nomeada, move `main` e aplica arquivos com
+  `read-tree --reset -u` + `clean -fdx -e session.lock` (mudanças não salvas e arquivos não
+  rastreados são descartados; `session.lock` fica) — sem `Before going back to`/`Back to:`.
+  Voltar ao topo só reaplica/descarta sem fork. Trocar timeline consome a lateral escolhida e
+  preserva o topo anterior como lateral nova; renomear só laterais; excluir checkpoint trunca
+  ele e os mais novos (primeiro esvazia a timeline; próximo Save cria raiz). Rollback em falha
+  de `read-tree`/`clean` (também descarta não salvas; mensagem avisa); compensação de
+  ref/metadado em falha de escrita/delete (janela de `kill -9` documentada, falha fechada).
+  Comandos removidos (`CheckpointCommand`/`CheckpointAccess` e testes); `PendingRestore`/
+  `CheckpointServer` ficam para a fatia do servidor. `deleteCheckpoint`/`renameTimeline` não
+  pegam `session.lock` (só refs/metadado); restore/switch exigem mundo fechado.
+- **Feito**: `CheckpointStore.java`, novo `Timeline.java`, `RestoreResult.java`,
+  `CheckpointTimelineScreen.java` (textos de confirmação/resultado atualizados para o
+  descarte), `CheckpointServer.java` (log), `CheckpointMod.java` (sem comando), remoção de
+  `CheckpointCommand`/`CheckpointAccess` e dos testes deles; `CheckpointTimelineTest` novo e
+  atualização de `CheckpointStoreTest`/`CheckpointServerTest`/`PendingRestoreApplierTest`;
+  ADR 0009, notas nos ADRs 0002/0003/0004, README, SPEC, OVERVIEW, INDEX e PENDING (P-06/P-10).
+- **Testes/CI**: rodada vermelha `eef5488` (Pack 52756357787): 17 testes falharam por
+  asserção/UnsupportedOperation no esqueleto (esqueleto compilou; 79 testes rodaram). Verdes:
+  `5d9c732` (Pack `52757087695`, CI Private Files `52757087738`, 75 testes),
+  `432062d` (Pack `52758669081`, CI Private Files `52758669256`; achados das revisões),
+  `a9e2b09` (Pack `52759518304`, CI Private Files `52759518301`, 80 testes; correção do
+  adversarial). O `ci-falhas.sh` não reconhece o formato Gradle/JUnit; nomes lidos com
+  `gh run view --log | grep FAILED`.
+- **Revisões**: `adversarial-reviewer` em `5d9c732`
+  (`/tmp/opencode/oficina-checkpoint-timelines/relatorio-adversarial.md`): crítico texto da tela
+  prometendo backup; importantes arquivos não rastreados não removidos, perda de não salvas no
+  rollback (documentada), inconsistência ref/metadado, nome×id, validação refs×metadado fora de
+  algumas operações, `alreadyAtTarget`/docs/testes; `security-auditor`
+  (`relatorio-security.md`): 1 alto (textos), 2 baixos (ref/metadado, nome×id), 1 sugestão
+  (`session.lock` em delete); aplicados em `432062d`. Deltas
+  (`relatorio-security-delta.md`/`relatorio-adversarial-delta.md`): segurança limpa; adversarial
+  achou importante o rollback de `switchTimeline` com Main vazia mentindo "checkpoint anterior",
+  corrigido em `a9e2b09` com testes de `clean` falhando e Main vazia; delta 2 dos dois limpo
+  (`relatorio-security-delta2.md`/`relatorio-adversarial-delta2.md`). Sugestões não aplicadas:
+  dupla chamada de `loadSideTimelines()` (custo pequeno) e mensagem do ramo de falha dupla
+  (applyTree + update-ref -d) com Main vazia ainda citando "previous timeline is still saved".
+- **Mutações**: 13 PRs rascunho #136–#148 `mut/15-m01`..`mut/15-m13` (base `a9e2b09`, uma
+  chamada de `mutacao-patch.sh` cada; fechadas por `fechar-mutacoes.sh`). Todas derrubaram os
+  testes previstos (lidos dos logs dos runs). Extras além da previsão: `m02` (tirar
+  `-e session.lock` do `clean`) também derrubou `switchTimelineRefusesWhileSessionLockIsHeld...`
+  e `deleteAndRenameDoNotNeedSessionLock...` (o `session.lock` sumia antes de abrir);
+  `m05` (não apagar ref da lateral consumida) derrubou também
+  `deleteFirstCommitEmptiesMainAndKeepsSideTimeline` (validação refs×metadado);
+  `m10` (não apagar `main` no commit raiz) derrubou também
+  `switchTimelineWithEmptyMain...` e `deleteAndRename...` (esperavam Main vazia);
+  `m12` (nome fixo `Timeline 1`) derrubou também `renameTimelineChanges...` e
+  `deleteAndRename...` (nome duplicado no metadado).
+- **Não verificado**: nada de UI/Prism nesta fatia (P-06; repaginada/Fatias 2–4 depois);
+  Windows; janela de `kill -9` entre metadado e ref; falha dupla de compensação; restore em
+  repo legado `versoes` criando lateral e reuso de id/nome `Timeline N` após consumir uma lateral
+  (sem teste dedicado); Crafty/servidor (P-10).
+
 ### 2026-12-30 — Sessão 14 (módulo `visual`: resource pack Default Dark Mode, UI/inventário escura)
 
 - **Pedido**: o dono gostou de texturas que deixam o inventário/UI escura e escolheu o

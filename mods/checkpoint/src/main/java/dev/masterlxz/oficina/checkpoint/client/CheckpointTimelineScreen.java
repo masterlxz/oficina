@@ -222,13 +222,12 @@ public final class CheckpointTimelineScreen extends Screen {
 					RestoreResult restored = new CheckpointStore(worldDir).restoreCheckpoint(target.hash());
 					String shownName = CheckpointText.truncate(target.message(), 60);
 					if (restored.alreadyAtTarget()) {
-						result = "The world already matches checkpoint \"" + shownName + "\".";
-					} else if (restored.backupHash().isPresent()) {
-						result = "World is back at \"" + shownName + "\". The previous state was saved as checkpoint \""
-								+ CheckpointText.truncate(restored.backupName(), 60) + "\".";
+						result = "The world is at checkpoint \"" + shownName + "\".";
+					} else if (restored.savedTimelineName().isPresent()) {
+						result = "World is back at \"" + shownName + "\". The previous Main timeline was kept as \""
+								+ CheckpointText.truncate(restored.savedTimelineName().get(), 60) + "\".";
 					} else {
-						result = "World is back at \"" + shownName
-								+ "\". The previous state was already saved in the timeline.";
+						result = "World is back at \"" + shownName + "\".";
 					}
 				} catch (Throwable t) {
 					CheckpointMod.LOGGER.error("Failed to go back the world to checkpoint {}", target.hash(), t);
@@ -288,7 +287,7 @@ public final class CheckpointTimelineScreen extends Screen {
 		} else if (loaded && !checkpoints.isEmpty()) {
 			graphics.textWithWordWrap(this.font,
 					Component.literal(fitTwoLines(
-							"Each point is a saved moment of this world. Newest is at the top. Click a point or card to select it; going back never erases anything.")),
+							"Each point is a saved moment of this world. Newest is at the top. Click a point or card to select it; going back to an older checkpoint keeps the current Main timeline as a side timeline. Unsaved changes are discarded.")),
 					24, 30, width - 48, CheckpointColors.GRAY);
 		}
 		if (!loaded) {
@@ -342,7 +341,10 @@ public final class CheckpointTimelineScreen extends Screen {
 		}
 		if (confirming != null && !busy) {
 			String prompt = "Go back to checkpoint \"" + CheckpointText.truncate(confirming.message(), 50)
-					+ "\"? Unsaved changes become a new checkpoint first.";
+					+ "\"? Unsaved changes will be discarded.";
+			if (checkpoints.indexOf(confirming) > 0) {
+				prompt += " The current Main timeline will be kept as a side timeline.";
+			}
 			graphics.textWithWordWrap(this.font, Component.literal(fitTwoLines(prompt)),
 					24, height - 56, width - 48, CheckpointColors.YELLOW);
 		}

@@ -49,7 +49,7 @@ class PendingRestoreApplierTest {
 	}
 
 	@Test
-	void appliesRestoreDeletesPendingAndCreatesSafetyCheckpoint() throws Exception {
+	void appliesRestoreDeletesPendingAndPreservesOldMainAsSideTimeline() throws Exception {
 		CheckpointStore store = new CheckpointStore(worldDir);
 		String baseHash = store.saveCheckpoint("Base").orElseThrow();
 		write(worldDir.resolve("level.dat"), "new world");
@@ -63,11 +63,14 @@ class PendingRestoreApplierTest {
 		assertEquals("Base", result.get().target().message());
 		assertEquals(baseHash, result.get().target().hash());
 		assertFalse(result.get().alreadyAtTarget());
+		assertEquals(Optional.of("Timeline 1"), result.get().savedTimelineName());
 		assertEquals("world", read(worldDir.resolve("level.dat")));
 		assertFalse(Files.exists(pendingFile));
 		List<Checkpoint> checkpoints = store.listCheckpoints();
-		assertEquals(List.of("Back to: Base", "Before going back to Base", "Later", "Base"),
+		assertEquals(List.of("Base"),
 				checkpoints.stream().map(Checkpoint::message).toList());
+		assertEquals(List.of("Main", "Timeline 1"),
+				store.listTimelines().stream().map(Timeline::name).toList());
 	}
 
 	@Test
@@ -80,6 +83,7 @@ class PendingRestoreApplierTest {
 
 		assertTrue(result.isPresent());
 		assertTrue(result.get().alreadyAtTarget());
+		assertTrue(result.get().savedTimelineName().isEmpty());
 		assertFalse(Files.exists(pendingFile));
 		assertEquals("world", read(worldDir.resolve("level.dat")));
 	}

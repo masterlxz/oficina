@@ -3,6 +3,10 @@
 > **Nota (Sessão 3):** o nome, os ids, o idioma e a tela mudaram no ADR 0003 (`checkpoint`,
 > interface em inglês, linha do tempo vertical); os nomes abaixo são o registro histórico da
 > decisão original.
+>
+> **Nota (Sessão 15):** o modelo linear sem branches, os commits automáticos de restore e os
+> comandos foram substituídos pelo ADR 0009 (timelines multiverso com `Main` sempre atual,
+> sem commits automáticos, excluir commits em cascata e sem `/checkpoint`).
 
 **Data:** 2026-12-29. **Status:** aprovado pelo dono (2026-12-29, "pode seguir com as
 recomendações", "pode sim nas duas"). Ajusta o ADR 0001 e o SPEC: mods próprios saem do

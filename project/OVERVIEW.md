@@ -1,18 +1,20 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-30 (Sessão 14)
+> Última atualização: 2026-12-30 (Sessão 15)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
-(`mods/checkpoint/`, renomeado e traduzido para inglês na Sessão 3) tem comando `/checkpoint
-save|list`, linha do tempo vertical nas telas (tela inicial e pausa) e restore com o mundo
-fechado, compilando e testado no CI. O dono confirmou na Sessão 4 que o `checkpoint-jar` da
-`main` funcionou no Prism 12.0.0 (sem detalhar cada passo da tela nova). Falta o primeiro uso do
-pack no Prism (P-01), as medições do mod (P-06/P-07) e a conferência do nome para publicação
-(P-09). O mod também roda em servidor dedicado Fabric (Etapa 1, Sessão 5): `/checkpoint
-save|list` e, só no dedicado, `restore` restrito a cheats/op, com pending restore aplicado no
-`ServerLifecycleEvents.SERVER_STOPPED` (mundo fechado e lock liberado; Restart do Crafty); falta
-testar no Crafty real (P-10) e a tela remota via rede é a Etapa 2. Na Sessão 7 o módulo
+(`mods/checkpoint/`, renomeado e traduzido para inglês na Sessão 3) tem linha do tempo vertical
+nas telas (tela inicial e pausa), restore com o mundo fechado e, desde a Sessão 15, o núcleo
+multiverso (ADR 0009): `Main` sempre atual, timelines laterais, excluir commits em cascata e
+comandos `/checkpoint` removidos; compilando e testado no CI. O dono confirmou na Sessão 4 que
+o `checkpoint-jar` da `main` funcionou no Prism 12.0.0 (sem detalhar cada passo da tela nova).
+Falta o primeiro uso do pack no Prism (P-01), as medições do mod (P-06/P-07) e a conferência do
+nome para publicação (P-09). O mesmo jar roda em servidor dedicado Fabric (`environment: "*"`),
+mas sem comando nem tela remota nesta fatia: `PendingRestore`/`CheckpointServer` ficam para a
+fatia do servidor (permissão de op e aplicação no `ServerLifecycleEvents.SERVER_STOPPED` com
+mundo fechado/lock liberado e Restart do Crafty; falta testar no Crafty real, P-10). Na Sessão
+7 o módulo
 `performance` ganhou FerriteCore e BadOptimizations (licenças permissivas, sem dependências
 extras); a medição em jogo e os candidatos adiados ficam no P-11. A Sessão 8 criou o mod próprio
 `simplebutbetter` (`mods/simplebutbetter/`): botão-símbolo `⇄` na tela de troca para rerolar
@@ -35,7 +37,11 @@ entregues como arquivos soltos do próprio pack no Pages (ADR 0008); o `mod.yml`
 pelo `Pack` e o primeiro sync no Prism ficou em P-15. Na Sessão 14 o módulo `visual` ganhou o
 resource pack Default Dark Mode (interface/inventário escura, Modrinth `6SLU7tS5`, versão
 `26.4+ (2026.12.0)` id `ukB3pohL`, CC-BY-NC-SA-4.0, client-side; referenciado por `.pw.toml`,
-sem cópia no repo), a ativar/ordenar no Prism junto de P-14.**
+sem cópia no repo), a ativar/ordenar no Prism junto de P-14. Na Sessão 15 o `checkpoint` ganhou
+a Fatia 1 do multiverso (ADR 0009): `Main` é sempre a timeline atual, voltar a checkpoint antigo
+preserva o futuro antigo em timeline lateral sem commits automáticos, trocar timeline, renomear
+lateral, excluir commits em cascata e remover os comandos `/checkpoint`; a tela repaginada, o
+screenshot e o servidor dedicado ficam nas próximas fatias.**
 
 ## O que é
 
@@ -63,15 +69,20 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
   Lite — ADR 0007);
   perfil `padrao` = os três. Instalador fixado: bootstrap v0.0.3 + `packwiz-installer.jar`
   v0.5.14 com `--bootstrap-no-update --bootstrap-main-jar` e hashes no README.
-- **Mod próprio `checkpoint` (ADR 0002, ADR 0003, ADR 0004):** código em `mods/checkpoint/`
-  (Gradle/Fabric Loom, Java 25); versionamento linear com `git` do sistema dentro de
-  `saves/<mundo>/.git`, sem branches; comandos `/checkpoint save <nome>`/`list`/`help`, linha
-  do tempo vertical nas telas (tela inicial e menu de pausa; mais recente no topo, seleção por
-  clique, `Current`) e restore com o mundo fechado (salva o estado atual antes como
-  checkpoint e registra a volta como checkpoint novo); interface e código em inglês; o jar é
-  compilado pelo workflow `Pack`, baixado pelo pack no Pages e também sai como artefato
+- **Mod próprio `checkpoint` (ADR 0002, ADR 0003, ADR 0004, ADR 0009):** código em
+  `mods/checkpoint/` (Gradle/Fabric Loom, Java 25); `git` do sistema dentro de
+  `saves/<mundo>/.git`; `Main` é sempre a timeline atual e futuros antigos viram timelines
+  laterais (`refs/checkpoint/timelines/tN`, nomes em `.git/checkpoint-meta/timelines`); voltar
+  para checkpoint antigo move `Main` e preserva o topo antigo como lateral `Timeline N`, sem
+  commits automáticos; trocar timeline consome a lateral escolhida; renomear só laterais;
+  excluir um checkpoint trunca ele e os mais novos (primeiro commit esvazia a timeline);
+  comandos `/checkpoint` removidos; linha do tempo vertical nas telas (tela inicial e menu de
+  pausa; mais recente no topo, seleção por clique, `Current`); interface e código em inglês; o
+  jar é compilado pelo workflow `Pack`, baixado pelo pack no Pages e também sai como artefato
   `checkpoint-jar` para o servidor dedicado/Crafty. Mundos com `.git` da versão anterior
-  (`versoes`) continuam abrindo. Falta exercitar a tela nova no jogo real (P-06).
+  (`versoes`) continuam abrindo. A repaginada da tela no ESC, seletor/renomear/excluir na UI,
+  screenshot e o servidor dedicado ficam para as próximas fatias; falta exercitar no Prism
+  (P-06/P-10).
 - **Mod próprio `simplebutbetter` (ADR 0005, ADR 0006):** `mods/simplebutbetter/`, Fabric
   26.4.1/Java 25; três botões 20x20 na coluna direita da tela de troca (`⇄` manual, modo
   `=`/`≤`/`*`, auto `▶`/`■`, tooltips literais em inglês, sem keybind/config/mensagens). Rerola
@@ -82,13 +93,12 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
   do cliente e para ao casar/travar/fechar; sem teto e sem campo livre de item/preço (alvo
   possível por construção). O jar é compilado pelo workflow `Pack`, vai pelo pack no Pages e
   também sai como artefato `simplebutbetter-jar`.
-- **Servidor dedicado (ADR 0004, Etapa 1):** `environment: "*"` no mesmo jar; no servidor
-  Fabric o comando `/checkpoint save|list|restore` roda sobre o mundo do servidor e exige
-  cheats/op (`Permissions.COMMANDS_GAMEMASTER`); `restore` agenda um `PendingRestore` fora do
-  mundo (`config/checkpoint/pending-restore.txt`) e a parada do servidor, no `SERVER_STOPPED`
-  (mundo fechado e `session.lock` liberado; Restart do Crafty), aplica a volta e mantém o
-  checkpoint de segurança; o próximo start lê o mundo restaurado. Falta testar no Crafty real
-  (P-10); a tela remota no cliente é a Etapa 2.
+- **Servidor dedicado (ADR 0004, ADR 0009):** `environment: "*"` no mesmo jar; os comandos
+  `/checkpoint` foram removidos na Fatia 1 do multiverso. `PendingRestore`/`CheckpointServer`
+  continuam no código (fora do mundo, `config/checkpoint/pending-restore.txt`, aplicado no
+  `SERVER_STOPPED` com mundo fechado/`session.lock` liberado e Restart do Crafty), sem caminho
+  de UI ainda; a tela remota/permissões e o teste no Crafty real ficam para a fatia do servidor
+  (P-10).
 
 ## Stack
 
