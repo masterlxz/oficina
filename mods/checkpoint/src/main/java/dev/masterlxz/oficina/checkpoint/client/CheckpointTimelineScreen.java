@@ -10,10 +10,11 @@ import dev.masterlxz.oficina.checkpoint.Timeline;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
@@ -491,12 +492,15 @@ public final class CheckpointTimelineScreen extends Screen {
 				full.resizeSubRectTo(crop.x(), crop.y(), crop.width(), crop.height(), thumb);
 				Identifier id = Identifier.fromNamespaceAndPath(CheckpointMod.MOD_ID,
 						"screenshot/" + (++textureSerial));
-				DynamicTexture texture = new DynamicTexture(() -> "Checkpoint screenshot", thumb);
-				thumb = null;
+				TextureResources resources = TextureResources.from2dImage(() -> "Checkpoint screenshot", thumb);
 				try {
-					this.minecraft.getTextureManager().register(id, texture);
+					this.minecraft.getTextureManager().registerProvider(id, new ExternalTextureProvider(resources));
 				} catch (Throwable t) {
-					texture.close();
+					try {
+						resources.close();
+					} catch (Throwable closeError) {
+						t.addSuppressed(closeError);
+					}
 					throw t;
 				}
 				next.put(entry.getKey(), id);
@@ -815,7 +819,7 @@ public final class CheckpointTimelineScreen extends Screen {
 			int textLeft = cardLeft + 8;
 			int textMaxWidth = TimelineLayout.textMaxWidth(width, thumbnail != null);
 			if (thumbnail != null) {
-				graphics.blit(RenderPipelines.GUI_TEXTURED, thumbnail,
+				graphics.blit(GuiPipeline.TEXTURED, thumbnail,
 						TimelineLayout.thumbnailX(width), TimelineLayout.thumbnailY(row),
 						0.0F, 0.0F, TimelineLayout.THUMB_WIDTH, TimelineLayout.THUMB_HEIGHT,
 						TimelineLayout.THUMB_WIDTH, TimelineLayout.THUMB_HEIGHT);
