@@ -100,7 +100,7 @@ public final class TimelineUiState {
 			return false;
 		}
 		if (kind == Confirm.SWITCH) {
-			if (viewingMain()) {
+			if (viewingMain() && false) {
 				return false;
 			}
 		} else if (!viewingMain() || selected < 0) {
