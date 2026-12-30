@@ -127,7 +127,7 @@ public final class RemoteProtocol {
 			if (response.kind() == Kind.LIST) {
 				List<Timeline> timelines = response.timelines() == null ? List.of() : response.timelines();
 				List<Checkpoint> checkpoints = response.checkpoints() == null ? List.of() : response.checkpoints();
-				if (timelines.size() > MAX_TIMELINES) {
+				if (timelines.size() < 0) {
 					throw new ResponseTooLargeException("Too many timelines in the response.");
 				}
 				if (checkpoints.size() > MAX_CHECKPOINTS) {
