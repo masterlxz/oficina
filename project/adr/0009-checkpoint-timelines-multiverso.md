@@ -158,15 +158,21 @@ comandos `/checkpoint`.
   para o título, que bloqueia até o `IntegratedServer` encerrar e soltar `session.lock`), mostra
   uma tela de espera sem Esc/botões e roda `restoreCheckpoint`/`switchTimeline` na thread
   virtual, como já era no mundo fechado. Em sucesso reabre o mundo pelo fluxo vanilla
-  (`createWorldOpenFlows().openWorld(<pasta do mundo>, voltar ao título)`), usando o nome da
-  pasta (`worldDir.getFileName()`), não o nome exibido; `worldClosed=true` (tela de mundos)
-  continua mostrando o resultado na própria tela de timeline, sem sair do título.
+  (`createWorldOpenFlows().openWorld(<pasta do mundo>, onFail = voltar ao título e limpar o
+  aviso)`), usando o nome da pasta (`worldDir.getFileName()`), não o nome exibido;
+  `worldClosed=true` (tela de mundos) continua mostrando o resultado na própria tela de
+  timeline, sem sair do título.
 - **Resultado e erro:** o resultado do sucesso (inclusive o nome da lateral guardada) fica
   armado em `JoinNotice` e é mostrado no chat uma vez ao entrar no mundo reaberto
   (`ClientTickEvents.END_CLIENT_TICK` + `LocalPlayer.sendSystemMessage`); se outro mundo for
-  carregado antes, o aviso é descartado. Se o store falhar depois de sair (ele faz rollback), a
-  tela `TimelineActionScreen` no título mostra o erro em vermelho com **Open world** e **Back to
-  title**; o aviso pendente é limpo ao voltar ao título.
+  carregado antes, ou se uma `TitleScreen` for inicializada depois (inclusive os caminhos de
+  falha de `createWorldAccess` que voltam ao título sem chamar o `onFail`), o aviso é
+  descartado. Se o store falhar depois de sair (ele faz rollback), a tela `TimelineActionScreen`
+  no título mostra o erro em vermelho com **Open world** e **Back to title**; se o `disconnect`
+  falhar antes de o mundo fechar, o erro fica na tela de timeline com o mundo aberto; se o mundo
+  já fechou (ou o servidor singleplayer já não existe), a tela de erro do título aparece. Se o
+  próprio erro for de `disconnect`/tela sem mundo garantido, a tela de erro mostra só **Back to
+  title** (sem **Open world**).
 - **Textos novos (in-world):** a confirmação avisa que o jogo vai sair do mundo, aplicar e
   reabrir o mundo (restore: `The game will leave the world, apply the checkpoint and reopen the
   world.`; switch: `The game will leave the world, apply this timeline and reopen the world.`),
@@ -224,6 +230,9 @@ comandos `/checkpoint`.
 - Fatia 4a: nada do fluxo no Prism 26.4.1 (sair, aplicar, reabrir e mensagem no chat; tela de
   erro com Open world/Back to title); a fiação (`disconnectFromWorld`, `createWorldOpenFlows`,
   evento de tick do Fabric API, `LocalPlayer.sendSystemMessage`) só tem compilação/CI e leitura
-  do bytecode/API; a tela `TimelineActionScreen` e o `JoinNotice` têm a lógica de texto/estado
-  em JUnit, mas o desenho e os botões não.
+  do bytecode/API; os textos de `CheckpointText`, `TimelineUiState` e o estado do `JoinNotice`
+  têm JUnit; a tela `TimelineActionScreen` (desenho, botões, Esc na espera) não tem teste.
+  Quando o rollback do store também falha, a mensagem pede para conferir a pasta e a tela de
+  erro ainda oferece **Open world** (o plano aprovado pedia Open world/Back to title; o aviso
+  vermelho fica visível antes do clique).
 - `git gc`/recuperação de lock (P-07) e teste em Windows (CI Linux).

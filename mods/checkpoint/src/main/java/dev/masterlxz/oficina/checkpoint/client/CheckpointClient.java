@@ -37,6 +37,7 @@ public final class CheckpointClient implements ClientModInitializer {
 		});
 		ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
 			if (screen instanceof TitleScreen) {
+				clearNotice();
 				Path savesDir = client.gameDirectory.toPath().resolve("saves");
 				Button checkpoints = Button.builder(Component.literal("Checkpoints"),
 								button -> client.setScreenAndShow(new CheckpointWorldsScreen(screen, savesDir)))

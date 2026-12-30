@@ -13,6 +13,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.texture.ExternalTextureProvider;
 import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.network.chat.Component;
@@ -724,14 +725,22 @@ public final class CheckpointTimelineScreen extends Screen {
 
 	private void startInWorldAction(Minecraft client, String waitingMessage,
 			Callable<String> action, String errorPrefix) {
+		boolean leftWorld = false;
 		try {
-			InWorldTimelineFlow.leaveAndRun(client, worldDir, waitingMessage, action, errorPrefix);
+			client.disconnectFromWorld(ClientLevel.DEFAULT_QUIT_MESSAGE);
+			leftWorld = true;
+			InWorldTimelineFlow.runAfterLeaving(client, worldDir, waitingMessage, action, errorPrefix);
 		} catch (Throwable t) {
 			CheckpointMod.LOGGER.error("Could not leave the world in {}", worldDir, t);
-			busy = false;
-			message = errorPrefix + CheckpointText.error(t);
-			messageError = true;
-			rebuildWidgets();
+			String error = errorPrefix + CheckpointText.error(t);
+			if (leftWorld || client.getSingleplayerServer() == null) {
+				InWorldTimelineFlow.showError(client, worldDir, error);
+			} else {
+				busy = false;
+				message = error;
+				messageError = true;
+				rebuildWidgets();
+			}
 		}
 	}
 

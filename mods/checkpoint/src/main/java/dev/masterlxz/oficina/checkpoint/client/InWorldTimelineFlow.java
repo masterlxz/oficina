@@ -4,7 +4,6 @@ import dev.masterlxz.oficina.checkpoint.CheckpointMod;
 import dev.masterlxz.oficina.checkpoint.CheckpointText;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.TitleScreen;
-import net.minecraft.client.multiplayer.ClientLevel;
 
 import java.nio.file.Path;
 import java.util.concurrent.Callable;
@@ -14,10 +13,9 @@ final class InWorldTimelineFlow {
 	private InWorldTimelineFlow() {
 	}
 
-	/** Leaves the world (blocking until it is saved and closed) and applies the action when it is closed. */
-	static void leaveAndRun(Minecraft client, Path worldDir, String waitingMessage, Callable<String> action,
+	/** Runs the action after the world is closed, showing a waiting screen and then reopening or reporting. */
+	static void runAfterLeaving(Minecraft client, Path worldDir, String waitingMessage, Callable<String> action,
 			String errorPrefix) {
-		client.disconnectFromWorld(ClientLevel.DEFAULT_QUIT_MESSAGE);
 		TimelineActionScreen waiting = TimelineActionScreen.waiting(waitingMessage);
 		client.setScreenAndShow(waiting);
 		try {
@@ -50,7 +48,15 @@ final class InWorldTimelineFlow {
 			});
 		} catch (Throwable t) {
 			CheckpointMod.LOGGER.error("Could not start the checkpoint action thread for {}", worldDir, t);
-			client.setScreenAndShow(TimelineActionScreen.error(errorPrefix + CheckpointText.error(t), worldDir));
+			showError(client, worldDir, errorPrefix + CheckpointText.error(t));
+		}
+	}
+
+	static void showError(Minecraft client, Path worldDir, String message) {
+		try {
+			client.setScreenAndShow(TimelineActionScreen.error(message, worldDir));
+		} catch (Throwable t) {
+			CheckpointMod.LOGGER.error("Could not show the checkpoint action error for {}", worldDir, t);
 		}
 	}
 
