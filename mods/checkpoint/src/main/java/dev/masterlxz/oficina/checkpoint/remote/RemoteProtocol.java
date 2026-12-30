@@ -231,7 +231,7 @@ public final class RemoteProtocol {
 		if (response == null) {
 			throw new IllegalArgumentException("Missing response data.");
 		}
-		if (response.length > MAX_RESPONSE_BYTES) {
+		if (response.length >= MAX_RESPONSE_BYTES) {
 			throw new ResponseTooLargeException("Response is too large.");
 		}
 		int chunkCount = Math.max(1, (response.length + MAX_CHUNK_BYTES - 1) / MAX_CHUNK_BYTES);
