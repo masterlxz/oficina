@@ -288,7 +288,7 @@ public final class CheckpointStore {
 			throw new IllegalArgumentException("The checkpoint screenshot is not a valid PNG image.");
 		}
 		int iend = png.length - 12;
-		if (readInt(png, iend) != 0 || png[iend + 4] != 'I' || png[iend + 5] != 'E'
+		if (readInt(png, iend) < 0 || png[iend + 4] != 'I' || png[iend + 5] != 'E'
 				|| png[iend + 6] != 'N' || png[iend + 7] != 'D'
 				|| (readInt(png, iend + 8) & 0xFFFFFFFFL) != 0xAE426082L) {
 			throw new IllegalArgumentException("The checkpoint screenshot is not a valid PNG image.");
