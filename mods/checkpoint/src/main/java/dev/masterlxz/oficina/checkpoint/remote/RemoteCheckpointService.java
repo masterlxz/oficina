@@ -86,7 +86,7 @@ public final class RemoteCheckpointService {
 			name = CheckpointStore.validateName(rawName);
 		} catch (IllegalArgumentException e) {
 			return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(
-					CheckpointText.cleanDisplay(CheckpointText.truncate(e.getMessage(), 180))));
+					CheckpointText.cleanDisplay(e.getMessage())));
 		}
 		try {
 			if (saveWorld != null) {
@@ -129,6 +129,6 @@ public final class RemoteCheckpointService {
 		if (value == null) {
 			return "";
 		}
-		return CheckpointText.cleanDisplay(CheckpointText.truncate(value, maxCodePoints));
+		return CheckpointText.truncate(CheckpointText.cleanDisplay(value), maxCodePoints);
 	}
 }
