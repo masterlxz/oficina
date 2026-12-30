@@ -1,0 +1,13 @@
+name = "Isometric Cubic Sun & Moon"
+filename = "isometric-cubic-sun-moon-26.4.zip"
+side = "client"
+
+[download]
+hash-format = "sha512"
+hash = "36b09075e8b1081b41c6509fadb0e8b6d47b671ffe7644a80516ea82036a6d9645cf5b7f3e3087767e0a5fe25266f077fb941bb0ba9c19d9c7928283d261de9d"
+url = "https://cdn.modrinth.com/data/ru2dUDxi/versions/81X4OGT4/CubeSunMoon-Vanilla3D-Outlined-v26.4.zip"
+
+[update]
+[update.modrinth]
+mod-id = "ru2dUDxi"
+version = "81X4OGT4"

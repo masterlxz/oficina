@@ -5,6 +5,7 @@ import io
 import os
 import sys
 import tempfile
+import unicodedata
 import unittest
 from pathlib import Path
 
@@ -423,6 +424,23 @@ url = "https://cdn.modrinth.com/data/abc/versions/xyz/sem.jar"
                 )
                 self.assertEqual(compose.validate_mod_toml(meta), ("mod.jar", "proj-1"))
 
+    def test_validate_mod_toml_accepts_resourcepack_folder(self) -> None:
+        meta = self.root / "pack.pw.toml"
+        meta.write_text(
+            mod_toml(
+                filename="pack.zip",
+                mod_id="pack",
+                url="https://cdn.modrinth.com/data/abc/versions/xyz/pack.zip",
+            ),
+            encoding="utf-8",
+        )
+        self.assertEqual(
+            compose.validate_mod_toml(meta, "resourcepacks"), ("pack.zip", "pack")
+        )
+        self.assertEqual(
+            compose.validate_mod_toml(meta, "shaderpacks"), ("pack.zip", "pack")
+        )
+
 
 class ModuleTreeExtraTests(ComposeTestCase):
     def test_pw_toml_outside_mods_fails(self) -> None:
@@ -432,12 +450,369 @@ class ModuleTreeExtraTests(ComposeTestCase):
         self.assertIn("mods", msg)
         self.assertIn("evil.pw.toml", msg)
 
-    def test_pw_toml_in_resourcepacks_fails(self) -> None:
-        self.make_module("qol", {"resourcepacks/evil.pw.toml": mod_toml()})
-        self.write_profile(["qol"])
+    def test_resourcepack_and_shaderpack_metadata_compose(self) -> None:
+        self.make_module(
+            "visual",
+            {
+                "mods/iris.pw.toml": mod_toml(name="Iris", filename="iris.jar", mod_id="iris"),
+                "resourcepacks/pack.pw.toml": mod_toml(
+                    name="Pack",
+                    filename="pack.zip",
+                    mod_id="pack",
+                    url="https://cdn.modrinth.com/data/abc/versions/xyz/pack.zip",
+                ),
+                "shaderpacks/shader.pw.toml": mod_toml(
+                    name="Shader",
+                    filename="shader.zip",
+                    mod_id="shader",
+                    url="https://cdn.modrinth.com/data/abc/versions/xyz/shader.zip",
+                ),
+            },
+        )
+        self.write_profile(["visual"])
+        files = compose.compose_files(self.version_dir, "padrao")
+        self.assertEqual(
+            list(files),
+            [
+                "mods/fabric-api.pw.toml",
+                "mods/iris.pw.toml",
+                "resourcepacks/pack.pw.toml",
+                "shaderpacks/shader.pw.toml",
+            ],
+        )
+
+    def test_resourcepack_metadata_requires_zip(self) -> None:
+        self.make_module(
+            "visual",
+            {"resourcepacks/pack.pw.toml": mod_toml(name="Pack", filename="pack.jar")},
+        )
+        self.write_profile(["visual"])
         msg = self.assertComposeError()
-        self.assertIn("mods", msg)
-        self.assertIn("evil.pw.toml", msg)
+        self.assertIn(".zip", msg)
+        self.assertIn("pack.pw.toml", msg)
+
+    def test_shaderpack_metadata_requires_zip(self) -> None:
+        self.make_module(
+            "visual",
+            {"shaderpacks/shader.pw.toml": mod_toml(name="Shader", filename="shader.jar")},
+        )
+        self.write_profile(["visual"])
+        msg = self.assertComposeError()
+        self.assertIn(".zip", msg)
+        self.assertIn("shader.pw.toml", msg)
+
+    def test_shaderpacks_rejects_non_metadata_file(self) -> None:
+        self.make_module("visual", {"shaderpacks/raw.zip": "fake"})
+        self.write_profile(["visual"])
+        msg = self.assertComposeError()
+        self.assertIn("shaderpacks/", msg)
+        self.assertIn(".pw.toml", msg)
+
+    def test_pw_toml_in_resourcepacks_subfolder_fails(self) -> None:
+        self.make_module(
+            "visual",
+            {"resourcepacks/sub/pack.pw.toml": mod_toml(filename="pack.zip")},
+        )
+        self.write_profile(["visual"])
+        msg = self.assertComposeError()
+        self.assertIn("resourcepacks/", msg)
+        self.assertIn("sub", msg)
+
+    def test_loose_paths_differing_only_by_case_collide(self) -> None:
+        self.make_module("a", {"config/Foo.toml": "1"})
+        self.make_module("b", {"config/foo.toml": "2"})
+        self.write_profile(["a", "b"])
+        msg = self.assertComposeError()
+        self.assertIn("colisão de caminho", msg)
+        self.assertIn("config/", msg)
+
+    def test_loose_paths_nfc_and_nfd_collide(self) -> None:
+        nfc = unicodedata.normalize("NFC", "café.toml")
+        nfd = unicodedata.normalize("NFD", "café.toml")
+        self.assertNotEqual(nfc, nfd)
+        self.make_module("a", {f"config/{nfc}": "1"})
+        self.make_module("b", {f"config/{nfd}": "2"})
+        self.write_profile(["a", "b"])
+        msg = self.assertComposeError()
+        self.assertIn("colisão de caminho", msg)
+        self.assertIn("config/", msg)
+
+    def test_loose_file_and_loose_dir_same_prefix_collide(self) -> None:
+        self.make_module("a", {"resourcepacks/pack.zip": "file"})
+        self.make_module("b", {"resourcepacks/pack.zip/asset.txt": "file"})
+        self.write_profile(["a", "b"])
+        msg = self.assertComposeError()
+        self.assertIn("colisão de caminho", msg)
+        self.assertIn("resourcepacks/pack.zip", msg)
+
+    def test_loose_file_and_loose_dir_same_prefix_different_case_collide(self) -> None:
+        self.make_module("a", {"resourcepacks/Pack.zip": "file"})
+        self.make_module("b", {"resourcepacks/pack.zip/asset.txt": "file"})
+        self.write_profile(["a", "b"])
+        msg = self.assertComposeError()
+        self.assertIn("colisão de caminho", msg)
+        self.assertIn("resourcepacks/pack.zip", msg.lower())
+
+    def test_loose_file_dir_collision_with_sibling_between_fails(self) -> None:
+        self.make_module("a", {"config/foo": "file"})
+        self.make_module("b", {"config/foo.baz": "file"})
+        self.make_module("c", {"config/foo/bar.txt": "file"})
+        self.write_profile(["a", "b", "c"])
+        msg = self.assertComposeError()
+        self.assertIn("colisão de caminho", msg)
+        self.assertIn("config/foo/bar.txt", msg)
+        self.assertIn("modules/a/config/foo", msg)
+
+    def test_loose_file_dir_collision_mixed_case_reports_original_paths(self) -> None:
+        self.make_module("a", {"resourcepacks/Pack.zip": "file"})
+        self.make_module("b", {"resourcepacks/pack.zip/Asset.txt": "file"})
+        self.write_profile(["a", "b"])
+        msg = self.assertComposeError()
+        self.assertIn("colisão de caminho", msg)
+        self.assertIn("resourcepacks/pack.zip/Asset.txt", msg)
+        self.assertIn("modules/a/resourcepacks/Pack.zip", msg)
+
+    def test_sibling_name_is_not_collision_with_dir_prefix(self) -> None:
+        self.make_module("a", {"config/foo-bar": "file"})
+        self.make_module("b", {"config/foo/bar.txt": "file"})
+        self.write_profile(["a", "b"])
+        files = compose.compose_files(self.version_dir, "padrao")
+        self.assertIn("config/foo-bar", files)
+        self.assertIn("config/foo/bar.txt", files)
+
+    def test_same_mod_id_between_mod_and_resourcepack_fails(self) -> None:
+        self.make_module(
+            "visual",
+            {
+                "mods/a.pw.toml": mod_toml(name="A", filename="a.jar", mod_id="dup"),
+                "resourcepacks/b.pw.toml": mod_toml(
+                    name="B",
+                    filename="b.zip",
+                    mod_id="dup",
+                    url="https://cdn.modrinth.com/data/abc/versions/xyz/b.zip",
+                ),
+            },
+        )
+        self.write_profile(["visual"])
+        msg = self.assertComposeError()
+        self.assertIn("dup", msg)
+
+    def test_url_extension_must_match_folder(self) -> None:
+        self.make_module(
+            "visual",
+            {
+                "resourcepacks/pack.pw.toml": mod_toml(
+                    filename="pack.zip",
+                    url="https://cdn.modrinth.com/data/abc/versions/xyz/mod.jar",
+                )
+            },
+        )
+        self.write_profile(["visual"])
+        msg = self.assertComposeError()
+        self.assertIn(".zip", msg)
+        self.assertIn("download.url", msg)
+
+    def test_mod_url_must_end_in_jar(self) -> None:
+        self.make_module(
+            "visual",
+            {
+                "mods/pack.pw.toml": mod_toml(
+                    filename="pack.jar",
+                    url="https://cdn.modrinth.com/data/abc/versions/xyz/pack.zip",
+                )
+            },
+        )
+        self.write_profile(["visual"])
+        msg = self.assertComposeError()
+        self.assertIn(".jar", msg)
+        self.assertIn("download.url", msg)
+
+    def test_shaderpacks_metadata_in_subfolder_fails(self) -> None:
+        self.make_module(
+            "visual",
+            {
+                "shaderpacks/sub/shader.pw.toml": mod_toml(
+                    filename="shader.zip",
+                    url="https://cdn.modrinth.com/data/abc/versions/xyz/shader.zip",
+                )
+            },
+        )
+        self.write_profile(["visual"])
+        msg = self.assertComposeError()
+        self.assertIn("shaderpacks/", msg)
+        self.assertIn("sub", msg)
+
+    def test_same_filename_in_resourcepacks_and_shaderpacks_is_allowed(self) -> None:
+        self.make_module(
+            "visual",
+            {
+                "resourcepacks/a.pw.toml": mod_toml(
+                    name="A",
+                    filename="same.zip",
+                    mod_id="a",
+                    url="https://cdn.modrinth.com/data/abc/versions/xyz/a.zip",
+                ),
+                "shaderpacks/b.pw.toml": mod_toml(
+                    name="B",
+                    filename="same.zip",
+                    mod_id="b",
+                    url="https://cdn.modrinth.com/data/abc/versions/xyz/b.zip",
+                ),
+            },
+        )
+        self.write_profile(["visual"])
+        files = compose.compose_files(self.version_dir, "padrao")
+        self.assertIn("resourcepacks/a.pw.toml", files)
+        self.assertIn("shaderpacks/b.pw.toml", files)
+
+    def test_same_filename_in_same_folder_fails(self) -> None:
+        self.make_module(
+            "visual",
+            {
+                "resourcepacks/a.pw.toml": mod_toml(
+                    name="A",
+                    filename="same.zip",
+                    mod_id="a",
+                    url="https://cdn.modrinth.com/data/abc/versions/xyz/a.zip",
+                ),
+                "resourcepacks/b.pw.toml": mod_toml(
+                    name="B",
+                    filename="same.zip",
+                    mod_id="b",
+                    url="https://cdn.modrinth.com/data/abc/versions/xyz/b.zip",
+                ),
+            },
+        )
+        self.write_profile(["visual"])
+        msg = self.assertComposeError()
+        self.assertIn("resourcepacks/same.zip", msg)
+
+    def test_resourcepack_metadata_cannot_shadow_loose_file(self) -> None:
+        self.make_module(
+            "visual",
+            {
+                "resourcepacks/pack.zip": "local",
+                "resourcepacks/pack.pw.toml": mod_toml(
+                    name="Pack",
+                    filename="pack.zip",
+                    mod_id="pack",
+                    url="https://cdn.modrinth.com/data/abc/versions/xyz/pack.zip",
+                ),
+            },
+        )
+        self.write_profile(["visual"])
+        msg = self.assertComposeError()
+        self.assertIn("resourcepacks/pack.zip", msg)
+
+    def test_resourcepack_metadata_cannot_shadow_loose_dir(self) -> None:
+        self.make_module(
+            "visual",
+            {
+                "resourcepacks/pack.zip/asset.txt": "local",
+                "resourcepacks/pack.pw.toml": mod_toml(
+                    name="Pack",
+                    filename="pack.zip",
+                    mod_id="pack",
+                    url="https://cdn.modrinth.com/data/abc/versions/xyz/pack.zip",
+                ),
+            },
+        )
+        self.write_profile(["visual"])
+        msg = self.assertComposeError()
+        self.assertIn("resourcepacks/pack.zip", msg)
+
+    def test_validate_mod_toml_rejects_unknown_folder(self) -> None:
+        meta = self.root / "pack.pw.toml"
+        meta.write_text(mod_toml(filename="pack.zip"), encoding="utf-8")
+        with self.assertRaises(compose.ComposeError) as ctx:
+            compose.validate_mod_toml(meta, "config")
+        self.assertIn("config", str(ctx.exception))
+
+    def test_resourcepack_url_extension_is_case_insensitive(self) -> None:
+        self.make_module(
+            "visual",
+            {
+                "resourcepacks/pack.pw.toml": mod_toml(
+                    filename="pack.zip",
+                    mod_id="pack",
+                    url="https://cdn.modrinth.com/data/abc/versions/xyz/Pack.ZIP",
+                )
+            },
+        )
+        self.write_profile(["visual"])
+        files = compose.compose_files(self.version_dir, "padrao")
+        self.assertIn("resourcepacks/pack.pw.toml", files)
+
+    def test_shaderpack_url_extension_must_match_folder(self) -> None:
+        self.make_module(
+            "visual",
+            {
+                "shaderpacks/shader.pw.toml": mod_toml(
+                    filename="shader.zip",
+                    url="https://cdn.modrinth.com/data/abc/versions/xyz/mod.jar",
+                )
+            },
+        )
+        self.write_profile(["visual"])
+        msg = self.assertComposeError()
+        self.assertIn(".zip", msg)
+        self.assertIn("download.url", msg)
+
+    def test_resourcepack_metadata_cannot_shadow_loose_file_other_module(self) -> None:
+        self.write(self.version_dir / "core" / "resourcepacks" / "pack.zip", "local")
+        self.make_module(
+            "visual",
+            {
+                "resourcepacks/pack.pw.toml": mod_toml(
+                    name="Pack",
+                    filename="pack.zip",
+                    mod_id="pack",
+                    url="https://cdn.modrinth.com/data/abc/versions/xyz/pack.zip",
+                )
+            },
+        )
+        self.write_profile(["visual"])
+        msg = self.assertComposeError()
+        self.assertIn("resourcepacks/pack.zip", msg)
+
+    def test_resourcepack_metadata_cannot_shadow_loose_file_different_case(self) -> None:
+        self.make_module(
+            "visual",
+            {
+                "resourcepacks/Pack.zip": "local",
+                "resourcepacks/pack.pw.toml": mod_toml(
+                    name="Pack",
+                    filename="pack.zip",
+                    mod_id="pack",
+                    url="https://cdn.modrinth.com/data/abc/versions/xyz/pack.zip",
+                ),
+            },
+        )
+        self.write_profile(["visual"])
+        msg = self.assertComposeError()
+        self.assertIn("pack.zip", msg)
+
+    def test_same_filename_different_case_in_same_folder_fails(self) -> None:
+        self.make_module(
+            "visual",
+            {
+                "resourcepacks/a.pw.toml": mod_toml(
+                    name="A",
+                    filename="Pack.zip",
+                    mod_id="a",
+                    url="https://cdn.modrinth.com/data/abc/versions/xyz/a.zip",
+                ),
+                "resourcepacks/b.pw.toml": mod_toml(
+                    name="B",
+                    filename="pack.zip",
+                    mod_id="b",
+                    url="https://cdn.modrinth.com/data/abc/versions/xyz/b.zip",
+                ),
+            },
+        )
+        self.write_profile(["visual"])
+        msg = self.assertComposeError()
+        self.assertIn("pack.zip", msg.lower())
 
     def test_jar_in_config_fails(self) -> None:
         self.make_module("performance", {"config/foo.jar": "fake"})

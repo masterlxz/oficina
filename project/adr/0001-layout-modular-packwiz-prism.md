@@ -31,7 +31,8 @@ Medições em 2026-12-29:
 
 - **Pack único composto por módulos**, layout:
   `versions/<versao-minecraft>/pack.toml` (fonte, sem hashes), `core/` (sempre incluído),
-  `modules/<id>/` (só `mods/`, `config/`, `resourcepacks/`), `profiles/<perfil>.toml` (lista
+  `modules/<id>/` (só `mods/`, `config/`, `resourcepacks/`, `shaderpacks/`; ver ADR 0007 para
+  os metadados de resource/shader pack), `profiles/<perfil>.toml` (lista
   `modules`), `tools/compose.py` (Python stdlib) monta um diretório descartável, valida e roda
   `packwiz refresh`.
 - **Sem `[option]`:** teste recusa `[option]` em qualquer `.pw.toml`; ligar/desligar módulo é

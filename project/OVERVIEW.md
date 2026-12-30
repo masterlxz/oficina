@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-29 (Sessão 11)
+> Última atualização: 2026-12-29 (Sessão 12)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -25,7 +25,11 @@ Prism (P-13). Na Sessão 11 a estrutura foi preparada para receber outras versõ
 redesenho: coexistência de `versions/<mc>/` coberta por testes do compositor, receita de versão
 nova no README e alvo dos mods próprios (Minecraft/loader/Loom/Fabric API/Java) centralizado em
 `mods/<id>/gradle.properties` (expandido em `fabric.mod.json` e no mixin); a migração real segue
-em P-05.**
+em P-05. Na Sessão 12 entrou o módulo `visual` no perfil `padrao`: resource packs e shader
+pack referenciados por `.pw.toml` no Modrinth (resourcepacks/shaderpacks aceitos pelo
+compositor, ADR 0007), Faithful 64x, Isometric Cubic Sun & Moon, Low Fire, Low Shield, Fancy
+Items+/Fancy Glint+, Iris, LambDynamicLights e TrueLightFX Lite; Sodium subiu para o `core/`
+porque o Iris exige; ativação/ordem manual e FPS no Prism ficam em P-14.**
 
 ## O que é
 
@@ -45,10 +49,13 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
   arquivo e interfere no pré-lançamento (medido na v0.5.14 do instalador).
 - **Distribuição:** `packwiz-installer-bootstrap` v0.0.3 no pré-lançamento do Prism apontando
   para o Pages; Actions/Pages autorizados pelo dono (2026-12-29).
-- **Primeira leva de conteúdo:** core = Fabric API; módulos `performance` (Sodium, Lithium,
-  ImmediatelyFast) e `qol` (ModMenu, Placeholder API, Mouse Tweaks, Jade, AppleSkin); perfil
-  `padrao` = os dois. Instalador fixado: bootstrap v0.0.3 + `packwiz-installer.jar` v0.5.14
-  com `--bootstrap-no-update --bootstrap-main-jar` e hashes no README.
+- **Conteúdo atual do pack:** `core` = Fabric API + Sodium (Sodium subiu para `core/` na
+  Sessão 12 porque o Iris, do `visual`, exige); módulos `performance` (Lithium,
+  ImmediatelyFast, FerriteCore, BadOptimizations), `qol` (ModMenu, Placeholder API, Mouse
+  Tweaks, Jade, AppleSkin) e `visual` (Iris, LambDynamicLights, Faithful 64x, Isometric Cubic
+  Sun & Moon, Low Fire, Low Shield, Fancy Items+/Fancy Glint+, TrueLightFX Lite — ADR 0007);
+  perfil `padrao` = os três. Instalador fixado: bootstrap v0.0.3 + `packwiz-installer.jar`
+  v0.5.14 com `--bootstrap-no-update --bootstrap-main-jar` e hashes no README.
 - **Mod próprio `checkpoint` (ADR 0002, ADR 0003, ADR 0004):** código em `mods/checkpoint/`
   (Gradle/Fabric Loom, Java 25); versionamento linear com `git` do sistema dentro de
   `saves/<mundo>/.git`, sem branches; comandos `/checkpoint save <nome>`/`list`/`help`, linha
@@ -87,6 +94,6 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
 
 ## Fora de escopo agora
 
-`.mrpack`, zip pronto de instância Prism, texturas nossas (módulo `visual`), outras versões do
+`.mrpack`, zip pronto de instância Prism, texturas próprias (resource pack nosso como pasta), outras versões do
 Minecraft; entregar o jar do `checkpoint` pelo pack ou Modrinth; restaurar direto pelo menu de
 pausa sem sair do mundo; hospedagem gerenciada/outro loader.
