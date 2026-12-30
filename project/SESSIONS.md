@@ -33,6 +33,18 @@
   `26.5.0`; teste de `build_all` com o mesmo módulo `performance` nas duas versões). O revisor
   conferiu os jars do run `Mod` 52647468455: `fabric.mod.json` de ambos com
   `>=0.20.1`/`~26.4.1`/`>=25` e mixin com `JAVA_25`.
+- **Mutações**: 3 em 3 PRs rascunho `mut/11-m01`..`mut/11-m03` (#104-#106, base
+  `feat/estrutura-multi-versao`), todas derrubadas: `11-m01` (tirar `*.mixins.json` do
+  `filesMatching` do `simplebutbetter`; run `Mod` 52648722975) caiu em
+  `mixinsUseTheTargetJavaLevelFromGradleProperties` (`ModResourcesTest.java:33`, `assertFalse`
+  de `${`); `11-m02` (`java_version: '24'` no `expand` do `checkpoint`; run 52648772828) caiu em
+  `fabricModJsonUsesTheTargetFromGradleProperties` (`:25`, `assertTrue` do `>=25`); `11-m03`
+  (`minecraft_version: '26.4.0'` no `expand` do `simplebutbetter`; run 52648797637) caiu em
+  `fabricModJsonUsesTheTargetFromGradleProperties` (`:24`, `assertTrue` de `~26.4.1`). O
+  `ci-falhas.sh` não reconhece o formato Gradle (saiu 3): os nomes vieram do log do job `Test
+  and build the mod`. PRs fechados e branches apagadas por `fechar-mutacoes.sh`. Os 3 testes de
+  `test_compose.py` são caracterização de `compose.py` (linhas não tocadas pelo PR); mutação
+  nas linhas de `_discover_versions`/`build_all` fica como não verificada nesta fatia.
 - **Não verificado**: criar uma segunda versão real em `versions/` (migração segue não
   exercitada, P-05); portar mod próprio para outra versão do Minecraft/Java (JDK/Gradle do
   workflow continuam fixos); suporte simultâneo a duas versões do mesmo mod (fora de escopo;
