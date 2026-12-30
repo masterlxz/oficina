@@ -119,8 +119,9 @@ dedicado/instalação manual. Requer `git` instalado no `PATH` do Minecraft.
   com abas no topo para a `Main` (timeline atual) e as laterais (`Timeline 1`, `Timeline 2`, …;
   mais de quatro timelines viram páginas com `<`/`>`). A aba `Main` mostra a linha do tempo
   vertical com o checkpoint mais novo no topo, marcado como **Current** com borda verde. Clique
-  num ponto ou cartão para selecionar um checkpoint; com o mundo fechado, aparecem **Go back to
-  this checkpoint** e **Delete commits**. Voltar para um checkpoint antigo **preserva o topo
+  num ponto ou cartão para selecionar um checkpoint; com o mundo fechado, aparece **Go back to
+  this checkpoint**, e **Delete commits** aparece sempre que há um checkpoint selecionado,
+  inclusive com o mundo aberto. Voltar para um checkpoint antigo **preserva o topo
   antigo da Main como uma timeline lateral** (`Timeline 1`, `Timeline 2`, …) e move a `Main`
   para o checkpoint escolhido; **nenhum commit é criado automaticamente** — mudanças não salvas e
   arquivos novos não rastreados desde o último checkpoint são descartados (a confirmação avisa;

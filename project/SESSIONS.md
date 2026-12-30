@@ -65,6 +65,11 @@
   `m04` (`ROW_START` 64) também derrubou `hitTestMapsPointsToCheckpointIndicesOnTheCurrentPage`
   (borda inferior do cartão caía na linha de baixo). Nenhum sobrevivente. Previsão em
   `/tmp/opencode/oficina-fatia2/previsao.txt`.
+- **Exceção autorizada pelo dono (2026-12-30, pergunta do `merge-gate`)**: validar nomes novos
+  recusando `§`/`Cf`, metadado legado com esses caracteres falhando fechado, `cleanDisplay` em
+  assuntos antigos e o texto de erro em inglês — autorizada mantendo tudo neste PR; README
+  ajustado (Delete commits aparece com checkpoint selecionado, inclusive com o mundo aberto;
+  Go back só com o mundo fechado).
 - **Não verificado**: nada da tela no Prism (P-06): abas/borda/Current, Rename, Switch, Delete,
   painel/wrap em 427x240, duplo clique e fio das threads virtuais/`loadToken` só pelo
   compilador/CI; Windows e `git gc`/lock (P-07); concorrência entre duas instâncias no
