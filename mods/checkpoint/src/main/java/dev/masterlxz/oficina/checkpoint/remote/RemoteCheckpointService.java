@@ -86,7 +86,7 @@ public final class RemoteCheckpointService {
 			name = CheckpointStore.validateName(rawName);
 		} catch (IllegalArgumentException e) {
 			String message = e.getMessage() == null ? CheckpointText.error(null)
-					: e.getMessage().replace("\u00a7", "section sign");
+					: e.getMessage().replace("\u00a7", "section-sign");
 			return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(
 					CheckpointText.cleanDisplay(CheckpointText.truncate(message, 180))));
 		}
