@@ -115,7 +115,7 @@ def load_profile(profile_path: Path, available_modules: set[str]) -> list[str]:
 
 
 def _fold_path(text: str) -> str:
-    return unicodedata.normalize("NFC", text).casefold()
+    return text
 
 
 def validate_mod_toml(meta_path: Path, folder: str = "mods") -> tuple[str, str]:
