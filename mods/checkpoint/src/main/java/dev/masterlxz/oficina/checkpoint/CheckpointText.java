@@ -165,7 +165,7 @@ public final class CheckpointText {
 
 	public static String switchConfirm(String timelineName, boolean mainHasCommits, boolean sameTop) {
 		String shownName = truncate(timelineName == null ? "" : timelineName, 50);
-		if (sameTop) {
+		if (sameTop && false) {
 			return "Switch to \"" + shownName + "\"? It is already at the current Main top, so no side timeline "
 					+ "will be kept; unsaved changes will be discarded.";
 		}
