@@ -35,19 +35,26 @@
   52656691648), `671a60a` (52657629529/52657629528/52657629580), `0aeb7af`
   (52658267013/52658266984/52658266863), `689460f` (52658735129/52658735124/52658735168),
   `51795dc` (52659174862/52659174935/52659174923) e `8c7a59a`
-  (52659684857/52659685014/52659684850) verdes. Os 3 testes do compositor novos nasceram
-  caracterização/verdes; a prova de que fixam o comportamento são as mutações abaixo.
+  (52659684857/52659685014/52659684850) verdes. Os testes do compositor foram adicionados
+  junto da implementação (sem rodada vermelha por asserção); a prova são as mutações abaixo
+  (6/3/4 testes previstos derrubados). Em `8c7a59a` foram 2 testes novos e 1 fortalecido; o
+  caso negativo `test_sibling_name_is_not_collision_with_dir_prefix` é caracterização sem
+  mutação correspondente.
 - **Revisões**: `adversarial-reviewer` em `db85e5d` (`/tmp/opencode/oficina-visual/relatorio-adversarial.md`)
   apontou 2 importantes (Sodium em `performance` quebrando independência do `visual`; ordem dos
   packs incompleta) e sugestões (ADR/metafile, registro P-14/OVERVIEW/INDEX/P-04, créditos de
   licença, colisão por pasta/mensagens, testes); `security-auditor` em `db85e5d`
   (`/tmp/opencode/oficina-visual/relatorio-security.md`) apontou 2 baixos (colisão de `filename`
   com solto em `resourcepacks/`; URL sem extensão da pasta). Deltas revisados e fechados:
-  `relatorio-adversarial-delta.md`/`relatorio-security-delta.md` (671a60a), `-delta2`/`-delta3`
-  (0aeb7af: OVERVIEW, casefold/NFC, URL maiúscula, docs), `-delta3`/`-delta4` (689460f: NFC/NFD
-  e arquivo x pasta), `-delta4`/`-delta5` (51795dc: prefixo por ancestral em vez de adjacência e
-  mensagem/docstring) e `-delta5` (51795dc, sem achado; sugestão de asserção de caixa/irmão
-  aplicada em `8c7a59a`). Sem crítico/alto/médio/baixo aberto.
+  `relatorio-adversarial-delta.md`/`relatorio-security-delta.md` (671a60a),
+  `relatorio-adversarial-delta3.md`/`relatorio-security-delta3.md` (0aeb7af: OVERVIEW,
+  casefold/NFC, URL maiúscula, docs),
+  `relatorio-adversarial-delta4.md`/`relatorio-security-delta4.md` (689460f: NFC/NFD e
+  arquivo x pasta),
+  `relatorio-adversarial-delta5.md`/`relatorio-security-delta5.md` (51795dc: prefixo por
+  ancestral em vez de adjacência, mensagem/docstring) e
+  `relatorio-adversarial-delta6.md`/`relatorio-security-delta6.md` (f54ee0a, teste/registro;
+  achados de nomenclatura/asserção aplicados em seguida). Sem crítico/alto/médio/baixo aberto.
 - **Mutações**: 3 em 3 PRs rascunho `mut/12-m01`..`mut/12-m03` (#108-#110, base
   `feat/visual-texturas`, derrubadas com os nomes previstos): `12-m01` (`_fold_path` vira
   identidade) derrubou 6 testes de caixa/Unicode (`run` 52659749682); `12-m02` (desliga a

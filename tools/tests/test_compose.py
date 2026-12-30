@@ -565,14 +565,14 @@ class ModuleTreeExtraTests(ComposeTestCase):
 
     def test_loose_file_dir_collision_mixed_case_reports_original_paths(self) -> None:
         self.make_module("a", {"resourcepacks/Pack.zip": "file"})
-        self.make_module("b", {"resourcepacks/pack.zip/asset.txt": "file"})
+        self.make_module("b", {"resourcepacks/pack.zip/Asset.txt": "file"})
         self.write_profile(["a", "b"])
         msg = self.assertComposeError()
         self.assertIn("colisão de caminho", msg)
-        self.assertIn("resourcepacks/pack.zip/asset.txt", msg)
+        self.assertIn("resourcepacks/pack.zip/Asset.txt", msg)
         self.assertIn("modules/a/resourcepacks/Pack.zip", msg)
 
-    def test_sibling_name_is_not_collision_with_file_dir_pair(self) -> None:
+    def test_sibling_name_is_not_collision_with_dir_prefix(self) -> None:
         self.make_module("a", {"config/foo-bar": "file"})
         self.make_module("b", {"config/foo/bar.txt": "file"})
         self.write_profile(["a", "b"])
