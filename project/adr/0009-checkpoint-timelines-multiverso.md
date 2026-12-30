@@ -168,11 +168,12 @@ comandos `/checkpoint`.
   carregado antes, ou se uma `TitleScreen` for inicializada depois (inclusive os caminhos de
   falha de `createWorldAccess` que voltam ao título sem chamar o `onFail`), o aviso é
   descartado. Se o store falhar depois de sair (ele faz rollback), a tela `TimelineActionScreen`
-  no título mostra o erro em vermelho com **Open world** e **Back to title**; se o `disconnect`
-  falhar antes de o mundo fechar, o erro fica na tela de timeline com o mundo aberto; se o mundo
-  já fechou (ou o servidor singleplayer já não existe), a tela de erro do título aparece. Se o
-  próprio erro for de `disconnect`/tela sem mundo garantido, a tela de erro mostra só **Back to
-  title** (sem **Open world**).
+  no título mostra o erro em vermelho com **Open world** e **Back to title**. Se o `disconnect`
+  falhar antes de zerar o servidor singleplayer (mundo ainda aberto), o erro fica na tela de
+  timeline; se `disconnectFromWorld` retornou (mundo fechado, `leftWorld`) e a tela de espera
+  falhar, a tela de erro no título aparece com **Open world**; se a falha for um teardown
+  parcial (`singleplayerServer` já nulo mas `disconnectFromWorld` não retornou), a tela de erro
+  no título mostra só **Back to title** (sem **Open world**, mundo não garantidamente fechado).
 - **Textos novos (in-world):** a confirmação avisa que o jogo vai sair do mundo, aplicar e
   reabrir o mundo (restore: `The game will leave the world, apply the checkpoint and reopen the
   world.`; switch: `The game will leave the world, apply this timeline and reopen the world.`),

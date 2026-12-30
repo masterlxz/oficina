@@ -733,8 +733,10 @@ public final class CheckpointTimelineScreen extends Screen {
 		} catch (Throwable t) {
 			CheckpointMod.LOGGER.error("Could not leave the world in {}", worldDir, t);
 			String error = errorPrefix + CheckpointText.error(t);
-			if (leftWorld || client.getSingleplayerServer() == null) {
+			if (leftWorld) {
 				InWorldTimelineFlow.showError(client, worldDir, error);
+			} else if (client.getSingleplayerServer() == null) {
+				InWorldTimelineFlow.showError(client, null, error);
 			} else {
 				busy = false;
 				message = error;

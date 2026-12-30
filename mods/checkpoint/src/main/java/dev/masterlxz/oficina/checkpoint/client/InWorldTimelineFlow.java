@@ -57,6 +57,11 @@ final class InWorldTimelineFlow {
 			client.setScreenAndShow(TimelineActionScreen.error(message, worldDir));
 		} catch (Throwable t) {
 			CheckpointMod.LOGGER.error("Could not show the checkpoint action error for {}", worldDir, t);
+			try {
+				client.setScreenAndShow(new TitleScreen());
+			} catch (Throwable fallback) {
+				CheckpointMod.LOGGER.error("Could not return to the title after the checkpoint action error", fallback);
+			}
 		}
 	}
 
