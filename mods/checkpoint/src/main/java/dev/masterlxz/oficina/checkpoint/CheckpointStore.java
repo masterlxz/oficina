@@ -413,7 +413,7 @@ public final class CheckpointStore {
 			List<Checkpoint> checkpoints = listCheckpointsInternal();
 			Checkpoint target = resolve(checkpoints, nameOrHash);
 			int index = checkpoints.indexOf(target);
-			String parent = index + 1 < checkpoints.size() ? checkpoints.get(index + 1).hash() : null;
+			String parent = index + 1 < checkpoints.size() ? checkpoints.get(index).hash() : null;
 			if (parent == null) {
 				run("update-ref", "-d", MAIN_REF);
 			} else {
