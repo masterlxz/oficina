@@ -111,6 +111,14 @@ class CheckpointTextTest {
 	}
 
 	@Test
+	void screenshotFailureMessageUsesFirstLineAndHandlesNull() {
+		assertEquals("Checkpoint saved, but the screenshot could not be saved: disk full.",
+				CheckpointText.screenshotFailed(new RuntimeException("disk full\nmore")));
+		assertEquals("Checkpoint saved, but the screenshot could not be saved: unknown error.",
+				CheckpointText.screenshotFailed(null));
+	}
+
+	@Test
 	void confirmationsAndResultsTruncateLongNamesAndHandleNull() {
 		String longName = "A".repeat(60);
 		String shown = "A".repeat(49) + "…";

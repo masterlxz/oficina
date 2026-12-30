@@ -39,6 +39,7 @@ import java.util.stream.Collectors;
  */
 public final class CheckpointStore {
 	public static final int MAX_NAME_LENGTH = 200;
+	public static final int MAX_SCREENSHOT_BYTES = 32 * 1024 * 1024;
 	static final String IDENTITY_NAME = "oficina-checkpoint";
 	static final String IDENTITY_EMAIL = "checkpoint@localhost";
 	static final String MARKER_NAME = "checkpoint-oficina";
@@ -110,6 +111,22 @@ public final class CheckpointStore {
 		} finally {
 			lock.unlock();
 		}
+	}
+
+	/**
+	 * Stores an optional PNG screenshot for a checkpoint, outside the committed
+	 * files (under .git/checkpoint-meta/screenshots).
+	 */
+	public void saveScreenshot(String fullHash, byte[] png) {
+		// Skeleton: implemented after the red test round.
+	}
+
+	/**
+	 * Reads the PNG screenshot of a checkpoint, if one was saved.
+	 */
+	public Optional<byte[]> readScreenshot(String fullHash) {
+		// Skeleton: implemented after the red test round.
+		return Optional.empty();
 	}
 
 	private Optional<String> saveCheckpointInternal(String name) {

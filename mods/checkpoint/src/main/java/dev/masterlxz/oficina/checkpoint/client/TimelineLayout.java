@@ -19,6 +19,10 @@ public final class TimelineLayout {
 	public static final int ACTION_BUTTON_HEIGHT = 20;
 	public static final int ACTION_BUTTON_BOTTOM_OFFSET = 28;
 	public static final int CONFIRM_BUTTON_BOTTOM_OFFSET = 52;
+	public static final int THUMB_WIDTH = 32;
+	public static final int THUMB_HEIGHT = 18;
+	public static final int THUMB_RIGHT_MARGIN = 4;
+	public static final int THUMB_GAP = 4;
 
 	private TimelineLayout() {
 	}
@@ -107,6 +111,19 @@ public final class TimelineLayout {
 
 	public static boolean hitX(int screenWidth, double mouseX) {
 		return mouseX >= HIT_LEFT && mouseX < cardRight(screenWidth);
+	}
+
+	public static int thumbnailX(int screenWidth) {
+		return cardRight(screenWidth) - THUMB_RIGHT_MARGIN - THUMB_WIDTH;
+	}
+
+	public static int thumbnailY(int row) {
+		return rowY(row) + (CARD_HEIGHT - THUMB_HEIGHT) / 2;
+	}
+
+	public static int textMaxWidth(int screenWidth, boolean hasThumbnail) {
+		// Skeleton: implemented after the red test round.
+		return 0;
 	}
 
 	public static int hitTest(int screenWidth, int count, int page, double mouseX, double mouseY) {

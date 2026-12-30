@@ -137,6 +137,18 @@ class TimelineLayoutTest {
 	}
 
 	@Test
+	void thumbnailFitsInsideCardAndShortensTextArea() {
+		assertEquals(32, TimelineLayout.THUMB_WIDTH);
+		assertEquals(18, TimelineLayout.THUMB_HEIGHT);
+		assertEquals(375, TimelineLayout.thumbnailX(427));
+		assertEquals(87, TimelineLayout.thumbnailY(0));
+		assertEquals(115, TimelineLayout.thumbnailY(1));
+		assertEquals(339, TimelineLayout.textMaxWidth(427, false));
+		assertEquals(299, TimelineLayout.textMaxWidth(427, true));
+		assertEquals(20, TimelineLayout.textMaxWidth(40, true));
+	}
+
+	@Test
 	void confirmButtonsDoNotOverlapTheActionButtonRow() {
 		assertTrue(TimelineLayout.CONFIRM_BUTTON_BOTTOM_OFFSET - TimelineLayout.ACTION_BUTTON_BOTTOM_OFFSET
 				>= TimelineLayout.ACTION_BUTTON_HEIGHT);

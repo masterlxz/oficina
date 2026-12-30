@@ -189,4 +189,9 @@ public final class CheckpointText {
 	public static String renameResult(String newName) {
 		return "Timeline renamed to \"" + truncate(newName == null ? "" : newName, 50) + "\".";
 	}
+
+	public static String screenshotFailed(Throwable error) {
+		// Skeleton: implemented after the red test round.
+		return "";
+	}
 }

@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -684,6 +685,88 @@ class CheckpointStoreTest {
 	}
 
 	@Test
+	void saveScreenshotStoresPngByCommitHashOutsideTheCommit() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+		byte[] png = pngBytes("pixels");
+
+		store.saveScreenshot(hash, png);
+
+		assertArrayEquals(png, store.readScreenshot(hash).orElseThrow());
+		Path saved = screenshotFile(hash);
+		assertTrue(Files.isRegularFile(saved));
+		assertFalse(lines(git("ls-files")).stream().anyMatch(path -> path.contains("screenshot")));
+		assertTrue(store.saveCheckpoint("No change").isEmpty());
+		assertEquals(1, store.listCheckpoints().size());
+	}
+
+	@Test
+	void readScreenshotReturnsEmptyWhenMissingOrNotVersionedAndRejectsInvalidHash() throws Exception {
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.readScreenshot("0".repeat(40)).isEmpty());
+		assertFalse(Files.exists(worldDir.resolve(".git")));
+		writeWorldFiles();
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+		assertTrue(store.readScreenshot(hash).isEmpty());
+		assertThrows(IllegalArgumentException.class, () -> store.readScreenshot("../escape"));
+	}
+
+	@Test
+	void saveScreenshotRejectsInvalidHashAndInvalidPng() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+		byte[] png = pngBytes("x");
+
+		for (String bad : List.of("", "../escape", "A".repeat(40), hash.substring(0, 7))) {
+			assertThrows(IllegalArgumentException.class, () -> store.saveScreenshot(bad, png), bad);
+			assertThrows(IllegalArgumentException.class, () -> store.readScreenshot(bad), bad);
+		}
+		assertThrows(IllegalArgumentException.class, () -> store.saveScreenshot(hash, null));
+		IllegalArgumentException notPng = assertThrows(IllegalArgumentException.class,
+				() -> store.saveScreenshot(hash, "not a png".getBytes(StandardCharsets.UTF_8)));
+		assertTrue(notPng.getMessage().contains("PNG"));
+		byte[] tooBig = new byte[CheckpointStore.MAX_SCREENSHOT_BYTES + 1];
+		byte[] pngSignature = pngBytes("");
+		System.arraycopy(pngSignature, 0, tooBig, 0, pngSignature.length);
+		IllegalArgumentException big = assertThrows(IllegalArgumentException.class,
+				() -> store.saveScreenshot(hash, tooBig));
+		assertTrue(big.getMessage().contains("too big"));
+	}
+
+	@Test
+	void saveAndReadScreenshotRejectNonNormalOrInvalidStoredFiles() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+		Path target = screenshotFile(hash);
+		Files.createDirectories(target);
+		IllegalArgumentException dir = assertThrows(IllegalArgumentException.class,
+				() -> store.saveScreenshot(hash, pngBytes("x")));
+		assertTrue(dir.getMessage().contains("screenshot"));
+		Files.delete(target);
+		Files.createDirectories(target.getParent());
+		write(target, "not a png");
+		IllegalArgumentException stored = assertThrows(IllegalArgumentException.class,
+				() -> store.readScreenshot(hash));
+		assertTrue(stored.getMessage().contains("PNG"));
+		Files.delete(target);
+		Path outside = root.resolve("outside.png");
+		write(outside, "outside");
+		Files.createSymbolicLink(target, outside);
+		assertThrows(IllegalArgumentException.class, () -> store.readScreenshot(hash));
+		Files.delete(target);
+		byte[] tooBig = new byte[CheckpointStore.MAX_SCREENSHOT_BYTES + 1];
+		byte[] pngSignature = pngBytes("");
+		System.arraycopy(pngSignature, 0, tooBig, 0, pngSignature.length);
+		Files.write(target, tooBig);
+		IllegalArgumentException big = assertThrows(IllegalArgumentException.class,
+				() -> store.readScreenshot(hash));
+		assertTrue(big.getMessage().contains("too big"));
+	}
+
+	@Test
 	void invalidNamesAreRejectedBeforeCreatingRepo() {
 		List<String> invalidNames = List.of("", "   ", "one\nline", "one\tline", "x".repeat(CheckpointStore.MAX_NAME_LENGTH + 1));
 		for (String name : invalidNames) {
@@ -691,6 +774,19 @@ class CheckpointStoreTest {
 			assertThrows(IllegalArgumentException.class, () -> store.saveCheckpoint(name), "name should fail: " + name);
 			assertFalse(Files.exists(worldDir.resolve(".git")), "should not create .git for invalid name: " + name);
 		}
+	}
+
+	private Path screenshotFile(String hash) {
+		return worldDir.resolve(".git").resolve("checkpoint-meta").resolve("screenshots").resolve(hash + ".png");
+	}
+
+	private static byte[] pngBytes(String payload) {
+		byte[] signature = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+		byte[] tail = payload.getBytes(StandardCharsets.UTF_8);
+		byte[] png = new byte[signature.length + tail.length];
+		System.arraycopy(signature, 0, png, 0, signature.length);
+		System.arraycopy(tail, 0, png, signature.length, tail.length);
+		return png;
 	}
 
 	private void writeWorldFiles() throws IOException {
