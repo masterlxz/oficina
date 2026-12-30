@@ -13,8 +13,8 @@ Regras de módulo (ver project/SPEC.md e project/adr/0001):
   `[option]` é proibido; URL só `https` em `cdn.modrinth.com`; hash sha1/sha256/sha512 válido;
   `update.modrinth` obrigatório e nada de CurseForge.
 - .pw.toml fora dessas pastas e .jar fora de metadado são recusados. A URL precisa terminar
-  na extensão da pasta (.jar em mods/, .zip em resourcepacks/shaderpacks) e o destino
-  (pasta/filename) não pode colidir, ignorando caixa/Unicode, com arquivo ou pasta solta.
+  na extensão da pasta (.jar em mods/, .zip em resourcepacks/shaderpacks); qualquer colisão
+  de caminho (inclusive destino de metadado), ignorando caixa/Unicode NFC, falha.
 - Depois do `packwiz refresh`, o pack gerado é conferido contra o composto (índice e hash).
 """
 
@@ -340,13 +340,13 @@ def _compose_selection(version_dir: Path, selected: list[str]) -> dict[str, Path
                 f"colisão de caminho (caixa/Unicode) {rel}: {other_origin} x {origins[rel]}"
             )
         mapping_norm[key] = (rel, origins[rel])
-    for key, (_, origin) in mapping_norm.items():
+    for key, (rel, origin) in mapping_norm.items():
         parts = key.split("/")
         for i in range(1, len(parts)):
             ancestor = "/".join(parts[:i])
             if ancestor in mapping_norm:
                 raise ComposeError(
-                    f"colisão de caminho (arquivo x pasta) {key}: "
+                    f"colisão de caminho (arquivo x pasta) {rel}: "
                     f"{mapping_norm[ancestor][1]} x {origin}"
                 )
 

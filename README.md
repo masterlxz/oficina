@@ -193,12 +193,11 @@ Regras de módulo:
 - Colisão de caminho entre módulos (ou com o `core/`) falha no teste com as duas origens.
 - `.pw.toml` em `mods/`, `resourcepacks/` ou `shaderpacks/` (nível raiz): `mods/` aponta para
   `.jar`; `resourcepacks/`/`shaderpacks/` para `.zip`, e a URL também termina nessa extensão
-  (caixa indiferente na URL). O destino `pasta/filename` não pode colidir, ignorando
-  caixa/Unicode NFC, com outro metadado da pasta nem com arquivo/pasta solta. Só aceita
-  `https` em `cdn.modrinth.com`, hash `sha1`/`sha256`/`sha512` válido e `update.modrinth`.
-  Colisão de caminho (inclusive destino de metadado) ignorando caixa/Unicode NFC — contra
-  outro metadado, arquivo ou pasta solta — falha. Bloco `[option]` do packwiz é proibido:
-  ligar/desligar módulo é pelo perfil. `shaderpacks/` só aceita `.pw.toml`.
+  (caixa indiferente na URL). Só aceita `https` em `cdn.modrinth.com`, hash
+  `sha1`/`sha256`/`sha512` válido e `update.modrinth`. Qualquer colisão de caminho (inclusive
+  destino de metadado), ignorando caixa/Unicode NFC, contra outro metadado, arquivo ou pasta
+  solta, falha. Bloco `[option]` do packwiz é proibido: ligar/desligar módulo é pelo perfil.
+  `shaderpacks/` só aceita `.pw.toml`.
 - Sem `.jar` de mod de terceiro no repositório; resource packs e shaders de terceiros são
   referenciados no Modrinth, nunca copiados.
 
