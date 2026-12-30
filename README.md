@@ -25,16 +25,17 @@ um mantém a própria licença.
 | `core/` | Sempre incluído: **Fabric API** `0.170.1+26.4.1`, **Sodium** `0.9.4+mc26.4` (exigido pelo Iris no `visual`) |
 | `modules/performance/` | **Lithium** `0.27.1+mc26.4`, **ImmediatelyFast** `1.18.1+26.4.1`, **FerriteCore** `9.0.0`, **BadOptimizations** `3.0.2` |
 | `modules/qol/` | **ModMenu** `22.0.0-rc.3` (beta), **Placeholder API** `3.3.0+26.4`, **Mouse Tweaks** `26.4-2.32`, **Jade** `26.4.3`, **AppleSkin** `3.0.10+mc26.4` |
-| `modules/visual/` | **Iris** `1.12.5+26.4.1`, **LambDynamicLights** `4.14.1+26.4`; resource packs **Faithful 64x**, **Isometric Cubic Sun & Moon**, **Low Fire**, **Low Shield**, **Fancy Items+**, **Fancy Glint+**; shader **TrueLightFX Lite** `v5.7` |
+| `modules/visual/` | **Iris** `1.12.5+26.4.1`, **LambDynamicLights** `4.14.1+26.4`; resource packs **Faithful 64x**, **Isometric Cubic Sun & Moon**, **Low Fire**, **Low Shield**, **Fancy Items+**, **Fancy Glint+**, **Default Dark Mode**; shader **TrueLightFX Lite** `v5.7` |
 
 Perfil publicado agora: `padrao` = `performance` + `qol` + `visual`, em
 `versions/26.4.1/profiles/padrao.toml`.
 
 No jogo, os resource packs e o shader não são ativados automaticamente: ative os resource
 packs em *Options* → *Resource Packs*, nesta ordem (de cima para baixo, o de cima vence):
-**Fancy Items+**, **Fancy Glint+**, **Isometric Cubic Sun & Moon**, **Low Fire**,
-**Low Shield**, **Faithful 64x** (os cinco primeiros acima do Faithful). Em *Options* →
-*Video Settings* → *Shader Packs* (Iris), selecione **TrueLightFX Lite**.
+**Default Dark Mode**, **Fancy Items+**, **Fancy Glint+**, **Isometric Cubic Sun & Moon**,
+**Low Fire**, **Low Shield**, **Faithful 64x** (os seis primeiros acima do Faithful; o
+Default Dark Mode no topo escurece a interface/inventário mesmo com o Faithful abaixo). Em
+*Options* → *Video Settings* → *Shader Packs* (Iris), selecione **TrueLightFX Lite**.
 
 ## Jogar no Prism Launcher
 
@@ -218,8 +219,8 @@ Regras de módulo:
   ou `modules/<id>/shaderpacks/<slug>.pw.toml` com os mesmos campos, mas `filename` `.zip`
   (sem espaços) e URL/hash da versão do Modrinth. O packwiz/Prism baixam o zip; **ativar** o
   resource pack e escolher o shader no Iris é manual no jogo. Deixe todos os packs de ajuste
-  (Fancy Items+, Fancy Glint+, Isometric Cubic Sun & Moon, Low Fire, Low Shield) acima do
-  Faithful, com Fancy Items+ acima de Fancy Glint+.
+  (Default Dark Mode, Fancy Items+, Fancy Glint+, Isometric Cubic Sun & Moon, Low Fire, Low
+  Shield) acima do Faithful, com Fancy Items+ acima de Fancy Glint+.
 - **Montar localmente:** na raiz do repo, compile os mods próprios (`(cd mods/<id> && gradle build)`)
   e rode
   `python3 tools/compose.py build-all --packwiz <caminho-do-packwiz> --out _site --mod-jar checkpoint=mods/checkpoint/build/libs/checkpoint-<versao>.jar --mod-jar simplebutbetter=mods/simplebutbetter/build/libs/simplebutbetter-<versao>.jar`

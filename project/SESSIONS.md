@@ -2,6 +2,34 @@
 
 > Mais recente no topo.
 
+### 2026-12-30 — Sessão 14 (módulo `visual`: resource pack Default Dark Mode, UI/inventário escura)
+
+- **Pedido**: o dono gostou de texturas que deixam o inventário/UI escura e escolheu o
+  resource pack **Default Dark Mode** ("pode ser o default por enquanto", só o base, sem o
+  add-on Expansion).
+- **Decisão (ADR 0007 atualizado)**: `versions/26.4.1/modules/visual/resourcepacks/default-dark-mode.pw.toml`
+  com `name = "Default Dark Mode"`, `filename` sanitizado
+  `default-dark-mode-26.4-2026.12.0.zip`, `side = "client"`, hash sha512 e URL do Modrinth
+  (projeto `6SLU7tS5`, slug `default-dark-mode`, versão `26.4+ (2026.12.0)` id `ukB3pohL`,
+  licença CC-BY-NC-SA-4.0, client-side; o sha512 do zip baixado do CDN confere com o
+  metadado). Sem cópia do zip no repo, como os outros packs do `visual`. Ordem manual
+  recomendada: Default Dark Mode no topo, acima do Faithful 64x (escurece a UI/inventário
+  mesmo com o Faithful abaixo).
+- **Feito**: `.pw.toml` novo; README (tabela do `visual`, ordem de ativação, receita de
+  resource pack), ADR 0007, INDEX, OVERVIEW e PENDING (P-14 atualizado com o Default Dark
+  Mode).
+- **Testes/CI**: `db18f09` — `Pack` run 52749344866 (jobs `guard`, `mods (checkpoint)`,
+  `mods (simplebutbetter)` e `test` verdes; `deploy` skipped em PR) e `CI Private Files`
+  run 52749345044 verdes. Sem rodada vermelha e sem testes novos: mudança só de metadado de
+  pack e documentação; o `Pack` validou o `.pw.toml` (compositor) e montou o pack com
+  packwiz real e `_verify_built_pack` no job `test`.
+- **Revisões**: sem `adversarial-reviewer`/`security-auditor` (não toca código, CI ou
+  segredo; só um metadado de resource pack e docs).
+- **Mutações**: nenhuma (não há código alterado).
+- **Não verificado**: download do zip pelo `packwiz-installer`, ativação/ordem e aparência
+  real da UI escura no Prism 26.4.1 (P-14); o add-on Default Dark Mode: Expansion foi
+  adiado por decisão do dono.
+
 ### 2026-12-29 — Sessão 13 (mods próprios entregues pelo pack/Pages; `Pack` absorve o `Mod`)
 
 - **Pedido**: o dono quis acabar com baixar o artefato do Actions e copiar à mão os jars

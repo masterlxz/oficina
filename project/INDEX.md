@@ -41,8 +41,9 @@
   workflow `Pack` fixa JDK 25/Gradle 9.9.4); passo a passo no README.
 - ADR 0007: módulo `visual` (resource packs e shader packs referenciados por `.pw.toml` no
   Modrinth, `resourcepacks/`/`shaderpacks/` aceitos pelo compositor; Faithful 64x, Isometric
-  Cubic Sun & Moon, Low Fire/Low Shield, Fancy Items+/Fancy Glint+, Iris, LambDynamicLights,
-  TrueLightFX Lite); Sodium no `core/` porque o Iris exige; ativação/ordem manual (P-14).
+  Cubic Sun & Moon, Low Fire/Low Shield, Fancy Items+/Fancy Glint+, Default Dark Mode, Iris,
+  LambDynamicLights, TrueLightFX Lite); Sodium no `core/` porque o Iris exige; ativação/ordem
+  manual (P-14).
 - ADR 0008: mods próprios `checkpoint` e `simplebutbetter` compilados e entregues pelo pack no
   Pages como `mods/<id>-<versao>.jar` (arquivo solto, sem `.pw.toml`; workflow `Pack` absorve o
   `Mod`), validados por id/versão/nome e só na versão cujo `minecraft_version` casa; primeiro
