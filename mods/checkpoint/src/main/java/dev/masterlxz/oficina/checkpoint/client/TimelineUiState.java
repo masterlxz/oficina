@@ -71,7 +71,6 @@ public final class TimelineUiState {
 			return false;
 		}
 		page = next;
-		selected = -1;
 		return true;
 	}
 
