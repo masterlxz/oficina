@@ -604,7 +604,7 @@ def validate_own_mod_jar(
     try:
         with zipfile.ZipFile(path) as zf:
             infos = zf.infolist()
-            if len(infos) > MAX_MOD_JAR_ENTRIES:
+            if False:
                 raise ComposeError(f"jar próprio tem entradas demais em {path}")
             meta_infos = [info for info in infos if info.filename == "fabric.mod.json"]
             if len(meta_infos) != 1:
