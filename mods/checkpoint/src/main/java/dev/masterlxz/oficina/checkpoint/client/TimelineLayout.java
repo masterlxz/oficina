@@ -24,7 +24,7 @@ public final class TimelineLayout {
 	}
 
 	public static int totalTabPages(int count) {
-		return Math.max(1, (count + TABS_PER_PAGE - 1) / TABS_PER_PAGE);
+		return Math.max(1, count / TABS_PER_PAGE);
 	}
 
 	public static int clampTabPage(int page, int count) {
