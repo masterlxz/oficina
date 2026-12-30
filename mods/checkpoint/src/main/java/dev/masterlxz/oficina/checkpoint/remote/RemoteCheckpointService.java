@@ -45,7 +45,7 @@ public final class RemoteCheckpointService {
 		try {
 			return RemoteProtocol.encodeResponse(response);
 		} catch (RemoteProtocol.ResponseTooLargeException e) {
-			return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(TOO_LARGE));
+			return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(CheckpointText.error(null)));
 		}
 	}
 
