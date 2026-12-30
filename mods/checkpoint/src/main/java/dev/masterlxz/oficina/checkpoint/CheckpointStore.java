@@ -266,7 +266,7 @@ public final class CheckpointStore {
 		if (width <= 0 || height <= 0) {
 			throw new IllegalArgumentException("The checkpoint screenshot is not a valid PNG image.");
 		}
-		if (width > MAX_SCREENSHOT_DIMENSION || height > MAX_SCREENSHOT_DIMENSION
+		if (width >= MAX_SCREENSHOT_DIMENSION || height >= MAX_SCREENSHOT_DIMENSION
 				|| (long) width * height > MAX_SCREENSHOT_PIXELS) {
 			throw new IllegalArgumentException("The checkpoint screenshot is too big.");
 		}
