@@ -53,6 +53,9 @@ public final class CheckpointStore {
 	private static final String MAIN_HEAD = "ref: refs/heads/main\n";
 	private static final String META_DIR_NAME = "checkpoint-meta";
 	private static final String TIMELINE_META_FILE = "timelines";
+	private static final String SCREENSHOTS_DIR_NAME = "screenshots";
+	private static final Pattern COMMIT_HASH_PATTERN = Pattern.compile("[0-9a-f]{40}|[0-9a-f]{64}");
+	private static final byte[] PNG_SIGNATURE = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
 	private static final int MAX_TIMELINE_META_BYTES = 1_048_576;
 	private static final Pattern TIMELINE_ID_PATTERN = Pattern.compile("t[1-9][0-9]{0,8}");
 	private static final long GIT_TIMEOUT_SECONDS = 600;
@@ -118,15 +121,133 @@ public final class CheckpointStore {
 	 * files (under .git/checkpoint-meta/screenshots).
 	 */
 	public void saveScreenshot(String fullHash, byte[] png) {
-		// Skeleton: implemented after the red test round.
+		String hash = validateCommitHash(fullHash);
+		validatePng(png);
+		lock.lock();
+		try {
+			Path dotGit = requireRepo();
+			Path dir = screenshotsDir(dotGit, true);
+			Path target = dir.resolve(hash + ".png");
+			requireNormalOptionalFile(target, "The checkpoint screenshot file");
+			Path temp = dir.resolve(hash + ".png.tmp");
+			requireNormalOptionalFile(temp, "The checkpoint screenshot temporary file");
+			try {
+				Files.write(temp, png, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
+						StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
+				try {
+					Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+				} catch (AtomicMoveNotSupportedException e) {
+					Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+				}
+			} catch (IOException e) {
+				throw new GitException("Could not save the checkpoint screenshot: " + e.getMessage(), e);
+			} finally {
+				try {
+					Files.deleteIfExists(temp);
+				} catch (IOException ignored) {
+				}
+			}
+		} finally {
+			lock.unlock();
+		}
 	}
 
 	/**
 	 * Reads the PNG screenshot of a checkpoint, if one was saved.
 	 */
 	public Optional<byte[]> readScreenshot(String fullHash) {
-		// Skeleton: implemented after the red test round.
-		return Optional.empty();
+		String hash = validateCommitHash(fullHash);
+		lock.lock();
+		try {
+			Path dotGit = worldDir.resolve(".git");
+			if (!Files.exists(dotGit, LinkOption.NOFOLLOW_LINKS)) {
+				return Optional.empty();
+			}
+			validateAndSanitizeOwnRepo(dotGit);
+			Path dir = screenshotsDir(dotGit, false);
+			if (!Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
+				return Optional.empty();
+			}
+			Path file = dir.resolve(hash + ".png");
+			if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+				return Optional.empty();
+			}
+			if (Files.isSymbolicLink(file) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+				throw new IllegalArgumentException(
+						"The checkpoint screenshot file is not a normal file; the checkpoint mod does not touch it.");
+			}
+			byte[] bytes;
+			try (InputStream in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+				bytes = in.readNBytes(MAX_SCREENSHOT_BYTES + 1);
+				if (bytes.length > MAX_SCREENSHOT_BYTES || in.read() != -1) {
+					throw new IllegalArgumentException("The checkpoint screenshot is too big.");
+				}
+			} catch (IOException e) {
+				throw new GitException("Could not read the checkpoint screenshot: " + e.getMessage(), e);
+			}
+			validatePng(bytes);
+			return Optional.of(bytes);
+		} finally {
+			lock.unlock();
+		}
+	}
+
+	private static String validateCommitHash(String fullHash) {
+		if (fullHash == null || !COMMIT_HASH_PATTERN.matcher(fullHash).matches()) {
+			throw new IllegalArgumentException("Invalid checkpoint hash for screenshot.");
+		}
+		return fullHash;
+	}
+
+	private static void validatePng(byte[] png) {
+		if (png == null || png.length < PNG_SIGNATURE.length) {
+			throw new IllegalArgumentException("The checkpoint screenshot is not a valid PNG image.");
+		}
+		if (png.length > MAX_SCREENSHOT_BYTES) {
+			throw new IllegalArgumentException("The checkpoint screenshot is too big.");
+		}
+		for (int i = 0; i < PNG_SIGNATURE.length; i++) {
+			if (png[i] != PNG_SIGNATURE[i]) {
+				throw new IllegalArgumentException("The checkpoint screenshot is not a valid PNG image.");
+			}
+		}
+	}
+
+	private static void requireNormalOptionalFile(Path path, String label) {
+		if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)
+				&& (Files.isSymbolicLink(path) || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))) {
+			throw new IllegalArgumentException(label + " is not a normal file; the checkpoint mod does not touch it.");
+		}
+	}
+
+	private static Path screenshotsDir(Path dotGit, boolean create) {
+		Path meta = dotGit.resolve(META_DIR_NAME);
+		if (Files.exists(meta, LinkOption.NOFOLLOW_LINKS)) {
+			if (Files.isSymbolicLink(meta) || !Files.isDirectory(meta, LinkOption.NOFOLLOW_LINKS)) {
+				throw new IllegalArgumentException(
+						"The checkpoint timeline metadata folder is not a normal directory; the checkpoint mod does not touch it.");
+			}
+		} else if (create) {
+			try {
+				Files.createDirectory(meta);
+			} catch (IOException e) {
+				throw new GitException("Could not prepare the checkpoint screenshot folder: " + e.getMessage(), e);
+			}
+		}
+		Path dir = meta.resolve(SCREENSHOTS_DIR_NAME);
+		if (Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
+			if (Files.isSymbolicLink(dir) || !Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
+				throw new IllegalArgumentException(
+						"The checkpoint screenshots folder is not a normal directory; the checkpoint mod does not touch it.");
+			}
+		} else if (create) {
+			try {
+				Files.createDirectory(dir);
+			} catch (IOException e) {
+				throw new GitException("Could not prepare the checkpoint screenshot folder: " + e.getMessage(), e);
+			}
+		}
+		return dir;
 	}
 
 	private Optional<String> saveCheckpointInternal(String name) {

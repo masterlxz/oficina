@@ -191,7 +191,6 @@ public final class CheckpointText {
 	}
 
 	public static String screenshotFailed(Throwable error) {
-		// Skeleton: implemented after the red test round.
-		return "";
+		return "Checkpoint saved, but the screenshot could not be saved: " + error(error) + ".";
 	}
 }

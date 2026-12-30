@@ -1,5 +1,6 @@
 package dev.masterlxz.oficina.checkpoint.client;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import dev.masterlxz.oficina.checkpoint.Checkpoint;
 import dev.masterlxz.oficina.checkpoint.CheckpointMod;
 import dev.masterlxz.oficina.checkpoint.CheckpointStore;
@@ -11,10 +12,15 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Checkpoint screen: tabs for Main and side timelines, a vertical timeline of
@@ -39,6 +45,9 @@ public final class CheckpointTimelineScreen extends Screen {
 	private boolean loading;
 	private boolean busy;
 	private int loadToken;
+	private int screenshotToken;
+	private int textureSerial;
+	private Map<String, Identifier> screenshotTextures = Map.of();
 
 	public CheckpointTimelineScreen(Screen parent, Path worldDir, boolean worldClosed, String message, boolean messageError) {
 		this(parent, worldDir, worldClosed, message, messageError, Timeline.MAIN_ID);
@@ -78,6 +87,13 @@ public final class CheckpointTimelineScreen extends Screen {
 			return;
 		}
 		this.minecraft.setScreenAndShow(parent);
+	}
+
+	@Override
+	public void removed() {
+		screenshotToken++;
+		releaseScreenshotTextures();
+		super.removed();
 	}
 
 	@Override
@@ -156,6 +172,7 @@ public final class CheckpointTimelineScreen extends Screen {
 	private void addCheckpointPageButtons() {
 		addRenderableWidget(Button.builder(Component.literal("Previous"), button -> {
 					if (state.changePage(-1, checkpoints.size())) {
+						startScreenshotLoading();
 						rebuildWidgets();
 					}
 				})
@@ -163,6 +180,7 @@ public final class CheckpointTimelineScreen extends Screen {
 				.build());
 		addRenderableWidget(Button.builder(Component.literal("Next"), button -> {
 					if (state.changePage(1, checkpoints.size())) {
+						startScreenshotLoading();
 						rebuildWidgets();
 					}
 				})
@@ -336,6 +354,8 @@ public final class CheckpointTimelineScreen extends Screen {
 		checkpoints = List.of();
 		message = null;
 		messageError = false;
+		screenshotToken++;
+		releaseScreenshotTextures();
 		rebuildWidgets();
 	}
 
@@ -399,6 +419,11 @@ public final class CheckpointTimelineScreen extends Screen {
 								state.clamp(timelines.size(), checkpoints.size());
 							}
 							rebuildWidgets();
+							if (loadError == null) {
+								startScreenshotLoading();
+							} else {
+								releaseScreenshotTextures();
+							}
 						}
 					});
 				} catch (Throwable e) {
@@ -411,6 +436,97 @@ public final class CheckpointTimelineScreen extends Screen {
 			loaded = true;
 			loadError = CheckpointText.error(t);
 		}
+	}
+
+	private void startScreenshotLoading() {
+		int token = ++screenshotToken;
+		if (checkpoints.isEmpty()) {
+			releaseScreenshotTextures();
+			return;
+		}
+		int start = TimelineLayout.pageStart(state.page(), checkpoints.size());
+		int end = TimelineLayout.pageEnd(state.page(), checkpoints.size());
+		List<Checkpoint> visible = List.copyOf(checkpoints.subList(start, end));
+		Minecraft client = this.minecraft;
+		Path dir = worldDir;
+		try {
+			Thread.ofVirtual().start(() -> {
+				Map<String, byte[]> loaded = new HashMap<>();
+				CheckpointStore store = new CheckpointStore(dir);
+				for (Checkpoint checkpoint : visible) {
+					try {
+						store.readScreenshot(checkpoint.hash())
+								.ifPresent(bytes -> loaded.put(checkpoint.hash(), bytes));
+					} catch (Throwable t) {
+						CheckpointMod.LOGGER.warn("Could not read screenshot of checkpoint {}", checkpoint.hash(), t);
+					}
+				}
+				try {
+					client.execute(() -> {
+						if (client.gui.screen() == this && token == screenshotToken) {
+							registerScreenshotTextures(loaded);
+						}
+					});
+				} catch (Throwable e) {
+					CheckpointMod.LOGGER.warn("Checkpoints screen closed before screenshots", e);
+				}
+			});
+		} catch (Throwable t) {
+			CheckpointMod.LOGGER.error("Could not start reading checkpoint screenshots", t);
+			releaseScreenshotTextures();
+		}
+	}
+
+	private void registerScreenshotTextures(Map<String, byte[]> loaded) {
+		releaseScreenshotTextures();
+		Map<String, Identifier> next = new HashMap<>();
+		for (Map.Entry<String, byte[]> entry : loaded.entrySet()) {
+			NativeImage full = null;
+			NativeImage thumb = null;
+			try {
+				full = NativeImage.read(entry.getValue());
+				ScreenshotGeometry.Crop crop = ScreenshotGeometry.centerCrop(full.getWidth(), full.getHeight(),
+						TimelineLayout.THUMB_WIDTH, TimelineLayout.THUMB_HEIGHT);
+				thumb = new NativeImage(TimelineLayout.THUMB_WIDTH, TimelineLayout.THUMB_HEIGHT, false);
+				full.resizeSubRectTo(crop.x(), crop.y(), crop.width(), crop.height(), thumb);
+				Identifier id = Identifier.fromNamespaceAndPath(CheckpointMod.MOD_ID,
+						"screenshot/" + (++textureSerial));
+				DynamicTexture texture = new DynamicTexture(() -> "Checkpoint screenshot", thumb);
+				thumb = null;
+				try {
+					this.minecraft.getTextureManager().register(id, texture);
+				} catch (Throwable t) {
+					texture.close();
+					throw t;
+				}
+				next.put(entry.getKey(), id);
+			} catch (Throwable t) {
+				CheckpointMod.LOGGER.warn("Could not load screenshot of checkpoint {}", entry.getKey(), t);
+			} finally {
+				if (thumb != null) {
+					thumb.close();
+				}
+				if (full != null) {
+					full.close();
+				}
+			}
+		}
+		screenshotTextures = next;
+	}
+
+	private void releaseScreenshotTextures() {
+		if (this.minecraft == null || screenshotTextures.isEmpty()) {
+			screenshotTextures = Map.of();
+			return;
+		}
+		for (Identifier id : screenshotTextures.values()) {
+			try {
+				this.minecraft.getTextureManager().release(id);
+			} catch (Throwable t) {
+				CheckpointMod.LOGGER.warn("Could not release checkpoint screenshot texture {}", id, t);
+			}
+		}
+		screenshotTextures = Map.of();
 	}
 
 	private void confirmRestore(Checkpoint target) {
@@ -695,8 +811,15 @@ public final class CheckpointTimelineScreen extends Screen {
 			int nodeColor = isCurrent ? CheckpointColors.NODE_CURRENT
 					: isSelected ? CheckpointColors.NODE_SELECTED : CheckpointColors.NODE;
 			graphics.fill(nodeX - 3, nodeY - 3, nodeX + 4, nodeY + 4, nodeColor);
+			Identifier thumbnail = screenshotTextures.get(checkpoint.hash());
 			int textLeft = cardLeft + 8;
-			int textMaxWidth = Math.max(20, cardRight - textLeft - 8);
+			int textMaxWidth = TimelineLayout.textMaxWidth(width, thumbnail != null);
+			if (thumbnail != null) {
+				graphics.blit(RenderPipelines.GUI_TEXTURED, thumbnail,
+						TimelineLayout.thumbnailX(width), TimelineLayout.thumbnailY(row),
+						0.0F, 0.0F, TimelineLayout.THUMB_WIDTH, TimelineLayout.THUMB_HEIGHT,
+						TimelineLayout.THUMB_WIDTH, TimelineLayout.THUMB_HEIGHT);
+			}
 			String name = CheckpointText.fit(checkpoint.message(), textMaxWidth, this.font::width);
 			graphics.text(this.font, Component.literal(name), textLeft, y + 3, CheckpointColors.WHITE);
 			String subtitle = CheckpointText.subtitle(checkpoint, isCurrent);

@@ -6,6 +6,7 @@ import dev.masterlxz.oficina.checkpoint.CheckpointText;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -24,6 +25,7 @@ public final class SaveCheckpointScreen extends Screen {
 	private boolean statusError;
 	private boolean busy;
 	private String pendingName;
+	private boolean takeScreenshot = true;
 
 	public SaveCheckpointScreen(Screen returnScreen, Screen listParent, Path worldDir, boolean worldClosed) {
 		super(Component.literal("Save checkpoint"));
@@ -52,7 +54,7 @@ public final class SaveCheckpointScreen extends Screen {
 
 	@Override
 	protected void init() {
-		nameField = new EditBox(this.font, width / 2 - 120, 76, 240, 20, Component.literal("Checkpoint name"));
+		nameField = new EditBox(this.font, width / 2 - 120, 68, 240, 20, Component.literal("Checkpoint name"));
 		nameField.setMaxLength(CheckpointStore.MAX_NAME_LENGTH);
 		nameField.setHint(Component.literal("e.g. before the house"));
 		if (pendingName != null) {
@@ -61,12 +63,19 @@ public final class SaveCheckpointScreen extends Screen {
 		nameField.setEditable(!busy);
 		addRenderableWidget(nameField);
 		if (!busy) {
+			if (!worldClosed) {
+				addRenderableWidget(Checkbox.builder(Component.literal("Take screenshot"), this.font)
+						.pos(width / 2 - 120, 94)
+						.selected(takeScreenshot)
+						.onValueChange((checkbox, value) -> takeScreenshot = value)
+						.build());
+			}
 			addRenderableWidget(Button.builder(Component.literal("Save"), button -> submit())
-					.bounds(width / 2 - 124, 108, 120, 20)
+					.bounds(width / 2 - 124, 120, 120, 20)
 					.build());
 			addRenderableWidget(Button.builder(Component.literal("Cancel"),
 							button -> this.minecraft.setScreenAndShow(returnScreen))
-					.bounds(width / 2 + 4, 108, 120, 20)
+					.bounds(width / 2 + 4, 120, 120, 20)
 					.build());
 			setInitialFocus(nameField);
 		}
@@ -93,9 +102,31 @@ public final class SaveCheckpointScreen extends Screen {
 		rebuildWidgets();
 
 		Minecraft client = this.minecraft;
+		if (!worldClosed && takeScreenshot) {
+			boolean requested = CheckpointScreenshotCapture.request((png, error) -> {
+				try {
+					client.execute(() -> {
+						if (client.gui.screen() == this) {
+							save(client, name, png, error);
+						}
+					});
+				} catch (Throwable e) {
+					CheckpointMod.LOGGER.warn("Game closing; checkpoint screenshot discarded", e);
+				}
+			});
+			if (requested) {
+				return;
+			}
+			save(client, name, null, new IllegalStateException("A screenshot is already being taken."));
+			return;
+		}
+		save(client, name, null, null);
+	}
+
+	private void save(Minecraft client, String name, byte[] screenshot, Throwable screenshotError) {
 		if (worldClosed) {
 			try {
-				Thread.ofVirtual().start(() -> saveOnVirtualThread(client, name));
+				Thread.ofVirtual().start(() -> saveOnVirtualThread(client, name, screenshot, screenshotError));
 			} catch (Throwable e) {
 				CheckpointMod.LOGGER.error("Could not start the thread to save the checkpoint", e);
 				busy = false;
@@ -122,12 +153,9 @@ public final class SaveCheckpointScreen extends Screen {
 				boolean error = false;
 				try {
 					server.saveEverything(false, true, true);
-					Optional<String> hash = new CheckpointStore(worldDir).saveCheckpoint(name);
-					if (hash.isPresent()) {
-						result = "Checkpoint saved: \"" + name + "\" (" + CheckpointText.shortHash(hash.get()) + ").";
-					} else {
-						result = "Nothing changed since the last checkpoint.";
-					}
+					CheckpointStore store = new CheckpointStore(worldDir);
+					Optional<String> hash = store.saveCheckpoint(name);
+					result = finishSave(store, name, hash, screenshot, screenshotError);
 				} catch (Throwable t) {
 					CheckpointMod.LOGGER.error("Failed to save checkpoint of {}", worldDir, t);
 					error = true;
@@ -149,16 +177,13 @@ public final class SaveCheckpointScreen extends Screen {
 		}
 	}
 
-	private void saveOnVirtualThread(Minecraft client, String name) {
+	private void saveOnVirtualThread(Minecraft client, String name, byte[] screenshot, Throwable screenshotError) {
 		String result;
 		boolean error = false;
 		try {
-			Optional<String> hash = new CheckpointStore(worldDir).saveCheckpointWithWorldClosed(name);
-			if (hash.isPresent()) {
-				result = "Checkpoint saved: \"" + name + "\" (" + CheckpointText.shortHash(hash.get()) + ").";
-			} else {
-				result = "Nothing changed since the last checkpoint.";
-			}
+			CheckpointStore store = new CheckpointStore(worldDir);
+			Optional<String> hash = store.saveCheckpointWithWorldClosed(name);
+			result = finishSave(store, name, hash, screenshot, screenshotError);
 		} catch (Throwable t) {
 			CheckpointMod.LOGGER.error("Failed to save checkpoint of {}", worldDir, t);
 			error = true;
@@ -168,6 +193,26 @@ public final class SaveCheckpointScreen extends Screen {
 		boolean finalError = error;
 		post(client, () -> client.setScreenAndShow(
 				new CheckpointTimelineScreen(listParent, worldDir, true, finalResult, finalError)));
+	}
+
+	private static String finishSave(CheckpointStore store, String name, Optional<String> hash,
+			byte[] screenshot, Throwable screenshotError) {
+		if (hash.isEmpty()) {
+			return "Nothing changed since the last checkpoint.";
+		}
+		Throwable shotError = screenshotError;
+		if (screenshot != null && shotError == null) {
+			try {
+				store.saveScreenshot(hash.get(), screenshot);
+			} catch (Throwable t) {
+				CheckpointMod.LOGGER.warn("Could not save the checkpoint screenshot for {}", hash.get(), t);
+				shotError = t;
+			}
+		}
+		if (shotError != null) {
+			return CheckpointText.screenshotFailed(shotError);
+		}
+		return "Checkpoint saved: \"" + name + "\" (" + CheckpointText.shortHash(hash.get()) + ").";
 	}
 
 	private static void post(Minecraft client, Runnable action) {
@@ -192,7 +237,7 @@ public final class SaveCheckpointScreen extends Screen {
 			String shown = CheckpointText.fit(CheckpointText.truncate(status, 160),
 					Math.max(40, (width - 48) * 2), this.font::width);
 			graphics.textWithWordWrap(this.font, Component.literal(shown),
-					24, 142, width - 48, statusError ? CheckpointColors.RED : CheckpointColors.YELLOW);
+					24, 156, width - 48, statusError ? CheckpointColors.RED : CheckpointColors.YELLOW);
 		}
 	}
 }

@@ -10,7 +10,22 @@ public final class ScreenshotGeometry {
 
 	/** Center-crops an image to the target aspect ratio. */
 	public static Crop centerCrop(int imageWidth, int imageHeight, int targetWidth, int targetHeight) {
-		// Skeleton: implemented after the red test round.
-		return new Crop(0, 0, 0, 0);
+		if (imageWidth <= 0 || imageHeight <= 0 || targetWidth <= 0 || targetHeight <= 0) {
+			throw new IllegalArgumentException("Image and target sizes must be positive.");
+		}
+		long imageScaled = (long) imageWidth * targetHeight;
+		long targetScaled = (long) imageHeight * targetWidth;
+		int cropWidth = imageWidth;
+		int cropHeight = imageHeight;
+		if (imageScaled > targetScaled) {
+			cropWidth = (int) Math.max(1, Math.min(imageWidth,
+					Math.round((double) imageHeight * targetWidth / targetHeight)));
+		} else if (imageScaled < targetScaled) {
+			cropHeight = (int) Math.max(1, Math.min(imageHeight,
+					Math.round((double) imageWidth * targetHeight / targetWidth)));
+		}
+		int x = (imageWidth - cropWidth) / 2;
+		int y = (imageHeight - cropHeight) / 2;
+		return new Crop(x, y, cropWidth, cropHeight);
 	}
 }

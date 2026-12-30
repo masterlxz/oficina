@@ -122,8 +122,8 @@ public final class TimelineLayout {
 	}
 
 	public static int textMaxWidth(int screenWidth, boolean hasThumbnail) {
-		// Skeleton: implemented after the red test round.
-		return 0;
+		int right = hasThumbnail ? thumbnailX(screenWidth) - THUMB_GAP : cardRight(screenWidth);
+		return Math.max(20, right - (CARD_LEFT + 8) - 8);
 	}
 
 	public static int hitTest(int screenWidth, int count, int page, double mouseX, double mouseY) {
