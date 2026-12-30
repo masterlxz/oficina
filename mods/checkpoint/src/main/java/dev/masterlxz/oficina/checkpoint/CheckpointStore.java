@@ -277,7 +277,7 @@ public final class CheckpointStore {
 	public List<Checkpoint> listCheckpoints(String timelineIdOrName) {
 		lock.lock();
 		try {
-			String query = timelineIdOrName == null ? "" : timelineIdOrName.strip();
+			String query = timelineIdOrName == null ? "" : timelineIdOrName;
 			if (query.equalsIgnoreCase(Timeline.MAIN_ID) || query.equalsIgnoreCase(Timeline.MAIN_NAME)) {
 				return listCheckpointsInternal();
 			}
