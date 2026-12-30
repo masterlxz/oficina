@@ -49,7 +49,7 @@ public final class TimelineLayout {
 		if (visible == 0 || available <= 0) {
 			return 0;
 		}
-		return Math.min(TAB_MAX_WIDTH, available / visible);
+		return available / visible;
 	}
 
 	public static int tabX(int screenWidth, int count, int position) {
