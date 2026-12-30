@@ -77,8 +77,7 @@
   jars antigos copiados à mão em `minecraft/mods/`; deploy no Pages só publica depois do
   merge; `packwiz-installer` v0.5.14 baixando arquivo sem `metafile` foi lido na fonte
   (`metadata/IndexFile.kt:35-60`, `target/path/HttpUrlPath.kt:10-35`,
-  `UpdateManager.kt:236`), não executado; escolha explícita do dono sobre retirar `mod.yml`
-  pendente ("manda bala" não conta pela regra §3A; o PR não é mesclado por mim). Portar mod
+  `UpdateManager.kt:236`), não executado; o merge é do dono (mexe em CI). Portar mod
   próprio para outra versão do Minecraft segue em P-05.
 
 ### 2026-12-29 — Sessão 12 (módulo `visual`: texturas, resource packs e shader leve; metadados de resourcepack/shaderpack)
