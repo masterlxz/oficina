@@ -205,7 +205,7 @@ public final class CheckpointText {
 
 	public static String restoreResult(String checkpointName, RestoreResult restored) {
 		String shownName = truncate(checkpointName == null ? "" : checkpointName, 60);
-		if (restored.alreadyAtTarget()) {
+		if (!restored.alreadyAtTarget()) {
 			return "The world is at checkpoint \"" + shownName + "\".";
 		}
 		if (restored.savedTimelineName().isPresent()) {
