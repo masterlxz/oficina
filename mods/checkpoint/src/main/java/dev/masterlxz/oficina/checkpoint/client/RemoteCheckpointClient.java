@@ -15,6 +15,7 @@ import java.util.function.BiConsumer;
 final class RemoteCheckpointClient {
 	private static final RemoteRequestRegistry REGISTRY = new RemoteRequestRegistry();
 	private static final Queue<Runnable> DEFERRED = new ArrayDeque<>();
+	private static volatile boolean clearRequested;
 
 	private RemoteCheckpointClient() {
 	}
@@ -63,6 +64,10 @@ final class RemoteCheckpointClient {
 	}
 
 	static void tick() {
+		if (clearRequested) {
+			clearRequested = false;
+			clear();
+		}
 		RuntimeException failure = null;
 		Runnable task;
 		while ((task = DEFERRED.poll()) != null) {
@@ -92,7 +97,11 @@ final class RemoteCheckpointClient {
 		}
 	}
 
-	static void clear() {
+	static void requestClear() {
+		clearRequested = true;
+	}
+
+	private static void clear() {
 		DEFERRED.clear();
 		REGISTRY.clear();
 	}
