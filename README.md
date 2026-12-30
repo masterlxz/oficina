@@ -119,9 +119,11 @@ dedicado/instalação manual. Requer `git` instalado no `PATH` do Minecraft.
   com abas no topo para a `Main` (timeline atual) e as laterais (`Timeline 1`, `Timeline 2`, …;
   mais de quatro timelines viram páginas com `<`/`>`). A aba `Main` mostra a linha do tempo
   vertical com o checkpoint mais novo no topo, marcado como **Current** com borda verde. Clique
-  num ponto ou cartão para selecionar um checkpoint; com o mundo fechado, aparece **Go back to
-  this checkpoint**, e **Delete commits** aparece sempre que há um checkpoint selecionado,
-  inclusive com o mundo aberto. Voltar para um checkpoint antigo **preserva o topo
+  num ponto ou cartão para selecionar um checkpoint; **Go back to this checkpoint** aparece
+  quando há um checkpoint selecionado (com o mundo fechado ou aberto), e **Delete commits**
+  aparece sempre que há um checkpoint selecionado, inclusive com o mundo aberto. Com o mundo
+  aberto no singleplayer, a confirmação avisa que o jogo vai sair para o título, aplicar e
+  reabrir o mundo. Voltar para um checkpoint antigo **preserva o topo
   antigo da Main como uma timeline lateral** (`Timeline 1`, `Timeline 2`, …) e move a `Main`
   para o checkpoint escolhido; **nenhum commit é criado automaticamente** — mudanças não salvas e
   arquivos novos não rastreados desde o último checkpoint são descartados (a confirmação avisa;
@@ -135,10 +137,12 @@ dedicado/instalação manual. Requer `git` instalado no `PATH` do Minecraft.
   `Main` e nas laterais (o texto encurta ao lado).
 - **Timelines laterais na tela:** a aba de uma lateral mostra os commits dela em leitura (sem
   Save nem excluir), com **Rename** (nome novo em caixa, só para laterais; nunca para a `Main`)
-  e, com o mundo fechado, **Switch to this timeline**, que pede confirmação: a lateral escolhida
+  e **Switch to this timeline**, que pede confirmação: a lateral escolhida
   vira `Main` (e deixa de aparecer como lateral), os arquivos são aplicados e mudanças não salvas
   são descartadas; se a `Main` tiver commits, o topo atual dela vira uma lateral nova (se a
-  lateral escolhida já estiver no mesmo commit do topo da `Main`, nada é guardado).
+  lateral escolhida já estiver no mesmo commit do topo da `Main`, nada é guardado). Com o mundo
+  aberto no singleplayer, a confirmação avisa que o jogo vai sair para o título, aplicar e
+  reabrir o mundo.
 - **No mundo (menu de pausa):** botão **Checkpoints** abre a mesma tela repaginada (abas,
   timeline visível, **Save checkpoint**, que salva o mundo e deixa o git rodar enquanto o jogo
   fica parado por alguns segundos). No Save com o mundo aberto, a caixa **Take screenshot**
@@ -146,10 +150,11 @@ dedicado/instalação manual. Requer `git` instalado no `PATH` do Minecraft.
   a gravação falhar, o checkpoint ainda é salvo e a tela avisa `Checkpoint saved, but the
   screenshot could not be saved: ...`. Salvar sem mudanças continua dizendo `Nothing changed
   since the last checkpoint.` (o screenshot é descartado; não anexa ao checkpoint existente).
-  Com o mundo aberto dá para **renomear** laterais e **excluir commits**; **Go back to this
-  checkpoint** e **Switch to this timeline** só aparecem com o mundo fechado (saia do mundo e
-  use o botão na tela inicial). O voltar/trocar direto do mundo (sair para o título → aplicar →
-  abrir de novo) e o servidor dedicado ficam para as próximas fatias do ADR 0009.
+  **Go back to this checkpoint** e **Switch to this timeline** funcionam também com o mundo
+  aberto no singleplayer: o jogo salva e sai para o título, aplica a ação com o mundo fechado,
+  reabre o mundo e mostra o resultado no chat ao entrar; se a aplicação falhar (o store faz
+  rollback), a tela de erro no título oferece **Open world** e **Back to title**. O servidor
+  dedicado fica para a próxima fatia do ADR 0009.
 - **Timelines e excluir commits (núcleo):** `Main` é sempre a timeline atual; as laterais ficam
   em `.git/refs/checkpoint/timelines/tN` com nome editável em `.git/checkpoint-meta/timelines`.
   Trocar de timeline consome a lateral escolhida (vira `Main`) e guarda o topo anterior como

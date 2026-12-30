@@ -142,11 +142,16 @@ class CheckpointTextTest {
 				CheckpointText.restoreResult("Before the house",
 						new RestoreResult(target, false, Optional.empty())));
 		String longName = "A".repeat(60);
-		String shown = "A".repeat(59) + "…";
-		assertEquals("World is back at \"" + shown + "\". "
-						+ "The previous Main timeline was kept as \"" + shown + "\".",
+		assertEquals("World is back at \"" + longName + "\". "
+						+ "The previous Main timeline was kept as \"" + longName + "\".",
 				CheckpointText.restoreResult(longName,
 						new RestoreResult(target, false, Optional.of(longName))));
+		String restoreLong = "A".repeat(61);
+		String shownRestore = "A".repeat(59) + "…";
+		assertEquals("World is back at \"" + shownRestore + "\". "
+						+ "The previous Main timeline was kept as \"" + shownRestore + "\".",
+				CheckpointText.restoreResult(restoreLong,
+						new RestoreResult(target, false, Optional.of(restoreLong))));
 		assertEquals("Going back to \"Before the house\"...",
 				CheckpointText.goingBack("Before the house"));
 		assertEquals("Switching to \"Timeline 1\"...",

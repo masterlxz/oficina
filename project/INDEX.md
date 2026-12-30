@@ -36,8 +36,10 @@
   commits da lateral em leitura, Rename, Switch com mundo fechado, Delete commits com confirmação,
   3 por página). Na Fatia 3 o Save ganhou screenshot opcional (caixa "Take screenshot" marcada
   por padrão com o mundo aberto; PNG em `.git/checkpoint-meta/screenshots/<hash>.png` fora do
-  commit; miniatura 32×18 no cartão); voltar-trocar in-world/servidor ficam para as próximas
-  fatias.
+  commit; miniatura 32×18 no cartão). Na Fatia 4a, voltar/trocar com o mundo aberto no
+  singleplayer sai para o título, aplica com o mundo fechado, reabre o mundo e mostra o
+  resultado no chat (erro: tela com **Open world**/**Back to title**); o servidor dedicado
+  fica para a Fatia 4b.
 - ADR 0005: mod `simplebutbetter` (`mods/simplebutbetter/`), interface mínima com botão-símbolo
   `⇄` na tela de troca para rerolar ofertas vanilhas de villager/wandering trader antes da
   primeira troca; some quando travado. A distribuição do jar foi mudada pelo ADR 0008: ele vai
