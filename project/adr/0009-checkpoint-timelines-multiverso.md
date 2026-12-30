@@ -235,5 +235,7 @@ comandos `/checkpoint`.
   têm JUnit; a tela `TimelineActionScreen` (desenho, botões, Esc na espera) não tem teste.
   Quando o rollback do store também falha, a mensagem pede para conferir a pasta e a tela de
   erro ainda oferece **Open world** (o plano aprovado pedia Open world/Back to title; o aviso
-  vermelho fica visível antes do clique).
+  vermelho fica visível antes do clique). O caminho de erro do store dentro de
+  `client.execute` chama `setScreenAndShow` direto (sobreviveu à sugestão de usar o `showError`
+  com fallback); uma falha de render nesse ponto fica só no log/erro da task.
 - `git gc`/recuperação de lock (P-07) e teste em Windows (CI Linux).

@@ -2,6 +2,92 @@
 
 > Mais recente no topo.
 
+### 2026-12-30 — Sessão 18 (checkpoint Fatia 4a: voltar/trocar in-world no singleplayer)
+
+- **Pedido**: na abertura o dono escolheu a Fatia 4a do ADR 0009 ("segue a recomendação") e
+  depois aprovou as opções recomendadas ("segue a recomendação"): reabrir o mundo
+  automaticamente com o resultado no chat (A) e os textos in-world recomendados (A).
+- **Decisão (ADR 0009, Fatia 4a)**: `TimelineUiState.canGoBack/canSwitch` não dependem mais de
+  `worldClosed`; no menu de pausa do singleplayer **Go back to this checkpoint** e **Switch to
+  this timeline** confirmam avisando que o jogo vai sair do mundo, aplicar e reabrir. O fluxo
+  chama `Minecraft.disconnectFromWorld(ClientLevel.DEFAULT_QUIT_MESSAGE)` (salvar e sair
+  vanilla, que bloqueia até o `IntegratedServer` encerrar e soltar `session.lock`), mostra
+  `TimelineActionScreen.waiting` sem Esc/botões e roda `restoreCheckpoint`/`switchTimeline` na
+  thread virtual. Em sucesso arma `JoinNotice` e reabre o mundo com
+  `createWorldOpenFlows().openWorld(<pasta>, onFail = voltar ao título e limpar o aviso)`; o
+  resultado aparece no chat uma vez ao entrar (`ClientTickEvents.END_CLIENT_TICK` +
+  `LocalPlayer.sendSystemMessage`), e o aviso é descartado se outro mundo carregar ou se uma
+  `TitleScreen` inicializar depois (inclusive falha de `createWorldAccess` que volta ao título
+  sem chamar `onFail`). Em erro do store depois de sair (rollback feito), a tela de erro no
+  título mostra a mensagem vermelha com **Open world** e **Back to title**; falha de
+  `disconnect` antes de o servidor zerar mantém a timeline com o mundo aberto; teardown parcial
+  (`singleplayerServer` nulo mas `disconnectFromWorld` não retornou) mostra a tela de erro só
+  com **Back to title** (mundo não garantidamente fechado). `worldClosed=true` (tela de mundos
+  no título) continua como antes. Fora de escopo: servidor dedicado/tela remota (Fatia 4b). O
+  botão **Open world** continua na tela mesmo quando o erro de rollback falho do store pede
+  para conferir a pasta (o texto vermelho avisa); o erro do store dentro de `client.execute`
+  chama `setScreenAndShow` direto (sem o fallback do `showError`, sugestão não aplicada).
+- **Feito**: `TimelineUiState.java`, `CheckpointText.java` (`restoreConfirm`, `switchConfirm`
+  com `inWorld`, `restoreResult`, `goingBack`, `switchingTo`), `client/JoinNotice.java` (novo),
+  `client/TimelineActionScreen.java` (novo: espera sem Esc/botões; erro com **Open world** e
+  **Back to title**, ou só **Back to title** quando `worldDir == null`),
+  `client/InWorldTimelineFlow.java` (novo: `runAfterLeaving`, `showError` com fallback para
+  `TitleScreen`, `openWorld`), `client/CheckpointClient.java` (tick do `JoinNotice` e
+  `clearNotice` no `TitleScreen`), `client/CheckpointTimelineScreen.java` (ações in-world e
+  remoção da dica "Leave the world..."); testes `TimelineUiStateTest`, `CheckpointTextTest`,
+  `client/JoinNoticeTest` (novo); ADR 0009, README, OVERVIEW, INDEX, PENDING (P-06) e SPEC.
+- **Testes/CI**: rodada vermelha `b122472` (Pack 52799923291): 133 testes, 7 falharam por
+  asserção (`CheckpointTextTest`: `restoreResultAndWaitingMessagesUseTheLimits`,
+  `confirmationsAndResultsTruncateLongNamesAndHandleNull`,
+  `restoreConfirmMentionsLeavingAndReopeningOnlyInWorld`,
+  `switchConfirmInWorldWarnsThatTheWorldLeavesAndReopens`; `TimelineUiStateTest`:
+  `actionFlagsFollowViewSelectionAndConfirmation`; `JoinNoticeTest`:
+  `returnsTheArmedMessageOnceForTheMatchingWorldOnly`, `normalizesTheWorldPath`). Os outros 2
+  testes de `JoinNoticeTest` (`clearsTheMessageWhenADifferentWorldIsJoined`,
+  `clearDropsTheArmedMessage`) passaram no esqueleto e são provados pelas mutações. `71e878d`
+  (Pack 52800172908) caiu só em `CheckpointTextTest.java:146` (expectativa 60/61 do teste);
+  corrigido em `85f5eef` (Pack 52800426542 verde). Revisões/correções em `edc9d45` (Pack
+  52802029339 verde) e `46c52f7` (Pack 52802852307 verde). O teste de normalização do `arm`
+  foi reforçado em `338c564` (Pack 52804242419 verde). Asserções acrescentadas depois da
+  rodada vermelha (borda 60/61 de `restoreResult`, bordas 50/51 de `goingBack`/`switchingTo`,
+  `arm` com `.` no `JoinNoticeTest`) não tiveram rodada vermelha própria; a cobertura delas é
+  pelas mutações `m12`–`m14` e `m15b`.
+- **Revisões**: `adversarial-reviewer` e `security-auditor` em `85f5eef`
+  (`/tmp/opencode/oficina-fatia4/relatorio-{adversarial,security}.md`), delta em `edc9d45`
+  (`...-delta.md`) e delta2 em `46c52f7` (`...-delta2.md`). Aplicados: tratamento único de
+  `disconnectFromWorld`/`runAfterLeaving` com `leftWorld` (não atualiza tela antiga depois de
+  sair) e `showError` com fallback para `TitleScreen`; `TimelineActionScreen` com `waiting`
+  separado de `worldDir` e ramo só **Back to title** para teardown parcial
+  (`error(message, null)`); `clearNotice()` no `TitleScreen` (fecha o aviso atrasado quando
+  `openWorld` falha sem `onFail`); textos do ADR/PENDING corrigidos (callback `onFail`,
+  cobertura real, limite do **Open world** em rollback falho, limite do `setScreenAndShow`
+  direto no erro do store); bordas 50/51 em `CheckpointTextTest`; teste de normalização do
+  `arm` em `JoinNoticeTest`. Delta2 limpo (só sugestão residual não aplicada, registrada no
+  ADR/SESSIONS).
+- **Mutações**: 20 PRs rascunho, gerados por script sobre a base `46c52f7` (m01–m14, m16–m19,
+  PRs #187–#200 e #202–#205) e `338c564` (m15b, #206), fechados por `fechar-mutacoes.sh`
+  (`/tmp/opencode/oficina-fatia4/previsao.txt`). Todas as 18 primeiras caíram exatamente nos
+  testes previstos: `m01`–`m04` `actionFlagsFollowViewSelectionAndConfirmation`; `m05`
+  `switchConfirmDependsOnWhetherMainHasCommitsKept` +
+  `switchConfirmInWorldWarnsThatTheWorldLeavesAndReopens`; `m06`–`m07`
+  `switchConfirmInWorldWarnsThatTheWorldLeavesAndReopens`; `m08`–`m09`
+  `restoreConfirmMentionsLeavingAndReopeningOnlyInWorld`; `m10`–`m14`
+  `restoreResultAndWaitingMessagesUseTheLimits`; `m16`
+  `clearsTheMessageWhenADifferentWorldIsJoined`; `m17` (3)
+  `clearDropsTheArmedMessage` + `clearsTheMessageWhenADifferentWorldIsJoined` +
+  `returnsTheArmedMessageOnceForTheMatchingWorldOnly`; `m18`–`m19`
+  `returnsTheArmedMessageOnceForTheMatchingWorldOnly`. `m15` (#201, Pack 52803731498) sobreviveu
+  porque `normalizesTheWorldPath` só exercia o `takeFor`; o teste foi reforçado em `338c564` e
+  `m15b` (#206, Pack 52804636425) derrubou `normalizesTheWorldPath`. Nenhuma outra falha
+  inesperada nos logs.
+- **Não verificado**: nada do fluxo in-world no Prism 26.4.1 (sair, aplicar, reabrir,
+  mensagem no chat, telas de espera/erro, botões e Esc; P-06); `TimelineActionScreen` e a
+  fiação (`disconnectFromWorld`, `createWorldOpenFlows`, evento de tick do Fabric API,
+  `LocalPlayer.sendSystemMessage`, eventos de tela) só por compilação/CI e leitura do
+  bytecode/API 26.4.1/Fabric API 0.170.1+26.4.1; corrida real de `session.lock` entre dois
+  processos e Windows não medidos; queda do processo durante a thread virtual não medida
+  (limite pré-existente).
+
 ### 2026-12-30 — Sessão 17 (checkpoint Fatia 3: screenshot opcional no Save e miniatura na timeline)
 
 - **Pedido**: na abertura o dono escolheu a Fatia 3 do ADR 0009 ("segue a recomendação") e
