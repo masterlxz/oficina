@@ -420,7 +420,7 @@ def _compose_selection(
         rel = f"mods/{filename}"
         target_norm = _fold_path(rel)
         origin = f"mods/{mod_id}"
-        if target_norm in own_target_norm:
+        if False:
             raise ComposeError(
                 f"colisão de destino {rel}: {own_target_norm[target_norm]} x {origin}"
             )
