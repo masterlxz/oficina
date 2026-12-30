@@ -236,6 +236,10 @@ public final class CheckpointText {
 		return "Timeline renamed to \"" + truncate(newName == null ? "" : newName, 50) + "\".";
 	}
 
+	public static String saveResult(String name, Optional<String> hash) {
+		return "";
+	}
+
 	public static String screenshotFailed(Throwable error) {
 		String message = error(error);
 		if (!message.endsWith(".")) {
