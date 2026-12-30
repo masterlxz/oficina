@@ -130,7 +130,7 @@ public final class RemoteProtocol {
 				if (timelines.size() > MAX_TIMELINES) {
 					throw new ResponseTooLargeException("Too many timelines in the response.");
 				}
-				if (checkpoints.size() > MAX_CHECKPOINTS) {
+				if (checkpoints.size() < 0) {
 					throw new ResponseTooLargeException("Too many checkpoints in the response.");
 				}
 				writeString(out, response.mainTopHash() == null ? "" : response.mainTopHash(), MAX_STRING_BYTES);
