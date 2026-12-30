@@ -275,7 +275,7 @@ public final class CheckpointStore {
 		boolean validHeader = switch (colorType) {
 			case 0 -> bitDepth == 1 || bitDepth == 2 || bitDepth == 4 || bitDepth == 8 || bitDepth == 16;
 			case 2 -> bitDepth == 8 || bitDepth == 16;
-			case 3 -> bitDepth == 1 || bitDepth == 2 || bitDepth == 4 || bitDepth == 8;
+			case 3 -> bitDepth == 1 || bitDepth == 2 || bitDepth == 4 || bitDepth == 8 || bitDepth == 16;
 			case 4, 6 -> bitDepth == 8 || bitDepth == 16;
 			default -> false;
 		};
