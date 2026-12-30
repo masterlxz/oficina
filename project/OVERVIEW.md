@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-29 (Sessão 10)
+> Última atualização: 2026-12-29 (Sessão 11)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -21,7 +21,11 @@ na Sessão 9 ganhou 39 testes unitários com Mockito cobrindo `RerollServer`, bo
 dos mixins (46 testes no total; 39 mutações derrubadas); falta testar no Prism (P-12). Na Sessão
 10 a fase futura foi implementada (ADR 0006): auto-reroll com alvo na oferta selecionada, três
 modos (`=`/`≤`/`*`), loop no cliente a cada 4 ticks, servidor/payload intactos; falta testar no
-Prism (P-13).**
+Prism (P-13). Na Sessão 11 a estrutura foi preparada para receber outras versões do Minecraft sem
+redesenho: coexistência de `versions/<mc>/` coberta por testes do compositor, receita de versão
+nova no README e alvo dos mods próprios (Minecraft/loader/Loom/Fabric API/Java) centralizado em
+`mods/<id>/gradle.properties` (expandido em `fabric.mod.json` e no mixin); a migração real segue
+em P-05.**
 
 ## O que é
 

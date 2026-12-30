@@ -2,6 +2,42 @@
 
 > Mais recente no topo.
 
+### 2026-12-29 — Sessão 11 (estrutura multi-versão: teste de coexistência, receita no README e alvo dos mods em `gradle.properties`)
+
+- **Pedido**: o dono quer o repo estruturalmente pronto para receber outras versões do Minecraft
+  (mais antiga ou mais nova) sem redesenhar a estrutura; escolheu a opção B ("b") para os mods
+  próprios (parametrizar o alvo em `gradle.properties`, em vez de dividir fonte por versão) e
+  perguntou se a estrutura de pastas está pronta e organizada.
+- **Feito**: `tools/tests/test_compose.py` ganhou `make_version` e 3 testes (`validate_all`
+  cobre todas as versões, pega módulo quebrado numa versão posterior `26.5.0` e `build_all`
+  publica `1.21.11`/`26.4.1` em pastas separadas com o mesmo id de módulo `performance` e
+  configs distintas); README com "Criar o pack para outra versão do Minecraft" e "Mods próprios
+  (`mods/<id>/`)"; SPEC registra o alvo. `mods/checkpoint` e `mods/simplebutbetter`:
+  `java_version=25` em `gradle.properties`, `build.gradle` expande `fabric.mod.json` e
+  `*.mixins.json` com `minecraft_version`/`loader_version`/`java_version` e usa `java_version`
+  em `options.release`/`JavaVersion.toVersion`; testes JUnit `ModResourcesTest` em cada mod
+  conferem os valores expandidos contra `gradle.properties`. Estrutura de pastas mantida
+  (`versions/<mc>/` e `mods/<id>/`).
+- **Testes/CI**: `f271534` verde (runs `Pack` 52647468379, `Mod` 52647468455, `CI Private
+  Files` 52647468521); `88f2809` verde (runs 52648198822, 52648198965, 52648199033). Os testes
+  JUnit novos conferem `fabric.mod.json` (e `simplebutbetter.mixins.json`) processados sem `${`
+  e com os valores de `gradle.properties`; não houve rodada vermelha (testes de caracterização/
+  reforço e mudança sem alterar comportamento; os testes novos do compositor passam sobre o
+  código que já suportava múltiplas versões).
+- **Revisões**: `adversarial-reviewer` do diff
+  (`/tmp/opencode/oficina-multiversao/relatorio-adversarial.md`) apontou 2 importantes (README
+  prometia que só `gradle.properties` bastava, mas o workflow `Mod` fixa JDK 25/Gradle 9.9.4;
+  registro do projeto não atualizado) e 2 sugestões (faltava teste dos JSONs expandidos; teste
+  de versão quebrada usava `1.21.11`, que ordena antes de `26.4.1`); todas aplicadas em
+  `88f2809` (README explica o limite do workflow; registro nesta entrada; `ModResourcesTest`;
+  `26.5.0`; teste de `build_all` com o mesmo módulo `performance` nas duas versões). O revisor
+  conferiu os jars do run `Mod` 52647468455: `fabric.mod.json` de ambos com
+  `>=0.20.1`/`~26.4.1`/`>=25` e mixin com `JAVA_25`.
+- **Não verificado**: criar uma segunda versão real em `versions/` (migração segue não
+  exercitada, P-05); portar mod próprio para outra versão do Minecraft/Java (JDK/Gradle do
+  workflow continuam fixos); suporte simultâneo a duas versões do mesmo mod (fora de escopo;
+  exigiria projeto/pasta por versão).
+
 ### 2026-12-29 — Sessão 10 (mod `simplebutbetter`: auto-reroll com alvo na oferta selecionada)
 
 - **Pedido**: continuar o mod depois da primeira fatia (PR #27 mesclado em `0724f93`); o dono

@@ -34,3 +34,6 @@
 - ADR 0006: `simplebutbetter` auto-reroll com alvo na oferta selecionada (`TradeTarget` 3 modos
   `=`/`≤`/`*`, custos base; `AutoReroll` no cliente a cada 4 ticks, sem teto); três controles na
   coluna direita da tela de troca com tooltips em inglês; servidor/payload intactos.
+- Estrutura multi-versão (Sessão 11): `versions/<mc>/` são independentes e o compositor publica
+  todas em `/v/<mc>/<perfil>/`; alvo dos mods próprios em `mods/<id>/gradle.properties` (o
+  workflow `Mod` fixa JDK 25/Gradle 9.9.4); passo a passo no README.
