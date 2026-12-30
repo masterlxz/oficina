@@ -182,7 +182,7 @@ public final class CheckpointText {
 			return "Switch to \"" + shownName + "\"? It is already at the current Main top, so no side timeline "
 					+ "will be kept." + leaveAndReopen + " Unsaved changes will be discarded.";
 		}
-		if (mainHasCommits) {
+		if (!mainHasCommits) {
 			return "Switch to \"" + shownName + "\"? The current Main top will be kept as a new side timeline."
 					+ leaveAndReopen + " Unsaved changes will be discarded.";
 		}
