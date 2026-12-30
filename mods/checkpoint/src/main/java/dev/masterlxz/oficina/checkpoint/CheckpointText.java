@@ -189,4 +189,12 @@ public final class CheckpointText {
 	public static String renameResult(String newName) {
 		return "Timeline renamed to \"" + truncate(newName == null ? "" : newName, 50) + "\".";
 	}
+
+	public static String screenshotFailed(Throwable error) {
+		String message = error(error);
+		if (!message.endsWith(".")) {
+			message += ".";
+		}
+		return "Checkpoint saved, but the screenshot could not be saved: " + message;
+	}
 }

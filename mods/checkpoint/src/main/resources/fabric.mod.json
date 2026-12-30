@@ -18,6 +18,9 @@
       "dev.masterlxz.oficina.checkpoint.client.CheckpointClient"
     ]
   },
+  "mixins": [
+    "checkpoint.mixins.json"
+  ],
   "depends": {
     "fabricloader": ">=${loader_version}",
     "minecraft": "~${minecraft_version}",

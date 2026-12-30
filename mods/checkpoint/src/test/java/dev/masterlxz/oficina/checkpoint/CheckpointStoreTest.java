@@ -15,9 +15,12 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.zip.CRC32;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -684,6 +687,197 @@ class CheckpointStoreTest {
 	}
 
 	@Test
+	void saveScreenshotStoresPngByCommitHashOutsideTheCommit() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+		byte[] png = pngBytes("pixels");
+
+		store.saveScreenshot(hash, png);
+
+		assertArrayEquals(png, store.readScreenshot(hash).orElseThrow());
+		CheckpointStore.ScreenshotBatch batch = store.readScreenshots(List.of(hash, "f".repeat(40)));
+		assertEquals(1, batch.screenshots().size());
+		assertTrue(batch.errors().isEmpty());
+		assertArrayEquals(png, batch.screenshots().get(hash));
+		Path saved = screenshotFile(hash);
+		assertTrue(Files.isRegularFile(saved));
+		assertFalse(lines(git("ls-files")).stream().anyMatch(path -> path.contains("screenshot")));
+		assertTrue(store.saveCheckpoint("No change").isEmpty());
+		assertEquals(1, store.listCheckpoints().size());
+	}
+
+	@Test
+	void readScreenshotReturnsEmptyWhenMissingOrNotVersionedAndRejectsInvalidHash() throws Exception {
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.readScreenshot("0".repeat(40)).isEmpty());
+		assertFalse(Files.exists(worldDir.resolve(".git")));
+		writeWorldFiles();
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+		assertTrue(store.readScreenshot(hash).isEmpty());
+		assertThrows(IllegalArgumentException.class, () -> store.readScreenshot("../escape"));
+	}
+
+	@Test
+	void saveScreenshotRejectsInvalidHashAndInvalidPng() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+		byte[] png = pngBytes("x");
+
+		for (String bad : List.of("", "../escape", "A".repeat(40), hash.substring(0, 7))) {
+			assertThrows(IllegalArgumentException.class, () -> store.saveScreenshot(bad, png), bad);
+			assertThrows(IllegalArgumentException.class, () -> store.readScreenshot(bad), bad);
+		}
+		assertThrows(IllegalArgumentException.class, () -> store.saveScreenshot(hash, null));
+		IllegalArgumentException notPng = assertThrows(IllegalArgumentException.class,
+				() -> store.saveScreenshot(hash, "not a png".getBytes(StandardCharsets.UTF_8)));
+		assertTrue(notPng.getMessage().contains("PNG"));
+		byte[] tooBig = new byte[CheckpointStore.MAX_SCREENSHOT_BYTES + 1];
+		byte[] pngSignature = pngBytes("");
+		System.arraycopy(pngSignature, 0, tooBig, 0, pngSignature.length);
+		IllegalArgumentException big = assertThrows(IllegalArgumentException.class,
+				() -> store.saveScreenshot(hash, tooBig));
+		assertTrue(big.getMessage().contains("too big"));
+	}
+
+	@Test
+	void pngValidationRequiresHeaderCrcDimensionsAndIend() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+
+		byte[] valid = pngBytes("");
+		assertPngRejected(store, hash, Arrays.copyOf(valid, 8), "PNG");
+		byte[] badIhdr = valid.clone();
+		badIhdr[12] = 'X';
+		assertPngRejected(store, hash, badIhdr, "PNG");
+		byte[] badCrc = valid.clone();
+		badCrc[29] ^= 1;
+		assertPngRejected(store, hash, badCrc, "PNG");
+		assertPngRejected(store, hash, Arrays.copyOf(valid, valid.length - 12), "PNG");
+		byte[] badIendLength = valid.clone();
+		badIendLength[valid.length - 9] = 1;
+		assertPngRejected(store, hash, badIendLength, "PNG");
+		byte[] badIendType = valid.clone();
+		badIendType[valid.length - 8] = 'X';
+		assertPngRejected(store, hash, badIendType, "PNG");
+		byte[] badIendCrc = valid.clone();
+		badIendCrc[valid.length - 1] ^= 1;
+		assertPngRejected(store, hash, badIendCrc, "PNG");
+		byte[] badColorType = valid.clone();
+		badColorType[25] = 1;
+		fixIhdrCrc(badColorType);
+		assertPngRejected(store, hash, badColorType, "PNG");
+		byte[] badColorDepth = valid.clone();
+		badColorDepth[25] = 3;
+		badColorDepth[24] = 16;
+		fixIhdrCrc(badColorDepth);
+		assertPngRejected(store, hash, badColorDepth, "PNG");
+		byte[] badDepth = valid.clone();
+		badDepth[24] = 4;
+		badDepth[25] = 2;
+		fixIhdrCrc(badDepth);
+		assertPngRejected(store, hash, badDepth, "PNG");
+		byte[] badCompression = valid.clone();
+		badCompression[26] = 1;
+		fixIhdrCrc(badCompression);
+		assertPngRejected(store, hash, badCompression, "PNG");
+		byte[] badFilter = valid.clone();
+		badFilter[27] = 1;
+		fixIhdrCrc(badFilter);
+		assertPngRejected(store, hash, badFilter, "PNG");
+		byte[] badInterlace = valid.clone();
+		badInterlace[28] = 2;
+		fixIhdrCrc(badInterlace);
+		assertPngRejected(store, hash, badInterlace, "PNG");
+		assertPngRejected(store, hash, pngBytes(0, 10, new byte[0]), "PNG");
+		assertPngRejected(store, hash, pngBytes(10, 0, new byte[0]), "PNG");
+		assertPngRejected(store, hash, pngBytes(-1, 10, new byte[0]), "PNG");
+		assertPngRejected(store, hash, pngBytes(20000, 20000, new byte[0]), "too big");
+		assertPngRejected(store, hash, pngBytes(10000, 10000, new byte[0]), "too big");
+		assertPngRejected(store, hash, pngBytes(16385, 1, new byte[0]), "too big");
+		assertPngRejected(store, hash, pngBytes(16384, 1025, new byte[0]), "too big");
+		assertTrue(store.readScreenshot(hash).isEmpty());
+		byte[] grayscale1 = valid.clone();
+		grayscale1[24] = 1;
+		grayscale1[25] = 0;
+		fixIhdrCrc(grayscale1);
+		store.saveScreenshot(hash, grayscale1);
+		assertArrayEquals(grayscale1, store.readScreenshot(hash).orElseThrow());
+		store.saveScreenshot(hash, pngBytes(4096, 4096, new byte[0]));
+		assertTrue(store.readScreenshot(hash).isPresent());
+		store.saveScreenshot(hash, pngBytes(16384, 1024, new byte[0]));
+		assertTrue(store.readScreenshot(hash).isPresent());
+	}
+
+	@Test
+	void readScreenshotsIsolatesInvalidFilesInTheBatch() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String good = store.saveCheckpoint("Good").orElseThrow();
+		store.saveScreenshot(good, pngBytes("good"));
+		write(worldDir.resolve("level.dat"), "changed world");
+		String bad = store.saveCheckpoint("Bad").orElseThrow();
+		write(screenshotFile(bad), "not a png");
+
+		CheckpointStore.ScreenshotBatch batch = store.readScreenshots(List.of(bad, good));
+
+		assertEquals(1, batch.screenshots().size());
+		assertEquals(1, batch.errors().size());
+		assertTrue(batch.screenshots().containsKey(good));
+		assertArrayEquals(pngBytes("good"), batch.screenshots().get(good));
+		assertFalse(batch.screenshots().containsKey(bad));
+		assertTrue(batch.errors().containsKey(bad));
+		assertFalse(batch.errors().containsKey(good));
+	}
+
+	@Test
+	void saveAndReadScreenshotRejectNonNormalOrInvalidStoredFiles() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+		Path target = screenshotFile(hash);
+		Files.createDirectories(target);
+		IllegalArgumentException dir = assertThrows(IllegalArgumentException.class,
+				() -> store.saveScreenshot(hash, pngBytes("x")));
+		assertTrue(dir.getMessage().contains("screenshot"));
+		IllegalArgumentException readDir = assertThrows(IllegalArgumentException.class,
+				() -> store.readScreenshot(hash));
+		assertTrue(readDir.getMessage().contains("screenshot"));
+		Files.delete(target);
+		Files.createDirectories(target.getParent());
+		write(target, "not a png");
+		IllegalArgumentException stored = assertThrows(IllegalArgumentException.class,
+				() -> store.readScreenshot(hash));
+		assertTrue(stored.getMessage().contains("PNG"));
+		Files.delete(target);
+		Path outside = root.resolve("outside.png");
+		write(outside, "outside");
+		Files.createSymbolicLink(target, outside);
+		IllegalArgumentException symlinkRead = assertThrows(IllegalArgumentException.class,
+				() -> store.readScreenshot(hash));
+		assertTrue(symlinkRead.getMessage().contains("symlink"));
+		IllegalArgumentException symlinkSave = assertThrows(IllegalArgumentException.class,
+				() -> store.saveScreenshot(hash, pngBytes("x")));
+		assertTrue(symlinkSave.getMessage().contains("symlink"));
+		Files.delete(target);
+		Path temp = target.resolveSibling(hash + ".png.tmp");
+		Files.createSymbolicLink(temp, outside);
+		IllegalArgumentException symlinkTemp = assertThrows(IllegalArgumentException.class,
+				() -> store.saveScreenshot(hash, pngBytes("x")));
+		assertTrue(symlinkTemp.getMessage().contains("symlink"));
+		Files.delete(temp);
+		byte[] tooBig = new byte[CheckpointStore.MAX_SCREENSHOT_BYTES + 1];
+		byte[] pngSignature = pngBytes("");
+		System.arraycopy(pngSignature, 0, tooBig, 0, pngSignature.length);
+		Files.write(target, tooBig);
+		IllegalArgumentException big = assertThrows(IllegalArgumentException.class,
+				() -> store.readScreenshot(hash));
+		assertTrue(big.getMessage().contains("too big"));
+	}
+
+	@Test
 	void invalidNamesAreRejectedBeforeCreatingRepo() {
 		List<String> invalidNames = List.of("", "   ", "one\nline", "one\tline", "x".repeat(CheckpointStore.MAX_NAME_LENGTH + 1));
 		for (String name : invalidNames) {
@@ -691,6 +885,59 @@ class CheckpointStoreTest {
 			assertThrows(IllegalArgumentException.class, () -> store.saveCheckpoint(name), "name should fail: " + name);
 			assertFalse(Files.exists(worldDir.resolve(".git")), "should not create .git for invalid name: " + name);
 		}
+	}
+
+	private Path screenshotFile(String hash) {
+		return worldDir.resolve(".git").resolve("checkpoint-meta").resolve("screenshots").resolve(hash + ".png");
+	}
+
+	private static void assertPngRejected(CheckpointStore store, String hash, byte[] png, String messagePart) {
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+				() -> store.saveScreenshot(hash, png));
+		assertTrue(error.getMessage().contains(messagePart), error.getMessage());
+	}
+
+	private static byte[] pngBytes(String payload) {
+		return pngBytes(64, 36, payload.getBytes(StandardCharsets.UTF_8));
+	}
+
+	private static byte[] pngBytes(int width, int height, byte[] payload) {
+		byte[] signature = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+		byte[] png = new byte[signature.length + 25 + payload.length + 12];
+		System.arraycopy(signature, 0, png, 0, signature.length);
+		writeInt(png, 8, 13);
+		png[12] = 'I';
+		png[13] = 'H';
+		png[14] = 'D';
+		png[15] = 'R';
+		writeInt(png, 16, width);
+		writeInt(png, 20, height);
+		png[24] = 8;
+		png[25] = 2;
+		CRC32 crc = new CRC32();
+		crc.update(png, 12, 17);
+		writeInt(png, 29, (int) crc.getValue());
+		System.arraycopy(payload, 0, png, 33, payload.length);
+		int iend = 33 + payload.length;
+		png[iend + 4] = 'I';
+		png[iend + 5] = 'E';
+		png[iend + 6] = 'N';
+		png[iend + 7] = 'D';
+		writeInt(png, iend + 8, 0xAE426082);
+		return png;
+	}
+
+	private static void fixIhdrCrc(byte[] png) {
+		CRC32 crc = new CRC32();
+		crc.update(png, 12, 17);
+		writeInt(png, 29, (int) crc.getValue());
+	}
+
+	private static void writeInt(byte[] data, int offset, int value) {
+		data[offset] = (byte) (value >>> 24);
+		data[offset + 1] = (byte) (value >>> 16);
+		data[offset + 2] = (byte) (value >>> 8);
+		data[offset + 3] = (byte) value;
 	}
 
 	private void writeWorldFiles() throws IOException {

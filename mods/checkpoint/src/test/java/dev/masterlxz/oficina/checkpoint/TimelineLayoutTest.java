@@ -4,6 +4,7 @@ import dev.masterlxz.oficina.checkpoint.client.TimelineLayout;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TimelineLayoutTest {
@@ -134,6 +135,25 @@ class TimelineLayoutTest {
 		assertEquals(-1, TimelineLayout.tabHitTest(width, 5, 1, 119, 60));
 		assertEquals(0, TimelineLayout.tabHitTest(width, count, -5, 24, 60));
 		assertEquals(8, TimelineLayout.tabHitTest(width, count, 99, 24, 60));
+	}
+
+	@Test
+	void thumbnailFitsInsideCardAndShortensTextArea() {
+		assertEquals(32, TimelineLayout.THUMB_WIDTH);
+		assertEquals(18, TimelineLayout.THUMB_HEIGHT);
+		assertEquals(375, TimelineLayout.thumbnailX(427));
+		assertTrue(TimelineLayout.fitsThumbnail(427));
+		assertFalse(TimelineLayout.fitsThumbnail(40));
+		assertFalse(TimelineLayout.fitsThumbnail(139));
+		assertTrue(TimelineLayout.fitsThumbnail(140));
+		assertTrue(TimelineLayout.CARD_LEFT + TimelineLayout.TEXT_LEFT_PADDING
+				+ TimelineLayout.textMaxWidth(140, true)
+				<= TimelineLayout.thumbnailX(140) - TimelineLayout.THUMB_GAP);
+		assertEquals(87, TimelineLayout.thumbnailY(0));
+		assertEquals(115, TimelineLayout.thumbnailY(1));
+		assertEquals(339, TimelineLayout.textMaxWidth(427, false));
+		assertEquals(299, TimelineLayout.textMaxWidth(427, true));
+		assertEquals(20, TimelineLayout.textMaxWidth(40, true));
 	}
 
 	@Test
