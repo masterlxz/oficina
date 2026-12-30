@@ -9,8 +9,10 @@ GitHub Pages e sincronizado automaticamente pelo **Prism Launcher** antes de cad
 
 O repositório guarda só o nosso conteúdo (listas de mods, configs e, quando houver, texturas).
 Mods, resource packs e shader packs de terceiros não são copiados para cá: cada `.pw.toml`
-referencia o arquivo oficial no Modrinth com URL e hash. Este repositório é licenciado em MIT
-(`LICENSE`); cada um mantém a própria licença.
+referencia o arquivo oficial no Modrinth com URL e hash. Os mods próprios (`checkpoint` e
+`simplebutbetter`) são compilados no CI e os jars são publicados pelo próprio pack no Pages;
+nenhum `.jar` é rastreado no repositório. Este repositório é licenciado em MIT (`LICENSE`); cada
+um mantém a própria licença.
 
 - Estado do projeto: [`project/OVERVIEW.md`](project/OVERVIEW.md)
 - Decisões: [`project/adr/`](project/adr/)
@@ -61,8 +63,11 @@ Pré-requisitos: Java 25 (o Minecraft 26.4.1 exige Java 25) e Prism Launcher 12 
    ```
 
 4. **Java e memória:** em *Settings* → *Java*, selecione Java 25 e reserve 4–6 GB de memória.
-5. **Launch.** Na primeira abertura o instalador baixa os mods; nas seguintes ele sincroniza só
-   o que mudou. Para trocar de perfil ou versão do Minecraft, mude só a URL do comando.
+5. **Launch.** Na primeira abertura o instalador baixa os mods (inclusive os nossos `checkpoint`
+   e `simplebutbetter`); nas seguintes ele sincroniza só o que mudou. Para trocar de perfil ou
+   versão do Minecraft, mude só a URL do comando. Se a instância já tiver jars antigos de
+   `checkpoint`/`simplebutbetter` copiados à mão em `minecraft/mods/`, apague-os antes do primeiro
+   sync para não sobrar uma versão antiga ao lado da nova.
 
 ### Se o jogo não abrir
 
@@ -97,17 +102,17 @@ validando tudo:
   livre de item/preço) e não há teto de tentativas.
 
 Os controles ficam em coluna à direita da tela de troca (20x20); botões só com símbolos, sem
-keybind/config/mensagens, com tooltips literais em inglês. Ainda não é baixado pelo pack: o jar
-sai como artefato `simplebutbetter-jar` do workflow `Mod` e é copiado à mão para
-`minecraft/mods/` da instância (junto do `checkpoint-*.jar` e do Fabric API). Testes no Prism
-estão registrados como P-12 (primeira fatia) e P-13 (auto-reroll) em `project/PENDING.md`.
+keybind/config/mensagens, com tooltips literais em inglês. O jar é baixado e atualizado pelo
+pack no Pages, junto dos mods de terceiros; o workflow `Pack` também o publica como artefato
+`simplebutbetter-jar` (para servidor/instalação manual). Testes no Prism estão registrados como
+P-12 (primeira fatia) e P-13 (auto-reroll) em `project/PENDING.md`.
 
 ## Mod próprio: Checkpoints
 
 O mod `checkpoint` (`mods/checkpoint/`) guarda checkpoints nomeados do mundo usando o Git por
-baixo, com interface em inglês. Ele ainda não é baixado pelo pack: por enquanto o jar sai como
-artefato do workflow `Mod` (`checkpoint-jar`) e é copiado à mão para `minecraft/mods/` da
-instância no Prism. Requer `git` instalado no `PATH` do Minecraft.
+baixo, com interface em inglês. O jar é baixado e atualizado pelo pack no Pages, junto dos mods
+de terceiros; o workflow `Pack` também o publica como artefato `checkpoint-jar` para o servidor
+dedicado/instalação manual. Requer `git` instalado no `PATH` do Minecraft.
 
 - **Na tela inicial:** botão **Checkpoints** (canto superior esquerdo) → escolha o mundo → linha
   do tempo vertical, com o checkpoint mais novo no topo marcado como **Current**. Clique num
@@ -131,8 +136,8 @@ instância no Prism. Requer `git` instalado no `PATH` do Minecraft.
   (`versoes`) continuam abrindo: o marcador e a pasta de hooks antigos são aceitos.
 
 Para gerar o jar localmente (precisa de Java 25 e Gradle 9.9, ou use o CI):
-`cd mods/checkpoint && gradle build` (o CI roda os testes com `gradle build` e publica o
-artefato `checkpoint-jar`).
+`cd mods/checkpoint && gradle build` (o workflow `Pack` roda os testes com `gradle build`,
+publica o artefato `checkpoint-jar` e inclui o jar no pack).
 
 ### No servidor dedicado (Fabric/Crafty)
 
@@ -141,8 +146,10 @@ etapa o gerenciamento no servidor é pelos comandos do chat; a tela remota no cl
 Etapa 2.
 
 1. Instale **Fabric 26.4.1 + Fabric API** no servidor.
-2. Coloque `checkpoint-<versao>.jar` e `fabric-api-<versao>.jar` na pasta `mods/` da instância
-   do servidor no Crafty (File Manager ou SSH) e reinicie.
+2. Coloque `checkpoint-<versao>.jar` (baixe do Pages em
+   `https://masterlxz.github.io/oficina/v/26.4.1/padrao/mods/checkpoint-<versao>.jar` ou do
+   artefato `checkpoint-jar` do workflow `Pack`) e `fabric-api-<versao>.jar` na pasta `mods/` da
+   instância do servidor no Crafty (File Manager ou SSH) e reinicie.
 3. Instale **`git`** na máquina (ou no container) que roda o servidor; ele precisa estar no
    `PATH` do processo. No console deve aparecer `Oficina — Checkpoints loaded`.
 4. No chat do servidor (só jogador com **cheats/op**, nível de permissão gamemaster ou maior):
@@ -213,8 +220,9 @@ Regras de módulo:
   resource pack e escolher o shader no Iris é manual no jogo. Deixe todos os packs de ajuste
   (Fancy Items+, Fancy Glint+, Isometric Cubic Sun & Moon, Low Fire, Low Shield) acima do
   Faithful, com Fancy Items+ acima de Fancy Glint+.
-- **Montar localmente:** `python3 tools/compose.py build-all --packwiz <caminho-do-packwiz> --out _site`
-  (Python 3.11+; o CI constrói o packwiz num commit fixado).
+- **Montar localmente:** compile os mods próprios (`cd mods/<id> && gradle build`) e rode
+  `python3 tools/compose.py build-all --packwiz <caminho-do-packwiz> --out _site --mod-jar checkpoint=mods/checkpoint/build/libs/checkpoint-<versao>.jar --mod-jar simplebutbetter=mods/simplebutbetter/build/libs/simplebutbetter-<versao>.jar`
+  (Python 3.11+; o CI constrói o packwiz num commit fixado e passa os jars que ele compilou).
 - **Testes:** rodam no CI (`Pack`, job `test`) e localmente com
   `python3 -m unittest discover -s tools/tests -v`.
 - **Publicação:** push/merge na `main` dispara o workflow `Pack`, que testa, monta o site
@@ -246,13 +254,15 @@ feito em um módulo só em uma versão não aparece nas outras.
 
 ### Mods próprios (`mods/<id>/`)
 
-Cada mod próprio é um projeto Gradle independente, fora do pack/Pages, com um alvo único de
-Minecraft declarado em `mods/<id>/gradle.properties`: `minecraft_version`, `loader_version`,
-`loom_version`, `fabric_api_version` e `java_version`. O build usa esses valores e os expande
-em `fabric.mod.json` (`depends`) e no `compatibilityLevel` do mixin; não repita o número da
-versão nos JSONs. Para portar um mod a outra versão do Minecraft, edite esse arquivo e, se a
-API mudou, o código Java. Atenção ao CI: o workflow `Mod` fixa hoje JDK 25 e Gradle 9.9.4 em
-`.github/workflows/mod.yml`; para `java_version` maior que 25 (ou um `loom_version` que peça
+Cada mod próprio é um projeto Gradle independente, com um alvo único de Minecraft declarado em
+`mods/<id>/gradle.properties`: `minecraft_version`, `loader_version`, `loom_version`,
+`fabric_api_version` e `java_version`. O build usa esses valores e os expande em
+`fabric.mod.json` (`depends`) e no `compatibilityLevel` do mixin; não repita o número da versão
+nos JSONs. O workflow `Pack` compila os dois mods, valida o `id`/versão/nome do jar e inclui
+`mods/<id>-<versao>.jar` no pack só na versão cujo `minecraft_version` casa (o jar não é
+rastreado no repo). Para portar um mod a outra versão do Minecraft, edite esse arquivo e, se a
+API mudou, o código Java. Atenção ao CI: o workflow `Pack` fixa hoje JDK 25 e Gradle 9.9.4 em
+`.github/workflows/pack.yml`; para `java_version` maior que 25 (ou um `loom_version` que peça
 outro Gradle), é preciso atualizar o workflow também (mudança de CI precisa de aprovação do
 dono). Duas versões do mesmo mod coexistindo exigiriam um projeto/pasta separado por versão —
 decisão a tomar quando houver demanda.
