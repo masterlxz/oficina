@@ -119,7 +119,7 @@ public final class TimelineUiState {
 	}
 
 	public boolean canGoBack() {
-		return viewingMain() && selected >= 0 && confirm == Confirm.NONE;
+		return viewingMain() && confirm == Confirm.NONE;
 	}
 
 	public boolean canDelete() {
