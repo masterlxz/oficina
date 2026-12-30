@@ -124,8 +124,6 @@ public final class RemoteRequestRegistry {
 	}
 
 	public void cancel(int requestId) {
-		pending.remove(requestId);
-		assembler.cancel(requestId);
 	}
 
 	public void expire() {
