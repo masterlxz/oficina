@@ -232,9 +232,11 @@ Minecraft declarado em `mods/<id>/gradle.properties`: `minecraft_version`, `load
 `loom_version`, `fabric_api_version` e `java_version`. O build usa esses valores e os expande
 em `fabric.mod.json` (`depends`) e no `compatibilityLevel` do mixin; não repita o número da
 versão nos JSONs. Para portar um mod a outra versão do Minecraft, edite esse arquivo e, se a
-API mudou, o código Java; o workflow `Mod` continua testando e compilando só o alvo declarado.
-Duas versões do mesmo mod coexistindo exigiriam um projeto/pasta separado por versão — decisão
-a tomar quando houver demanda.
+API mudou, o código Java. Atenção ao CI: o workflow `Mod` fixa hoje JDK 25 e Gradle 9.9.4 em
+`.github/workflows/mod.yml`; para `java_version` maior que 25 (ou um `loom_version` que peça
+outro Gradle), é preciso atualizar o workflow também (mudança de CI precisa de aprovação do
+dono). Duas versões do mesmo mod coexistindo exigiriam um projeto/pasta separado por versão —
+decisão a tomar quando houver demanda.
 
 ## Licença e créditos
 

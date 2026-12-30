@@ -550,15 +550,15 @@ class ValidateAllTests(ComposeTestCase):
         self.assertIn("1.21.11/core+performance", checks)
         self.assertIn("1.21.11/profile:padrao", checks)
 
-    def test_validate_all_catches_broken_module_in_second_version(self) -> None:
-        other = self.make_version("1.21.11", fabric="0.16.10")
+    def test_validate_all_catches_broken_module_in_later_version(self) -> None:
+        other = self.make_version("26.5.0", fabric="0.16.10")
         self.write(
             other / "modules" / "qol" / "mods" / "bad.pw.toml",
             mod_toml(url="http://cdn.modrinth.com/data/abc/x.jar"),
         )
         with self.assertRaises(compose.ComposeError) as ctx:
             compose.validate_all(self.root)
-        self.assertIn("1.21.11", str(ctx.exception))
+        self.assertIn("26.5.0", str(ctx.exception))
         self.assertIn("https", str(ctx.exception).lower())
 
     def test_validate_all_catches_broken_module_outside_profile(self) -> None:
@@ -785,10 +785,10 @@ class BuildTests(ComposeTestCase):
 
     def test_build_all_publishes_each_version_separately(self) -> None:
         fake = self.make_fake_packwiz()
-        other = self.make_version("1.21.11", modules=["qol"], fabric="0.16.10")
+        other = self.make_version("1.21.11", modules=["performance"], fabric="0.16.10")
         self.write(
-            other / "modules" / "qol" / "mods" / "jade.pw.toml",
-            mod_toml(name="Jade", filename="jade-1.21.jar", mod_id="jade"),
+            other / "modules" / "performance" / "mods" / "sodium.pw.toml",
+            mod_toml(name="Sodium", filename="sodium-1.21.jar", mod_id="sodium"),
         )
         self.write(other / "core" / "config" / "base.toml", "y = 2\n")
         built = compose.build_all(self.root, str(fake), self.root / "_site")
@@ -801,10 +801,11 @@ class BuildTests(ComposeTestCase):
         v2 = base / "1.21.11" / "padrao"
         self.assertIn('minecraft = "26.4.1"', (v1 / "pack.toml").read_text(encoding="utf-8"))
         self.assertIn('minecraft = "1.21.11"', (v2 / "pack.toml").read_text(encoding="utf-8"))
-        self.assertTrue((v1 / "mods" / "sodium.pw.toml").is_file())
-        self.assertFalse((v1 / "mods" / "jade.pw.toml").exists())
-        self.assertTrue((v2 / "mods" / "jade.pw.toml").is_file())
-        self.assertFalse((v2 / "mods" / "sodium.pw.toml").exists())
+        v1_mod = (v1 / "mods" / "sodium.pw.toml").read_text(encoding="utf-8")
+        v2_mod = (v2 / "mods" / "sodium.pw.toml").read_text(encoding="utf-8")
+        self.assertIn('filename = "sodium.jar"', v1_mod)
+        self.assertNotIn("sodium-1.21.jar", v1_mod)
+        self.assertIn('filename = "sodium-1.21.jar"', v2_mod)
         self.assertEqual((v1 / "config" / "base.toml").read_text(encoding="utf-8"), "x = 1\n")
         self.assertEqual((v2 / "config" / "base.toml").read_text(encoding="utf-8"), "y = 2\n")
 
