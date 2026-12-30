@@ -105,7 +105,6 @@ public final class RemoteProtocol {
 		}
 		Kind kind = Kind.fromId((byte) in.readByte());
 		String argument = in.readString(MAX_STRING_BYTES);
-		in.requireEnd();
 		return new Request(kind, argument);
 	}
 
