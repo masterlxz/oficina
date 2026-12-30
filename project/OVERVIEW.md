@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-29 (Sessão 12)
+> Última atualização: 2026-12-29 (Sessão 13)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -29,7 +29,10 @@ em P-05. Na Sessão 12 entrou o módulo `visual` no perfil `padrao`: resource pa
 pack referenciados por `.pw.toml` no Modrinth (resourcepacks/shaderpacks aceitos pelo
 compositor, ADR 0007), Faithful 64x, Isometric Cubic Sun & Moon, Low Fire, Low Shield, Fancy
 Items+/Fancy Glint+, Iris, LambDynamicLights e TrueLightFX Lite; Sodium subiu para o `core/`
-porque o Iris exige; ativação/ordem manual e FPS no Prism ficam em P-14.**
+porque o Iris exige; ativação/ordem manual e FPS no Prism ficam em P-14. Na Sessão 13 os mods
+próprios `checkpoint` e `simplebutbetter` passaram a ser compilados pelo workflow `Pack` e
+entregues como arquivos soltos do próprio pack no Pages (ADR 0008); o `mod.yml` foi absorvido
+pelo `Pack` e o primeiro sync no Prism ficou em P-15.**
 
 ## O que é
 
@@ -61,10 +64,10 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
   `saves/<mundo>/.git`, sem branches; comandos `/checkpoint save <nome>`/`list`/`help`, linha
   do tempo vertical nas telas (tela inicial e menu de pausa; mais recente no topo, seleção por
   clique, `Current`) e restore com o mundo fechado (salva o estado atual antes como
-  checkpoint e registra a volta como checkpoint novo); interface e código em inglês; o jar sai
-  como artefato do workflow `Mod` (`checkpoint-jar`) e é copiado à mão para a instância no
-  Prism ou no Crafty. Mundos com `.git` da versão anterior (`versoes`) continuam abrindo. Falta
-  exercitar a tela nova no jogo real (P-06).
+  checkpoint e registra a volta como checkpoint novo); interface e código em inglês; o jar é
+  compilado pelo workflow `Pack`, baixado pelo pack no Pages e também sai como artefato
+  `checkpoint-jar` para o servidor dedicado/Crafty. Mundos com `.git` da versão anterior
+  (`versoes`) continuam abrindo. Falta exercitar a tela nova no jogo real (P-06).
 - **Mod próprio `simplebutbetter` (ADR 0005, ADR 0006):** `mods/simplebutbetter/`, Fabric
   26.4.1/Java 25; três botões 20x20 na coluna direita da tela de troca (`⇄` manual, modo
   `=`/`≤`/`*`, auto `▶`/`■`, tooltips literais em inglês, sem keybind/config/mensagens). Rerola
@@ -73,8 +76,8 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
   esconde os controles quando travado e valida tudo no servidor. O auto-reroll usa como alvo o
   snapshot da oferta selecionada (3 modos, custos base), repete o payload vazio a cada 4 ticks
   do cliente e para ao casar/travar/fechar; sem teto e sem campo livre de item/preço (alvo
-  possível por construção). Jar artefato `simplebutbetter-jar` do workflow `Mod`, copiado à mão;
-  não entra no pack/Pages agora.
+  possível por construção). O jar é compilado pelo workflow `Pack`, vai pelo pack no Pages e
+  também sai como artefato `simplebutbetter-jar`.
 - **Servidor dedicado (ADR 0004, Etapa 1):** `environment: "*"` no mesmo jar; no servidor
   Fabric o comando `/checkpoint save|list|restore` roda sobre o mundo do servidor e exige
   cheats/op (`Permissions.COMMANDS_GAMEMASTER`); `restore` agenda um `PendingRestore` fora do
@@ -95,5 +98,5 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
 ## Fora de escopo agora
 
 `.mrpack`, zip pronto de instância Prism, texturas próprias (resource pack nosso como pasta), outras versões do
-Minecraft; entregar o jar do `checkpoint` pelo pack ou Modrinth; restaurar direto pelo menu de
+Minecraft; publicar os mods próprios no Modrinth; restaurar direto pelo menu de
 pausa sem sair do mundo; hospedagem gerenciada/outro loader.

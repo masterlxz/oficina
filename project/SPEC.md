@@ -14,7 +14,9 @@ abertura; pedidos de mudança são feitos pelo chat e viram edições no reposit
 2. Alvo atual: Minecraft 26.4.1 + Fabric 0.20.1. Versões futuras do Minecraft convivem em
    `versions/<versao>/`, cada uma com URL própria no Pages.
 3. Distribuição por packwiz: `.pw.toml` referencia arquivos oficiais no Modrinth (`cdn.modrinth.com`)
-   com hash; nenhum jar de mod de terceiro entra no repositório ou no Pages.
+   com hash; nenhum jar de mod de terceiro entra no repositório ou no Pages. Os jars dos mods
+   próprios são compilados no CI, não são rastreados no repo e entram no pack gerado (Pages)
+   como arquivos soltos `mods/<id>-<versao>.jar`.
 4. Atualização no Prism por `packwiz-installer-bootstrap` no comando de pré-lançamento, apontando
    para `https://masterlxz.github.io/oficina/v/<versao>/<perfil>/pack.toml`.
 5. Módulos são unidades verificáveis: só subpastas `mods/`, `config/`, `resourcepacks/`,
@@ -27,26 +29,30 @@ abertura; pedidos de mudança são feitos pelo chat e viram edições no reposit
    `id-token: write`), só na `main`; actions e fonte do packwiz fixadas; `guard` obrigatório pela
    ruleset.
 8. Mods próprios em Java vivem em `mods/<id>/` no mesmo repositório (ADR 0002, ADR 0003,
-   ADR 0004, ADR 0005). O primeiro é `mods/checkpoint/` (Fabric 26.4.1, Java 25), interface em inglês e
-   linha do tempo vertical, testado e compilado pelo workflow `Mod`; o mesmo jar funciona em
-   cliente e servidor dedicado Fabric: `/checkpoint save|list` e, só no dedicado, `restore`
-   (restrito a cheats/op; o pending restore é aplicado na parada graciosa do servidor, no
-   `SERVER_STOPPED`, e o start seguinte lê o mundo restaurado). O segundo é
+   ADR 0004, ADR 0005, ADR 0008). O primeiro é `mods/checkpoint/` (Fabric 26.4.1, Java 25),
+   interface em inglês e linha do tempo vertical, testado e compilado pelo workflow `Pack`; o
+   mesmo jar funciona em cliente e servidor dedicado Fabric: `/checkpoint save|list` e, só no
+   dedicado, `restore` (restrito a cheats/op; o pending restore é aplicado na parada graciosa do
+   servidor, no `SERVER_STOPPED`, e o start seguinte lê o mundo restaurado). O segundo é
    `mods/simplebutbetter/` (Fabric 26.4.1, Java 25): botão-símbolo `⇄` na tela de troca para
    rerolar ofertas vanilhas de villager/wandering trader antes da primeira troca, mais os
    controles de modo (`=`/`≤`/`*`) e auto-reroll (`▶`/`■`) com alvo na oferta selecionada (ADR
    0006; sem quebrar bancada, some quando travado, tooltips literais em inglês, sem keybind/
-   config/mensagens). Cada mod sai como artefato do CI (`checkpoint-jar`, `simplebutbetter-jar`) e, por
-   enquanto, é copiado à mão para `mods/` da instância no Prism ou no Crafty. O pack/Pages
-   continua só com `.pw.toml` de `cdn.modrinth.com` até uma etapa própria decidir a distribuição
-   dos mods.
+   config/mensagens). O workflow `Pack` compila os dois mods, publica os artefatos
+   (`checkpoint-jar`, `simplebutbetter-jar`) e passa `--mod-jar <id>=<caminho>` ao compositor,
+   que valida o jar (`zip`, `fabric.mod.json` com `id` igual à pasta e `version` igual a
+   `mod_version` de `gradle.properties`, nome `<id>-<versao>.jar`, teto de tamanho/entradas,
+   hash conferido) e o inclui como arquivo solto `mods/<id>-<versao>.jar`
+   no pack, só na versão cujo `minecraft_version` de `mods/<id>/gradle.properties` casa. O jar
+   não é rastreado no repo; o Prism o baixa junto dos mods de terceiros, e o jar do servidor
+   dedicado continua disponível no Pages/artefato.
 
 ## Fora de escopo agora
 
 - `.mrpack`, zip de instância Prism, resource packs/texturas nossos, CurseForge, outras versões
   do Minecraft além de 26.4.1, hospedagem gerenciada/outro loader.
-- Entregar o jar do `checkpoint` pelo pack/Pages ou publicar no Modrinth (por ora, artefato do
-  CI copiado à mão para Prism/Crafty).
+- Publicar os mods próprios no Modrinth (os jars próprios já saem pelo pack/Pages; o artefato do
+  CI continua disponível para o servidor/instalação manual).
 - Tela remota no cliente via rede (Etapa 2; ADR 0004) e restore ao vivo sem restart.
 - Pausa de saves automáticos via mixin, compactação/`git gc` e recuperação automática de
   `.git/index.lock` antigo (decisões em P-07); restaurar direto do menu de pausa.
@@ -70,6 +76,8 @@ abertura; pedidos de mudança são feitos pelo chat e viram edições no reposit
   existentes.
 - **Mod próprio:** o alvo (Minecraft, loader, Loom, Fabric API e Java) fica em
   `mods/<id>/gradle.properties` e é expandido em `fabric.mod.json`/mixin no build. O workflow
-  `Mod` fixa hoje JDK 25 e Gradle 9.9.4 em `.github/workflows/mod.yml`; `java_version` maior
+  `Pack` fixa hoje JDK 25 e Gradle 9.9.4 em `.github/workflows/pack.yml`; `java_version` maior
   que 25 ou um `loom_version` que peça outro Gradle exige atualizar o workflow (com aprovação
-  do dono).
+  do dono). O jar entra no pack por `--mod-jar <id>=<caminho>`; sem `--mod-jar` para cada
+  `mods/<id>/`, `build-all` falha, e o jar só é incluído na versão cujo `minecraft_version`
+  casa (alvo sem `versions/<mc>` falha).

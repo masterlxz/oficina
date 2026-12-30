@@ -1,8 +1,8 @@
 name: Pack
 
-# Testa o compositor, monta o site do pack com packwiz (commit fixado) e
-# publica no GitHub Pages só na main. O job de teste não escreve no Pages;
-# o deploy é um job separado com pages: write e id-token: write.
+# Testa o compositor, compila os mods próprios (os jars entram no pack), monta o site
+# com packwiz (commit fixado) e publica no GitHub Pages só na main. O job de teste não
+# escreve no Pages; o deploy é um job separado com pages: write e id-token: write.
 on:
   pull_request:
   push:
@@ -17,9 +17,49 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  test:
+  mods:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        mod: [checkpoint, simplebutbetter]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Java 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-version: '9.9.4'
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Test and build the mod
+        working-directory: mods/${{ matrix.mod }}
+        run: gradle --no-daemon --stacktrace build
+
+      - name: Upload mod jar
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.mod }}-jar
+          path: mods/${{ matrix.mod }}/build/libs/${{ matrix.mod }}-*.jar
+          if-no-files-found: error
+          retention-days: 7
+
+  test:
+    needs: mods
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -41,19 +81,57 @@ jobs:
         run: |
           jars=$(git ls-files | LC_ALL=C grep -iE '\.jar$' || true)
           if [ -n "$jars" ]; then
-            echo "::error::Jar de terceiro não pode ser rastreado no repo:"
+            echo "::error::Jar de mod não pode ser rastreado no repo:"
             echo "$jars"
             exit 1
           fi
+
+      - name: Baixar jar do checkpoint
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: checkpoint-jar
+          path: _jars/checkpoint
+
+      - name: Baixar jar do simplebutbetter
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: simplebutbetter-jar
+          path: _jars/simplebutbetter
 
       - name: Testes do compositor
         run: python3 -m unittest discover -s tools/tests -v
 
       - name: Montar site (1)
-        run: python3 tools/compose.py build-all --packwiz "$(go env GOPATH)/bin/packwiz" --out _site
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          checkpoint_jars=(_jars/checkpoint/checkpoint-*.jar)
+          simplebutbetter_jars=(_jars/simplebutbetter/simplebutbetter-*.jar)
+          if [ "${#checkpoint_jars[@]}" -ne 1 ] || [ "${#simplebutbetter_jars[@]}" -ne 1 ]; then
+            echo "::error::esperado exatamente um jar por mod em _jars"
+            printf 'checkpoint: %s\n' "${checkpoint_jars[@]}"
+            printf 'simplebutbetter: %s\n' "${simplebutbetter_jars[@]}"
+            exit 1
+          fi
+          python3 tools/compose.py build-all --packwiz "$(go env GOPATH)/bin/packwiz" --out _site \
+            --mod-jar "checkpoint=${checkpoint_jars[0]}" \
+            --mod-jar "simplebutbetter=${simplebutbetter_jars[0]}"
 
       - name: Montar site (2) para conferir determinismo
-        run: python3 tools/compose.py build-all --packwiz "$(go env GOPATH)/bin/packwiz" --out _site2
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          checkpoint_jars=(_jars/checkpoint/checkpoint-*.jar)
+          simplebutbetter_jars=(_jars/simplebutbetter/simplebutbetter-*.jar)
+          if [ "${#checkpoint_jars[@]}" -ne 1 ] || [ "${#simplebutbetter_jars[@]}" -ne 1 ]; then
+            echo "::error::esperado exatamente um jar por mod em _jars"
+            printf 'checkpoint: %s\n' "${checkpoint_jars[@]}"
+            printf 'simplebutbetter: %s\n' "${simplebutbetter_jars[@]}"
+            exit 1
+          fi
+          python3 tools/compose.py build-all --packwiz "$(go env GOPATH)/bin/packwiz" --out _site2 \
+            --mod-jar "checkpoint=${checkpoint_jars[0]}" \
+            --mod-jar "simplebutbetter=${simplebutbetter_jars[0]}"
 
       - name: Conferir determinismo
         run: diff -ru _site _site2

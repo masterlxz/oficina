@@ -30,14 +30,20 @@
   Etapa 2.
 - ADR 0005: mod `simplebutbetter` (`mods/simplebutbetter/`), interface mínima com botão-símbolo
   `⇄` na tela de troca para rerolar ofertas vanilhas de villager/wandering trader antes da
-  primeira troca; some quando travado; jar artefato `simplebutbetter-jar` fora do pack/Pages.
+  primeira troca; some quando travado. A distribuição do jar foi mudada pelo ADR 0008: ele vai
+  pelo pack/Pages; o artefato `simplebutbetter-jar` do Actions continua para servidor/instalação
+  manual.
 - ADR 0006: `simplebutbetter` auto-reroll com alvo na oferta selecionada (`TradeTarget` 3 modos
   `=`/`≤`/`*`, custos base; `AutoReroll` no cliente a cada 4 ticks, sem teto); três controles na
   coluna direita da tela de troca com tooltips em inglês; servidor/payload intactos.
 - Estrutura multi-versão (Sessão 11): `versions/<mc>/` são independentes e o compositor publica
   todas em `/v/<mc>/<perfil>/`; alvo dos mods próprios em `mods/<id>/gradle.properties` (o
-  workflow `Mod` fixa JDK 25/Gradle 9.9.4); passo a passo no README.
+  workflow `Pack` fixa JDK 25/Gradle 9.9.4); passo a passo no README.
 - ADR 0007: módulo `visual` (resource packs e shader packs referenciados por `.pw.toml` no
   Modrinth, `resourcepacks/`/`shaderpacks/` aceitos pelo compositor; Faithful 64x, Isometric
   Cubic Sun & Moon, Low Fire/Low Shield, Fancy Items+/Fancy Glint+, Iris, LambDynamicLights,
   TrueLightFX Lite); Sodium no `core/` porque o Iris exige; ativação/ordem manual (P-14).
+- ADR 0008: mods próprios `checkpoint` e `simplebutbetter` compilados e entregues pelo pack no
+  Pages como `mods/<id>-<versao>.jar` (arquivo solto, sem `.pw.toml`; workflow `Pack` absorve o
+  `Mod`), validados por id/versão/nome e só na versão cujo `minecraft_version` casa; primeiro
+  sync real no Prism em P-15.

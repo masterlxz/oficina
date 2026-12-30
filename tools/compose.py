@@ -1,7 +1,9 @@
 """Monta o pack do oficina a partir dos módulos e roda `packwiz refresh`.
 
-Uso (da raiz do repo):
-    python3 tools/compose.py build-all --packwiz <binario> --out _site
+Uso (da raiz do repo, passando um `--mod-jar` para cada pasta `mods/<id>/`):
+    python3 tools/compose.py build-all --packwiz <binario> --out _site \\
+        --mod-jar checkpoint=mods/checkpoint/build/libs/checkpoint-<versao>.jar \\
+        --mod-jar simplebutbetter=mods/simplebutbetter/build/libs/simplebutbetter-<versao>.jar
 
 Regras de módulo (ver project/SPEC.md e project/adr/0001):
 - `versions/<mc>/core/` é sempre incluído; `modules/<id>/` só com `mods/`, `config/`,
@@ -16,12 +18,16 @@ Regras de módulo (ver project/SPEC.md e project/adr/0001):
   na extensão da pasta (.jar em mods/, .zip em resourcepacks/shaderpacks); qualquer colisão
   de caminho (inclusive destino de metadado), ignorando caixa/Unicode NFC, falha.
 - Depois do `packwiz refresh`, o pack gerado é conferido contra o composto (índice e hash).
+- Jars de mods próprios (`mods/<id>/`) entram por `--mod-jar <id>=<caminho>` e viram
+  arquivos soltos `mods/<id>-<versão>.jar` no pack (sem `.pw.toml`), só na versão cujo
+  `minecraft_version` de `mods/<id>/gradle.properties` casa; cada `mods/<id>/` exige seu jar.
 """
 
 from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -31,6 +37,7 @@ import sys
 import tempfile
 import tomllib
 import unicodedata
+import zipfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -47,6 +54,10 @@ ALLOWED_DOWNLOAD_KEYS = frozenset({"hash-format", "hash", "url"})
 ALLOWED_UPDATE_KEYS = frozenset({"modrinth"})
 ALLOWED_MODRINTH_KEYS = frozenset({"mod-id", "version"})
 OUT_MARKER = ".oficina-site"
+MOD_VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")
+MAX_MOD_JAR_BYTES = 4 * 1024 * 1024
+MAX_MOD_JAR_ENTRIES = 4096
+MAX_MOD_METADATA_BYTES = 1024 * 1024
 
 
 class ComposeError(Exception):
@@ -299,7 +310,11 @@ def _available_modules(version_dir: Path) -> tuple[set[str], list[str]]:
     return set(names), names
 
 
-def _compose_selection(version_dir: Path, selected: list[str]) -> dict[str, Path]:
+def _compose_selection(
+    version_dir: Path,
+    selected: list[str],
+    own_mods: dict[str, tuple[Path, str, str]] | None = None,
+) -> dict[str, Path]:
     _load_pack_source(version_dir)
     core_dir = version_dir / "core"
     if core_dir.is_symlink() or not core_dir.is_dir():
@@ -396,10 +411,49 @@ def _compose_selection(version_dir: Path, selected: list[str]) -> dict[str, Path
         elif name.endswith(".jar"):
             raise ComposeError(f"arquivo .jar não é permitido fora de mods/: {origin}")
 
-    return {rel: mapping[rel] for rel in sorted(mapping)}
+    own_targets: dict[str, Path] = {}
+    own_target_norm: dict[str, str] = {}
+    for mod_id in sorted(own_mods or {}):
+        jar_path, filename, mc_version = own_mods[mod_id]
+        if mc_version != version_dir.name:
+            continue
+        rel = f"mods/{filename}"
+        target_norm = _fold_path(rel)
+        origin = f"mods/{mod_id}"
+        if target_norm in own_target_norm:
+            raise ComposeError(
+                f"colisão de destino {rel}: {own_target_norm[target_norm]} x {origin}"
+            )
+        if target_norm in dest_origins:
+            raise ComposeError(f"colisão de destino {rel}: {dest_origins[target_norm]} x {origin}")
+        if target_norm in mapping_norm:
+            _, other_origin = mapping_norm[target_norm]
+            raise ComposeError(f"colisão de destino {rel}: {other_origin} x {origin}")
+        prefix = target_norm + "/"
+        for other_key in sorted(mapping_norm):
+            if other_key.startswith(prefix):
+                _, other_origin = mapping_norm[other_key]
+                raise ComposeError(f"colisão de destino {rel}: {other_origin} x {origin}")
+        parts = target_norm.split("/")
+        for i in range(1, len(parts)):
+            ancestor = "/".join(parts[:i])
+            if ancestor in mapping_norm:
+                _, other_origin = mapping_norm[ancestor]
+                raise ComposeError(f"colisão de destino {rel}: {other_origin} x {origin}")
+        own_targets[rel] = jar_path
+        own_target_norm[target_norm] = origin
+
+    result = {rel: mapping[rel] for rel in sorted(mapping)}
+    for rel in sorted(own_targets):
+        result[rel] = own_targets[rel]
+    return result
 
 
-def compose_files(version_dir: Path, profile_name: str) -> dict[str, Path]:
+def compose_files(
+    version_dir: Path,
+    profile_name: str,
+    own_mods: dict[str, tuple[Path, str, str]] | None = None,
+) -> dict[str, Path]:
     _load_pack_source(version_dir)
     if not MODULE_ID_RE.fullmatch(profile_name):
         raise ComposeError(f"nome de perfil inválido: {profile_name!r}")
@@ -413,10 +467,14 @@ def compose_files(version_dir: Path, profile_name: str) -> dict[str, Path]:
         raise ComposeError(f"perfil não encontrado: {profile_path}")
     available_set, _ = _available_modules(version_dir)
     selected = load_profile(profile_path, available_set)
-    return _compose_selection(version_dir, selected)
+    return _compose_selection(version_dir, selected, own_mods)
 
 
-def compose_modules(version_dir: Path, module_ids: list[str]) -> dict[str, Path]:
+def compose_modules(
+    version_dir: Path,
+    module_ids: list[str],
+    own_mods: dict[str, tuple[Path, str, str]] | None = None,
+) -> dict[str, Path]:
     _load_pack_source(version_dir)
     available_set, _ = _available_modules(version_dir)
     seen: set[str] = set()
@@ -428,7 +486,7 @@ def compose_modules(version_dir: Path, module_ids: list[str]) -> dict[str, Path]
         if module_id not in available_set:
             raise ComposeError(f"módulo desconhecido: {module_id}")
         seen.add(module_id)
-    return _compose_selection(version_dir, module_ids)
+    return _compose_selection(version_dir, module_ids, own_mods)
 
 
 def _discover_versions(repo_root: Path) -> list[Path]:
@@ -469,21 +527,202 @@ def _discover_profiles(version_dir: Path) -> list[Path]:
     return profile_paths
 
 
-def validate_all(repo_root: Path) -> list[str]:
-    """Valida core sozinho, core + cada módulo e cada perfil, sem rodar packwiz."""
+def _discover_own_mods(repo_root: Path) -> dict[str, Path]:
+    mods_dir = repo_root / "mods"
+    if mods_dir.is_symlink():
+        raise ComposeError(f"symlink não permitido em {mods_dir}")
+    if not mods_dir.exists():
+        return {}
+    if not mods_dir.is_dir():
+        raise ComposeError(f"mods não é diretório: {mods_dir}")
+    own_dirs: dict[str, Path] = {}
+    for entry in sorted(mods_dir.iterdir(), key=lambda p: p.name):
+        if entry.is_symlink():
+            raise ComposeError(f"symlink não permitido em mods/{entry.name}")
+        if not entry.is_dir():
+            raise ComposeError(f"entrada não permitida em mods/{entry.name}")
+        if not MODULE_ID_RE.fullmatch(entry.name):
+            raise ComposeError(f"id de mod inválido em mods/{entry.name}")
+        own_dirs[entry.name] = entry
+    return own_dirs
+
+
+def _read_gradle_property(path: Path, key: str) -> str:
+    try:
+        st_mode = path.lstat().st_mode
+    except OSError as exc:
+        raise ComposeError(f"não consegui ler {path}: {exc}") from exc
+    if stat.S_ISLNK(st_mode):
+        raise ComposeError(f"symlink não permitido em {path}")
+    if not stat.S_ISREG(st_mode):
+        raise ComposeError(f"{path} não é arquivo regular")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise ComposeError(f"{path} não é UTF-8: {exc}") from exc
+    except OSError as exc:
+        raise ComposeError(f"não consegui ler {path}: {exc}") from exc
+    values: list[str] = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in stripped:
+            continue
+        name, value = stripped.split("=", 1)
+        if name.strip() == key:
+            values.append(value.strip())
+    if not values or any(value == "" for value in values):
+        raise ComposeError(f"{key} ausente em {path}")
+    if len(values) > 1:
+        raise ComposeError(f"{key} duplicado em {path}")
+    return values[0]
+
+
+def validate_own_mod_jar(
+    mod_id: str,
+    jar_path: Path,
+    expected_version: str | None = None,
+) -> str:
+    """Valida o jar próprio e devolve o filename dele no pack."""
+    if not MODULE_ID_RE.fullmatch(mod_id):
+        raise ComposeError(f"id de mod inválido: {mod_id!r}")
+    path = Path(jar_path)
+    try:
+        st = path.lstat()
+    except OSError as exc:
+        raise ComposeError(f"jar próprio não encontrado: {path}") from exc
+    if stat.S_ISLNK(st.st_mode):
+        raise ComposeError(f"symlink não permitido como jar próprio: {path}")
+    if not stat.S_ISREG(st.st_mode):
+        raise ComposeError(f"jar próprio não é arquivo regular: {path}")
+    if st.st_size > MAX_MOD_JAR_BYTES:
+        raise ComposeError(f"jar próprio grande demais em {path}")
+    name = path.name
+    if "/" in name or "\\" in name or _has_space_or_control(name):
+        raise ComposeError(f"nome de jar próprio inválido: {path}")
+    if not name.endswith(".jar"):
+        raise ComposeError(f"jar próprio precisa terminar em .jar: {path}")
+    try:
+        with zipfile.ZipFile(path) as zf:
+            infos = zf.infolist()
+            if len(infos) > MAX_MOD_JAR_ENTRIES:
+                raise ComposeError(f"jar próprio tem entradas demais em {path}")
+            meta_infos = [info for info in infos if info.filename == "fabric.mod.json"]
+            if len(meta_infos) != 1:
+                raise ComposeError(
+                    f"jar próprio precisa ter exatamente um fabric.mod.json: {path}"
+                )
+            info = meta_infos[0]
+            if info.file_size > MAX_MOD_METADATA_BYTES:
+                raise ComposeError(f"fabric.mod.json grande demais em {path}")
+            with zf.open(info) as fh:
+                raw = fh.read(MAX_MOD_METADATA_BYTES + 1)
+            if len(raw) > MAX_MOD_METADATA_BYTES:
+                raise ComposeError(f"fabric.mod.json grande demais em {path}")
+    except ComposeError:
+        raise
+    except (
+        zipfile.BadZipFile,
+        OSError,
+        RuntimeError,
+        EOFError,
+        NotImplementedError,
+        ValueError,
+    ) as exc:
+        raise ComposeError(f"jar próprio não é um zip válido: {path}") from exc
+    try:
+        metadata = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ComposeError(f"fabric.mod.json inválido em {path}: {exc}") from exc
+    if not isinstance(metadata, dict):
+        raise ComposeError(f"fabric.mod.json inválido em {path}: esperado objeto")
+    mod_meta_id = metadata.get("id")
+    if mod_meta_id != mod_id:
+        raise ComposeError(
+            f"id do fabric.mod.json não bate em {path}: "
+            f"esperado {mod_id!r}, veio {mod_meta_id!r}"
+        )
+    version = metadata.get("version")
+    if not isinstance(version, str) or not MOD_VERSION_RE.fullmatch(version):
+        raise ComposeError(f"versão inválida em fabric.mod.json de {path}: {version!r}")
+    if expected_version is not None and version != expected_version:
+        raise ComposeError(
+            f"versão do fabric.mod.json ({version!r}) não bate com mod_version "
+            f"({expected_version!r}) em {path}"
+        )
+    expected = f"{mod_id}-{version}.jar"
+    if name != expected:
+        raise ComposeError(f"nome do jar próprio precisa ser {expected}: {path}")
+    return expected
+
+
+def parse_mod_jars(raw_args: list[str]) -> dict[str, Path]:
+    jars: dict[str, Path] = {}
+    for item in raw_args:
+        if "=" not in item:
+            raise ComposeError(f"--mod-jar precisa ser ID=CAMINHO: {item!r}")
+        mod_id, raw_path = item.split("=", 1)
+        if not MODULE_ID_RE.fullmatch(mod_id):
+            raise ComposeError(f"id inválido em --mod-jar: {mod_id!r}")
+        if not raw_path:
+            raise ComposeError(f"caminho ausente em --mod-jar {mod_id!r}")
+        if mod_id in jars:
+            raise ComposeError(f"id repetido em --mod-jar: {mod_id}")
+        jars[mod_id] = Path(raw_path)
+    return jars
+
+
+def _validated_own_mods(
+    repo_root: Path,
+    mod_jars: dict[str, Path] | None,
+    version_names: set[str],
+) -> dict[str, tuple[Path, str, str]]:
+    own_dirs = _discover_own_mods(repo_root)
+    provided = dict(mod_jars or {})
+    unknown = sorted(set(provided) - set(own_dirs))
+    if unknown:
+        raise ComposeError(f"mod desconhecido em --mod-jar: {', '.join(unknown)}")
+    missing = sorted(set(own_dirs) - set(provided))
+    if missing:
+        raise ComposeError(f"falta --mod-jar para mod próprio: {', '.join(missing)}")
+    validated: dict[str, tuple[Path, str, str]] = {}
+    for mod_id in sorted(own_dirs):
+        gradle = own_dirs[mod_id] / "gradle.properties"
+        mc_version = _read_gradle_property(gradle, "minecraft_version")
+        mod_version = _read_gradle_property(gradle, "mod_version")
+        filename = validate_own_mod_jar(mod_id, provided[mod_id], expected_version=mod_version)
+        if mc_version not in version_names:
+            raise ComposeError(
+                f"mod {mod_id} tem alvo {mc_version} e não existe versions/{mc_version}"
+            )
+        validated[mod_id] = (Path(provided[mod_id]), filename, mc_version)
+    return validated
+
+
+def _validate_all_versions(
+    versions: list[Path],
+    own_mods: dict[str, tuple[Path, str, str]],
+) -> list[str]:
     checks: list[str] = []
-    for version_dir in _discover_versions(repo_root):
+    for version_dir in versions:
         _load_pack_source(version_dir)
         _, module_ids = _available_modules(version_dir)
-        compose_modules(version_dir, [])
+        compose_modules(version_dir, [], own_mods)
         checks.append(f"{version_dir.name}/core")
         for module_id in module_ids:
-            compose_modules(version_dir, [module_id])
+            compose_modules(version_dir, [module_id], own_mods)
             checks.append(f"{version_dir.name}/core+{module_id}")
         for profile_path in _discover_profiles(version_dir):
-            compose_files(version_dir, profile_path.stem)
+            compose_files(version_dir, profile_path.stem, own_mods)
             checks.append(f"{version_dir.name}/profile:{profile_path.stem}")
     return checks
+
+
+def validate_all(repo_root: Path, mod_jars: dict[str, Path] | None = None) -> list[str]:
+    """Valida core sozinho, core + cada módulo e cada perfil, sem rodar packwiz."""
+    versions = _discover_versions(repo_root)
+    version_names = {version_dir.name for version_dir in versions}
+    own_mods = _validated_own_mods(repo_root, mod_jars, version_names)
+    return _validate_all_versions(versions, own_mods)
 
 
 def check_out_dir(repo_root: Path, out_root: Path) -> Path:
@@ -506,6 +745,14 @@ def check_out_dir(repo_root: Path, out_root: Path) -> Path:
     return resolved
 
 
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _verify_built_pack(out_dir: Path, files: dict[str, Path]) -> None:
     index_path = out_dir / "index.toml"
     pack_path = out_dir / "pack.toml"
@@ -517,6 +764,8 @@ def _verify_built_pack(out_dir: Path, files: dict[str, Path]) -> None:
     for entry in entries:
         if not isinstance(entry, dict) or not isinstance(entry.get("file"), str):
             raise ComposeError(f"entrada inválida em index.toml de {out_dir}")
+        if entry["file"] in indexed:
+            raise ComposeError(f"entrada duplicada {entry['file']} em index.toml de {out_dir}")
         indexed[entry["file"]] = entry
     expected = set(files)
     if set(indexed) != expected:
@@ -529,6 +778,18 @@ def _verify_built_pack(out_dir: Path, files: dict[str, Path]) -> None:
     for rel, entry in indexed.items():
         if rel.endswith(".pw.toml") and not entry.get("metafile"):
             raise ComposeError(f"entrada {rel} no index de {out_dir} sem metafile = true")
+        hash_format = entry.get("hash-format", index.get("hash-format", "sha256"))
+        if hash_format != "sha256":
+            raise ComposeError(f"hash-format não suportado em {rel} de {out_dir}: {hash_format!r}")
+        digest = entry.get("hash")
+        try:
+            file_digest = _sha256_file(out_dir / rel)
+        except OSError as exc:
+            raise ComposeError(f"não consegui ler {rel} gerado em {out_dir}: {exc}") from exc
+        if not isinstance(digest, str) or digest.lower() != file_digest:
+            raise ComposeError(
+                f"hash de {rel} no index.toml não bate com o arquivo gerado em {out_dir}"
+            )
     pack = _read_toml(pack_path)
     pack_index = pack.get("index")
     if not isinstance(pack_index, dict) or pack_index.get("file") != "index.toml":
@@ -589,20 +850,39 @@ def _build_files(version_dir: Path, files: dict[str, Path], out_dir: Path, packw
     return out_dir
 
 
-def build_profile(version_dir: Path, profile_name: str, out_dir: Path, packwiz: str) -> Path:
-    files = compose_files(version_dir, profile_name)
+def build_profile(
+    version_dir: Path,
+    profile_name: str,
+    out_dir: Path,
+    packwiz: str,
+    own_mods: dict[str, tuple[Path, str, str]] | None = None,
+) -> Path:
+    files = compose_files(version_dir, profile_name, own_mods)
     return _build_files(version_dir, files, out_dir, packwiz)
 
 
-def build_modules(version_dir: Path, module_ids: list[str], out_dir: Path, packwiz: str) -> Path:
-    files = compose_modules(version_dir, module_ids)
+def build_modules(
+    version_dir: Path,
+    module_ids: list[str],
+    out_dir: Path,
+    packwiz: str,
+    own_mods: dict[str, tuple[Path, str, str]] | None = None,
+) -> Path:
+    files = compose_modules(version_dir, module_ids, own_mods)
     return _build_files(version_dir, files, out_dir, packwiz)
 
 
-def build_all(repo_root: Path, packwiz: str, out_root: Path) -> list[Path]:
+def build_all(
+    repo_root: Path,
+    packwiz: str,
+    out_root: Path,
+    mod_jars: dict[str, Path] | None = None,
+) -> list[Path]:
     output_root = check_out_dir(repo_root, out_root)
-    validate_all(repo_root)
     versions = _discover_versions(repo_root)
+    version_names = {version_dir.name for version_dir in versions}
+    own_mods = _validated_own_mods(repo_root, mod_jars, version_names)
+    _validate_all_versions(versions, own_mods)
     profiles: list[tuple[Path, str]] = []
     for version_dir in versions:
         for profile_path in _discover_profiles(version_dir):
@@ -620,6 +900,7 @@ def build_all(repo_root: Path, packwiz: str, out_root: Path) -> list[Path]:
                     module_ids_for_check,
                     Path(tmp) / label.replace("+", "-"),
                     packwiz,
+                    own_mods,
                 )
 
     root_resolved = repo_root.resolve()
@@ -631,6 +912,7 @@ def build_all(repo_root: Path, packwiz: str, out_root: Path) -> list[Path]:
                 profile_name,
                 staging / "v" / version_dir.name / profile_name,
                 packwiz,
+                own_mods,
             )
         (staging / OUT_MARKER).write_text("gerado por tools/compose.py\n", encoding="utf-8")
         if output_root.exists():
@@ -649,11 +931,19 @@ def main(argv: list[str] | None = None, repo_root: Path | None = None) -> int:
     build = subparsers.add_parser("build-all", help="monta todas as versões/perfis")
     build.add_argument("--packwiz", required=True, help="caminho do binário packwiz")
     build.add_argument("--out", required=True, help="diretório de saída do site")
+    build.add_argument(
+        "--mod-jar",
+        action="append",
+        default=[],
+        metavar="ID=CAMINHO",
+        help="jar de mod próprio (mods/<id>/) para incluir no pack",
+    )
     args = parser.parse_args(argv)
 
     root = repo_root if repo_root is not None else Path(__file__).resolve().parents[1]
     try:
-        built = build_all(root, args.packwiz, Path(args.out))
+        mod_jars = parse_mod_jars(args.mod_jar)
+        built = build_all(root, args.packwiz, Path(args.out), mod_jars=mod_jars)
     except ComposeError as exc:
         print(f"erro: {exc}", file=sys.stderr)
         return 2

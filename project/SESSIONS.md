@@ -2,6 +2,84 @@
 
 > Mais recente no topo.
 
+### 2026-12-29 — Sessão 13 (mods próprios entregues pelo pack/Pages; `Pack` absorve o `Mod`)
+
+- **Pedido**: o dono quis acabar com baixar o artefato do Actions e copiar à mão os jars
+  `checkpoint`/`simplebutbetter` para `minecraft/mods/`; escolheu publicar os jars próprios
+  pelo pack/Pages (opção 1). No plano respondeu "manda bala"; pela regra do AGENTS §3 A isso
+  não valeu como escolha explícita da opção recomendada (retirar `.github/workflows/mod.yml`),
+  então a sessão seguiu a recomendada, registrou no ADR 0008 e no corpo do PR, e manteve o PR
+  em rascunho. Depois, questionado, o dono confirmou explicitamente a opção (a) — retirar o
+  `mod.yml` e deixar o build no `Pack` ("manda bala, a", 2026-12-30); o commit de registro foi
+  atualizado e o merge é do dono (mexe em CI).
+- **Decisão (ADR 0008)**: `tools/compose.py` aceita `--mod-jar <id>=<caminho>` (repetível),
+  exige um jar por `mods/<id>/`, valida zip/`fabric.mod.json` (exatamente uma entrada, teto
+  1 MiB)/id/versão (regex e igual a `mod_version`)/nome `<id>-<versão>.jar`, jar regular até
+  4 MiB/4096 entradas, `gradle.properties` regular sem symlink e alvo `minecraft_version`
+  existente; injeta o jar como solto `mods/<id>-<versão>.jar` só na versão que casa, com
+  colisão normalizada contra metadados/arquivos/pastas; `_verify_built_pack` confere sha256
+  (em blocos) de todo arquivo indexado e rejeita `[[files]]` duplicado e `hash-format` não
+  sha256. O `Pack` ganhou o job `mods` (matriz, JDK 25/Gradle 9.9.4, `cache-read-only` em
+  PR) e o `test` baixa os artefatos e passa `--mod-jar`; `mod.yml` foi removido (ruleset só
+  exige `guard`; os artefatos continuam publicados pelo `Pack`); os passos de montagem exigem
+  exatamente um jar por mod em `_jars/`. README/SPEC/OVERVIEW/INDEX/PENDING/ADR 0008
+  atualizados.
+- **Feito**: `tools/compose.py`, `tools/tests/test_compose.py`, `.github/workflows/pack.yml`,
+  remoção de `.github/workflows/mod.yml`, `mods/*/gradle.properties` (comentário do
+  workflow), ADR 0008, README, SPEC, OVERVIEW, INDEX e PENDING (P-15).
+- **Testes/CI**: rodada vermelha `f2b812d` (Pack run 52664272122): 9 testes novos
+  falharam por asserção no esqueleto (`test_build_all_injects_own_mod_jar_with_index_hash`,
+  `test_build_all_requires_jar_for_each_own_mod`,
+  `test_build_all_rejects_unknown_or_duplicate_jar_id`,
+  `test_build_all_rejects_invalid_own_mod_jar`,
+  `test_main_accepts_mod_jar_and_rejects_bad_syntax`,
+  `test_own_mod_jar_collides_with_module_metadata_destination`,
+  `test_own_mod_jar_only_in_matching_minecraft_version`,
+  `test_own_mod_jar_target_without_version_fails`,
+  `test_verify_built_pack_rejects_wrong_file_hash`). Verdes: `dbe9474` (Pack 52664493392;
+  118 testes porque `OwnModJarTests` herdava `BuildTests`), `bc5e21c` (52664826830),
+  `6b5962b` (52665944154; 114 testes, base dos revisores), `7c5dbc7` (52666424695; 116
+  testes) e `5548513` (52667638927; 116 testes, jobs `mods (checkpoint)`,
+  `mods (simplebutbetter)` e `test` verdes; `Montar site (1)/(2)` com packwiz real e
+  `_verify_built_pack` conferindo os jars; `deploy` skipped em PR). A versão final dos testes
+  não teve rodada vermelha própria: a vermelha é do esqueleto com a versão inicial; depois
+  dela `BuildTestBase` tirou a herança duplicada, entraram os testes de reforço da revisão
+  (symlink de `mods`/`gradle.properties`, colisão entre jars próprios, metadata
+  duplicada/limites, hash ausente/formato, compressão não suportada, `validate_all`) e duas
+  expectativas viraram `grande demais` depois de m04/m05 (abaixo); tudo verde no CI e
+  coberto pelas mutações.
+- **Revisões**: `adversarial-reviewer` em `bc5e21c`
+  (`/tmp/opencode/oficina-mods-proprios/relatorio-adversarial.md`) apontou 2 importantes
+  (INDEX contradizia o ADR 0005; registro ausente e P-15 sem run) e sugestões (symlink em
+  `gradle.properties`, symlink pendente em `mods/`, versão x `mod_version`, exceções do zip,
+  hash em blocos, herança duplicada nos testes, furos de teste, glob de jar, docs);
+  `security-auditor` (`/tmp/opencode/oficina-mods-proprios/relatorio-security.md`) apontou 4
+  baixos e 2 sugestões (symlink pendente, `fabric.mod.json` duplicado, teto de zip, entrada
+  duplicada no índice, symlink em `gradle.properties`, cache do Gradle em PR); aplicados em
+  `6b5962b`. Deltas `relatorio-adversarial-delta.md`/`relatorio-security-delta.md`:
+  achados fechados, nenhum achado novo; o adversarial manteve só o registro em aberto
+  (fechado neste commit) e sugeriu 2 testes (hash ausente/compressão), feitos em `7c5dbc7`.
+  Sem crítico/alto/médio/baixo aberto.
+- **Mutações**: 20 PRs rascunho #112-#131 `mut/13-m01`..`mut/13-m20` (base `7c5dbc7`);
+  `m01`..`m20` derrubaram os testes previstos, exceto `m04` (teto do metadata) e `m05` (teto
+  do jar), que sobreviveram por falso verde: a fixture morava em `jars/grande` e a substring
+  esperada `grande` casava com o caminho; a causa foi lida no teste, a expectativa trocou
+  para `grande demais` em `5548513`, e as duas foram refeitas como `mut/13-m21` (#132, run
+  52667953690, derrubou `test_build_all_rejects_invalid_own_mod_jar`) e `mut/13-m22` (#133,
+  run 52667967156, derrubou `test_own_mod_jar_rejects_duplicate_metadata_and_limits`). `m08`
+  caiu por `ERROR`/KeyError nos 2 testes previstos
+  (`test_build_all_requires_jar_for_each_own_mod`,
+  `test_validate_all_with_mod_jars_checks_and_requires`) em vez de asserção; os demais nomes
+  bateram com a previsão. As 22 PRs foram fechadas e as branches `mut/*` apagadas por
+  `fechar-mutacoes.sh`; o YAML do workflow não foi mutado (a prova são os jobs reais do
+  `Pack`).
+- **Não verificado**: primeiro sync real no Prism 26.4.1 dos jars próprios (P-15); remoção de
+  jars antigos copiados à mão em `minecraft/mods/`; deploy no Pages só publica depois do
+  merge; `packwiz-installer` v0.5.14 baixando arquivo sem `metafile` foi lido na fonte
+  (`metadata/IndexFile.kt:35-60`, `target/path/HttpUrlPath.kt:10-35`,
+  `UpdateManager.kt:236`), não executado; o merge é do dono (mexe em CI). Portar mod
+  próprio para outra versão do Minecraft segue em P-05.
+
 ### 2026-12-29 — Sessão 12 (módulo `visual`: texturas, resource packs e shader leve; metadados de resourcepack/shaderpack)
 
 - **Pedido**: o dono quis o lado visual do pack para o notebook (que roda ~120 fps, pode baixar
