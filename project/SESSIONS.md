@@ -2,6 +2,50 @@
 
 > Mais recente no topo.
 
+### 2026-12-30 — Sessão 19 (checkpoint Fatia 4b-1: tela remota de lista/Save no servidor dedicado)
+
+- **Pedido**: na abertura o dono escolheu seguir para a Fatia 4b-1 ("bora seguir ent") e aprovou
+  as opções recomendadas ("segue a recomendação"): tela remota mínima no menu de pausa em
+  servidor dedicado (listar timelines/checkpoints e Save para op, sem screenshot), texto de lista
+  grande `The checkpoint list is too large to show here.`, título `Checkpoints — <servidor>`
+  (fallback `Server`) e não-op vendo `Could not read checkpoints: You need cheats to use
+  Checkpoints.`.
+- **Decisão (ADR 0004 Etapa 2 / ADR 0009 Fatia 4b-1)**: protocolo Fabric com
+  `checkpoint:remote_request` (C2S, `requestId` + corpo binário versionado `LIST`/`SAVE`) e
+  `checkpoint:remote_response` (S2C, `requestId`, chunks de até 4096 B, teto de 1 MiB; pedido
+  ≤1 KiB, string ≤2 KiB, listas ≤1024 timelines/8192 checkpoints). Servidor dedicado somente;
+  `RemoteCheckpointService` confere `Permissions.COMMANDS_GAMEMASTER` a cada pedido, lê
+  `CheckpointStore` de `server.getWorldPath(LevelResource.ROOT)`, salva com
+  `server.saveEverything(false,true,true)` + `saveCheckpoint(name)` na thread do servidor;
+  integrado/LAN é ignorado; pedido malformado é ignorado; erro do store vira resposta de erro.
+  Cliente: `ClientPlayNetworking.canSend` + `ServerData.isLan()` controlam o botão do menu de
+  pausa; `CheckpointTimelineScreen` em modo remoto reusa abas/layout/estado/textos, sem
+  screenshots, Main só com **Save checkpoint**/**Close** e laterais só **Close**;
+  `RemoteSaveCheckpointScreen` valida o nome e envia `SAVE`; `RemoteResponseAssembler`/
+  `RemoteRequestRegistry` remontam por `requestId` e ignoram resposta antiga; disconnect limpa
+  pendências. `CheckpointText.saveResult` é compartilhado com o fluxo local.
+- **Feito**: `remote/RemoteProtocol.java`, `RemoteCheckpointService.java`,
+  `RemoteResponseAssembler.java`, `RemoteRequestRegistry.java`, `RemoteRequestPayload.java`,
+  `RemoteResponsePayload.java`, `CheckpointNetwork.java` (novos);
+  `client/RemoteCheckpointClient.java`, `client/RemoteSaveCheckpointScreen.java` (novos);
+  `CheckpointMod.java`, `CheckpointServer.java`, `CheckpointClient.java`,
+  `CheckpointTimelineScreen.java`, `CheckpointText.java`, `CheckpointSaveFlow.java`; testes
+  `RemoteProtocolTest`, `RemoteCheckpointServiceTest`, `RemoteResponseAssemblerTest`,
+  `RemoteRequestRegistryTest` (novos) e caso novo em `CheckpointTextTest`; ADR 0004/0009,
+  README (seção Crafty), OVERVIEW, INDEX, PENDING (P-10), SPEC e esta entrada.
+- **Testes/CI**: rodada vermelha `6cbc9af` (Pack 52832433870): 154 testes, 20 falharam por
+  asserção (os novos de `CheckpointTextTest`, `RemoteProtocolTest`,
+  `RemoteCheckpointServiceTest`, `RemoteRequestRegistryTest` e 3 de
+  `RemoteResponseAssemblerTest`); `RemoteResponseAssemblerTest.ignoresUnknownRequestsAndSupportsCancelAndClear`
+  passou no esqueleto e é provado pelas mutações. `8a6fe8f` (Pack 52832877324 e CI Private Files
+  52832877451) verde com a implementação e os registros.
+- **Revisões/mutações**: pendentes de rodada nesta entrada (atualizada no mesmo PR).
+- **Não verificado**: nada no Crafty/Prism 26.4.1 (P-10): canal Fabric no servidor dedicado,
+  botão do menu de pausa, tela remota/abas/paginação, Save remoto/mensagens, recusa de não-op,
+  cliente sem mod/servidor sem mod, LAN, payload grande/rede lenta, vários ops simultâneos;
+  fiação Fabric/Minecraft e `RemoteSaveCheckpointScreen`/botões só por compilação/CI e leitura
+  do jar; lista completa de limites no ADR 0004.
+
 ### 2026-12-30 — Sessão 18 (checkpoint Fatia 4a: voltar/trocar in-world no singleplayer)
 
 - **Pedido**: na abertura o dono escolheu a Fatia 4a do ADR 0009 ("segue a recomendação") e

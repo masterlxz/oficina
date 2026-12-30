@@ -5,7 +5,9 @@ recomendação" + "gostei da A" + "pode seguir", com servidor Fabric 26.4.1 no C
 pelo botão Restart e uso restrito a quem tem cheats/op). Complementa os ADRs 0002 e 0003.
 **Nota (Sessão 15):** os comandos `/checkpoint` foram removidos na Fatia 1 do multiverso (ADR
 0009); `PendingRestore`/`CheckpointServer` ficam no código para a fatia do servidor dedicado
-(com tela remota, sem comandos).
+(com tela remota, sem comandos). **Nota (Sessão 19):** a Etapa 2 começou pela Fatia 4b-1 (tela
+remota no menu de pausa: listar timelines/checkpoints e Save, só para op); restore/troca
+agendados, Rename e Delete remotos ficam para 4b-2/4b-3. Decisão registrada abaixo.
 
 ## Contexto
 
@@ -55,6 +57,44 @@ e não tem como rodar no servidor.
   gerenciamento no servidor é por chat (`/checkpoint ...`) de quem tem cheats. A tela remota
   via payloads Fabric fica para a Etapa 2, com `CheckpointSource` local/remoto.
 
+## Decisão (Etapa 2 / Fatia 4b-1, este PR)
+
+- **Tela remota no menu de pausa:** conectado a um servidor dedicado com o mod (o cliente
+  confere `ClientPlayNetworking.canSend`), o menu de pausa ganha **Checkpoints** quando o
+  servidor não é LAN (`ServerData.isLan()`); abre a `CheckpointTimelineScreen` em modo remoto
+  com o título `Checkpoints — <nome do servidor>` (nome limpo; fallback `Server`). Singleplayer
+  e a tela de mundos no título continuam no caminho local; servidor sem o mod não mostra o botão.
+- **Protocolo (payloads Fabric, sem comandos):** `checkpoint:remote_request` (C2S: `requestId`
+  + corpo binário versionado: `LIST <timelineId>` ou `SAVE <nome>`) e
+  `checkpoint:remote_response` (S2C: `requestId`, `chunkIndex`, `chunkCount`, chunk de até
+  4096 B). Respostas são quebradas em chunks com teto de 1 MiB (`MAX_RESPONSE_BYTES`); pedido
+  limitado a 1 KiB e strings a 2 KiB; listas limitadas a 1024 timelines/8192 checkpoints. O
+  cliente remonta por `requestId` (`RemoteResponseAssembler`/`RemoteRequestRegistry`), ignora
+  resposta de pedido desconhecido/antigo e limpa pendências no disconnect. Resposta de lista
+  grande demais vira erro `The checkpoint list is too large to show here.` (depois do prefixo
+  da tela).
+- **Servidor (`RemoteCheckpointService` + `CheckpointServer`):** só atende servidor dedicado
+  (`isDedicatedServer()`; integrado/LAN é ignorado, sem tocar o mundo); em toda requisição
+  exige `player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)` (senão
+  `You need cheats to use Checkpoints.`). `LIST` lê o `CheckpointStore` de
+  `server.getWorldPath(LevelResource.ROOT)` (timeline desconhecida cai em `Main`, como no
+  local; `mainTopHash` vem do topo da `Main`); `SAVE` valida o nome com
+  `CheckpointStore.validateName`, chama `server.saveEverything(false, true, true)` e
+  `saveCheckpoint(name)` na thread do servidor (bloqueia ticks como o save local), devolvendo o
+  hash ou vazio quando nada mudou. Pedido malformado é ignorado; erro do store vira resposta de
+  erro com `CheckpointText.error`. Nenhum caminho de arquivo vem do cliente; nomes de commit
+  longos são limpos/truncados na resposta (200 code points).
+- **Tela remota (4b-1 é leitura + Save):** abas/paginação/layout/`TimelineUiState`/textos
+  existentes; sem miniaturas de screenshot; na `Main` só **Save checkpoint** e **Close**, nas
+  laterais só **Close** (sem Go back/Switch/Delete/Rename). O Save remoto usa
+  `RemoteSaveCheckpointScreen` (nome validado no cliente e no servidor; sem checkbox de
+  screenshot; `saving...`; erro do servidor/rede no mesmo padrão `Could not save the
+  checkpoint: ...`; sucesso com `Checkpoint saved: "nome" (hash).` ou `Nothing changed since the
+  last checkpoint.` via `CheckpointText.saveResult`, compartilhado com o fluxo local).
+- **Fora da Fatia 4b-1:** Go back/Switch remotos (agendar `PendingRestore`/ação no stop),
+  Rename, Delete commits, screenshots/miniaturas remotas e esconder o botão de não-op (o
+  não-op vê `Could not read checkpoints: You need cheats to use Checkpoints.`).
+
 ## Alternativas descartadas
 
 - **Restore ao vivo com o servidor rodando:** o mundo está carregado e segura o `session.lock`;
@@ -99,3 +139,10 @@ e não tem como rodar no servidor.
   o processo roda.
 - Tela remota no cliente (Etapa 2) e mudanças em `fabric.mod.json` para servidor sem Fabric API
   (dependência continua obrigatória).
+- Fatia 4b-1: nada da tela/canal no servidor Crafty real ou no Prism 26.4.1 (P-10); a fiação
+  Fabric (`PayloadTypeRegistry`/`ServerPlayNetworking`/`ClientPlayNetworking`, thread dos
+  handlers, `canSend`, botão do menu de pausa) só tem compilação/CI e leitura do jar;
+  protocolo/serviço/registro têm JUnit. Não medidos: custo de
+  `LIST`/`SAVE` em repo/mundo grandes na thread do servidor, payload de 1 MiB real na rede,
+  vários ops simultâneos, `ServerData.isLan()` em todos os tipos de servidor, servidor sem o mod
+  e cliente com mod, e o caminho de `RemoteSaveCheckpointScreen` (nome/ Salvamento) na tela.

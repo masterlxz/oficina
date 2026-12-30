@@ -33,8 +33,10 @@ abertura; pedidos de mudança são feitos pelo chat e viram edições no reposit
    Java 25), interface em inglês e linha do tempo vertical, testado e compilado pelo workflow
    `Pack`; o histórico é um multiverso de timelines com a `Main` sempre atual, timelines
    laterais auto-nomeadas/editáveis, sem commits automáticos e excluir commits em cascata
-   (ADR 0009; comandos `/checkpoint` removidos; o servidor dedicado fica para uma fatia futura,
-   com `PendingRestore` aplicado no `SERVER_STOPPED` e Restart do Crafty). O segundo é
+   (ADR 0009; comandos `/checkpoint` removidos; a Fatia 4b-1 trouxe a tela remota no menu de
+   pausa em servidor dedicado para op listar timelines/checkpoints e salvar via payloads Fabric;
+   `PendingRestore` aplicado no `SERVER_STOPPED`/Restart do Crafty e Go back/Switch/Rename/Delete
+   remotos ficam para as próximas fatias). O segundo é
    `mods/simplebutbetter/` (Fabric 26.4.1, Java 25): botão-símbolo `⇄` na tela de troca para
    rerolar ofertas vanilhas de villager/wandering trader antes da primeira troca, mais os
    controles de modo (`=`/`≤`/`*`) e auto-reroll (`▶`/`■`) com alvo na oferta selecionada (ADR

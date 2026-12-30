@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-30 (Sessão 18)
+> Última atualização: 2026-12-30 (Sessão 19)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -10,10 +10,11 @@ multiverso (ADR 0009): `Main` sempre atual, timelines laterais, excluir commits 
 comandos `/checkpoint` removidos; compilando e testado no CI. O dono confirmou na Sessão 4 que
 o `checkpoint-jar` da `main` funcionou no Prism 12.0.0 (sem detalhar cada passo da tela nova).
 Falta o primeiro uso do pack no Prism (P-01), as medições do mod (P-06/P-07) e a conferência do
-nome para publicação (P-09). O mesmo jar roda em servidor dedicado Fabric (`environment: "*"`),
-mas sem comando nem tela remota nesta fatia: `PendingRestore`/`CheckpointServer` ficam para a
-fatia do servidor (permissão de op e aplicação no `ServerLifecycleEvents.SERVER_STOPPED` com
-mundo fechado/lock liberado e Restart do Crafty; falta testar no Crafty real, P-10). Na Sessão
+nome para publicação (P-09). O mesmo jar roda em servidor dedicado Fabric (`environment: "*"`):
+desde a Sessão 19 (Fatia 4b-1) o menu de pausa em servidor dedicado com o mod abre a tela remota
+de listagem/Save para op (payloads Fabric, sem comandos); `PendingRestore`/`CheckpointServer`
+continuam para Go back/Switch remotos e o `SERVER_STOPPED` com mundo fechado/lock liberado e
+Restart do Crafty (falta testar no Crafty real, P-10). Na Sessão
 7 o módulo
 `performance` ganhou FerriteCore e BadOptimizations (licenças permissivas, sem dependências
 extras); a medição em jogo e os candidatos adiados ficam no P-11. A Sessão 8 criou o mod próprio
@@ -49,8 +50,11 @@ frame seguinte, guarda o PNG em `.git/checkpoint-meta/screenshots/<hash>.png` (f
 e mostra uma miniatura 32×18 no cartão da timeline. Na Sessão 18 saiu a Fatia 4a: com o mundo
 aberto no singleplayer, **Go back to this checkpoint** e **Switch to this timeline** saem para o
 título (salvando o mundo), aplicam com o mundo fechado, reabrem o mundo e mostram o resultado no
-chat; falha na aplicação deixa uma tela de erro com **Open world**/**Back to title**. O servidor
-dedicado fica para a próxima fatia (Fatia 4b).**
+chat; falha na aplicação deixa uma tela de erro com **Open world**/**Back to title**. Na Sessão
+19 saiu a Fatia 4b-1: no servidor dedicado com o mod, o menu de pausa ganha **Checkpoints** para
+op listar timelines/checkpoints remotamente (payloads Fabric em chunks) e **Save checkpoint**
+(sem screenshot), sem comandos; o resto do servidor dedicado (Go back/Switch/Rename/Delete
+remotos) fica para as próximas fatias.**
 
 ## O que é
 
@@ -94,8 +98,11 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
   falha) na tela inicial e no menu de pausa; interface e código em inglês; o jar é compilado
   pelo workflow `Pack`, baixado pelo pack no Pages e também sai como artefato `checkpoint-jar`
   para o servidor dedicado/Crafty. Mundos com `.git` da versão anterior (`versoes`) continuam
-  abrindo. O servidor dedicado fica para a próxima fatia (Fatia 4b); falta exercitar no Prism
-  (P-06/P-10).
+  abrindo. No servidor dedicado (Fatia 4b-1), a tela remota no menu de pausa lista
+  timelines/checkpoints e oferece Save para op via payloads Fabric (sem comandos; permissão
+  `COMMANDS_GAMEMASTER` em cada pedido; lista em chunks com teto; singleplayer/LAN local
+  intactos); Go back/Switch/Rename/Delete remotos ficam para as próximas fatias. Falta exercitar
+  no Prism/Crafty (P-06/P-10).
 - **Mod próprio `simplebutbetter` (ADR 0005, ADR 0006):** `mods/simplebutbetter/`, Fabric
   26.4.1/Java 25; três botões 20x20 na coluna direita da tela de troca (`⇄` manual, modo
   `=`/`≤`/`*`, auto `▶`/`■`, tooltips literais em inglês, sem keybind/config/mensagens). Rerola
