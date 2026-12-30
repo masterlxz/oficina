@@ -1019,6 +1019,9 @@ for rel, digest in entries:
         continue
     if MODE == "wrong_file_hash" and rel.endswith(".jar"):
         digest = "0" * 64
+    if MODE == "missing_file_hash" and rel.endswith(".jar"):
+        lines += ["[[files]]", f'file = "{rel}"', ""]
+        continue
     lines += ["[[files]]", f'file = "{rel}"', f'hash = "{digest}"']
     if MODE == "bad_file_format" and rel.endswith(".jar"):
         lines.append('hash-format = "sha1"')
@@ -1575,6 +1578,29 @@ class OwnModJarTests(BuildTestBase):
 
     def test_verify_built_pack_rejects_bad_file_format(self) -> None:
         self.assertBuildFailsMode("bad_file_format", ["hash-format", "checkpoint-0.1.0.jar"])
+
+    def test_verify_built_pack_rejects_missing_file_hash(self) -> None:
+        self.assertBuildFailsMode("missing_file_hash", ["hash", "checkpoint-0.1.0.jar"])
+
+    def test_own_mod_jar_rejects_unsupported_compression(self) -> None:
+        path = self.root / "jars" / "checkpoint-0.1.0.jar"
+        path.parent.mkdir(parents=True)
+        with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_STORED) as zf:
+            zf.writestr(
+                "fabric.mod.json",
+                json.dumps({"id": "checkpoint", "version": "0.1.0"}),
+            )
+        raw = bytearray(path.read_bytes())
+        local = raw.find(b"PK\x03\x04")
+        central = raw.find(b"PK\x01\x02")
+        self.assertNotEqual(local, -1)
+        self.assertNotEqual(central, -1)
+        raw[local + 8 : local + 10] = (99).to_bytes(2, "little")
+        raw[central + 10 : central + 12] = (99).to_bytes(2, "little")
+        path.write_bytes(bytes(raw))
+        with self.assertRaises(compose.ComposeError) as ctx:
+            compose.validate_own_mod_jar("checkpoint", path)
+        self.assertIn("zip", str(ctx.exception).lower())
 
     def test_own_mod_mods_dir_symlink_broken_fails(self) -> None:
         os.symlink(self.root / "alvo-inexistente", self.root / "mods")
