@@ -1,9 +1,10 @@
 # 0008: Mods próprios entregues pelo pack/Pages
 
-**Data:** 2026-12-29. **Status:** direção escolhida pelo dono (opção 1: publicar os jars próprios
-pelo pack/Pages). No plano, o dono respondeu "manda bala" à pergunta que incluía retirar o
-workflow `Mod`; pela regra do `AGENTS.md` §3 A isso não valeu como escolha explícita da opção
-marcada "(Recomendada)", então a sessão seguiu a recomendada e deixou o merge só para o dono.
+**Data:** 2026-12-29. **Status:** aprovado pelo dono: escolheu publicar os jars próprios pelo
+pack/Pages (opção 1) e, depois de a sessão registrar que "manda bala" não valia como escolha
+explícita pela regra do `AGENTS.md` §3 A, confirmou explicitamente a opção (a) — retirar o
+workflow `Mod` e deixar o build dos mods no `Pack` ("manda bala, a", 2026-12-30). O merge é do
+dono (o PR mexe em CI).
 
 ## Contexto
 

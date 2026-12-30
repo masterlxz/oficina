@@ -8,8 +8,10 @@
   `checkpoint`/`simplebutbetter` para `minecraft/mods/`; escolheu publicar os jars próprios
   pelo pack/Pages (opção 1). No plano respondeu "manda bala"; pela regra do AGENTS §3 A isso
   não valeu como escolha explícita da opção recomendada (retirar `.github/workflows/mod.yml`),
-  então a sessão seguiu a recomendada, registrou no ADR 0008 e no corpo do PR, e não mescla
-  até resposta explícita do dono.
+  então a sessão seguiu a recomendada, registrou no ADR 0008 e no corpo do PR, e manteve o PR
+  em rascunho. Depois, questionado, o dono confirmou explicitamente a opção (a) — retirar o
+  `mod.yml` e deixar o build no `Pack` ("manda bala, a", 2026-12-30); o commit de registro foi
+  atualizado e o merge é do dono (mexe em CI).
 - **Decisão (ADR 0008)**: `tools/compose.py` aceita `--mod-jar <id>=<caminho>` (repetível),
   exige um jar por `mods/<id>/`, valida zip/`fabric.mod.json` (exatamente uma entrada, teto
   1 MiB)/id/versão (regex e igual a `mod_version`)/nome `<id>-<versão>.jar`, jar regular até
