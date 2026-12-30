@@ -415,7 +415,7 @@ def _compose_selection(
     own_target_norm: dict[str, str] = {}
     for mod_id in sorted(own_mods or {}):
         jar_path, filename, mc_version = own_mods[mod_id]
-        if mc_version != version_dir.name:
+        if False:
             continue
         rel = f"mods/{filename}"
         target_norm = _fold_path(rel)
