@@ -150,7 +150,8 @@ dedicado/instalação manual. Requer `git` instalado no `PATH` do Minecraft.
   excluir um commit remove ele e todos os mais novos da timeline (excluir o primeiro esvazia a
   timeline; os arquivos do mundo no disco não mudam; objetos só saem com `git gc`). Nomes de
   checkpoint e de timeline com `§` ou caracteres Unicode de formatação (`Cf`) são recusados
-  para evitar texto forjado na tela.
+  (assuntos de commits antigos nesses históricos são limpos na exibição) para evitar texto
+  forjado na tela.
 - **Sem comandos:** `/checkpoint` foi removido (o servidor dedicado fica para uma fatia futura,
   com tela remota; veja a seção abaixo).
 - **O que é guardado:** a pasta `saves/<mundo>/` inteira, num repositório Git dentro dela

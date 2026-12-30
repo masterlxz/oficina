@@ -524,7 +524,12 @@ public final class CheckpointTimelineScreen extends Screen {
 				try {
 					CheckpointStore store = new CheckpointStore(worldDir);
 					int removed = store.deleteCheckpoint(target.hash());
-					boolean emptied = store.listCheckpoints().isEmpty();
+					boolean emptied = false;
+					try {
+						emptied = store.listCheckpoints().isEmpty();
+					} catch (Throwable rereadError) {
+						CheckpointMod.LOGGER.warn("Could not reread checkpoints after delete of {}", worldDir, rereadError);
+					}
 					result = CheckpointText.deleteResult(removed, emptied);
 				} catch (Throwable t) {
 					CheckpointMod.LOGGER.error("Failed to delete checkpoint {} of {}", target.hash(), worldDir, t);

@@ -21,6 +21,21 @@ public final class CheckpointText {
 		return hash.length() <= 7 ? hash : hash.substring(0, 7);
 	}
 
+	public static String cleanDisplay(String text) {
+		if (text == null || text.isEmpty()) {
+			return "";
+		}
+		StringBuilder cleaned = new StringBuilder(text.length());
+		for (int i = 0; i < text.length(); ) {
+			int codePoint = text.codePointAt(i);
+			if (codePoint != '§' && Character.getType(codePoint) != Character.FORMAT) {
+				cleaned.appendCodePoint(codePoint);
+			}
+			i += Character.charCount(codePoint);
+		}
+		return cleaned.toString();
+	}
+
 	public static String truncate(String text, int maxCodePoints) {
 		if (text == null) {
 			return "";
@@ -112,8 +127,9 @@ public final class CheckpointText {
 			}
 			String rest = word;
 			while (!rest.isEmpty() && width.applyAsInt(rest) > maxWidth) {
+				int firstEnd = rest.offsetByCodePoints(0, 1);
 				int end = rest.length();
-				while (end > 1 && width.applyAsInt(rest.substring(0, end)) > maxWidth) {
+				while (end > firstEnd && width.applyAsInt(rest.substring(0, end)) > maxWidth) {
 					end = rest.offsetByCodePoints(end, -1);
 				}
 				lines.add(rest.substring(0, end));

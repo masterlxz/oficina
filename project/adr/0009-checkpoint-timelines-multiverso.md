@@ -79,7 +79,8 @@ comandos `/checkpoint`.
 - **Validação de nomes:** `validateName` e `validateTimelineName` passam a rejeitar `§` e
   caracteres Unicode de formatação (`Cf`, como os de bidirecionalidade), para um nome não
   forjar o rótulo na tela; nomes antigos com esses caracteres (metadado de timeline) falham
-  fechado como metadado inválido.
+  fechado como metadado inválido, e assuntos de commits já existentes são limpos na leitura
+  (`CheckpointText.cleanDisplay`) antes de aparecer em cartões/confirmações.
 - **Excluir commits:** na `Main`, com um checkpoint selecionado, `Delete commits` pede
   confirmação em cascata (remove o escolhido e os mais novos; avisa que os arquivos do disco não
   mudam e que esvaziar a Main deixa o próximo Save criar a raiz do zero). Funciona também com o

@@ -138,5 +138,14 @@ class CheckpointTextTest {
 		assertEquals(List.of(), CheckpointText.wrap(null, 10, String::length));
 		assertEquals(List.of(), CheckpointText.wrap("abc", 0, String::length));
 		assertEquals(List.of("a b"), CheckpointText.wrap("a\nb", 5, String::length));
+		assertEquals(List.of("😀"), CheckpointText.wrap("😀", 1, String::length));
+		assertEquals(List.of("😀", "x"), CheckpointText.wrap("😀x", 1, String::length));
+	}
+
+	@Test
+	void cleanDisplayStripsSectionSignAndFormatCharacters() {
+		assertEquals("plain cname", CheckpointText.cleanDisplay("plain §cname\u202E"));
+		assertEquals("keep \uD83D\uDE00", CheckpointText.cleanDisplay("keep \uD83D\uDE00"));
+		assertEquals("", CheckpointText.cleanDisplay(null));
 	}
 }

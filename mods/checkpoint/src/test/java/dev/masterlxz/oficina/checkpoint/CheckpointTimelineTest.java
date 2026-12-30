@@ -49,6 +49,16 @@ class CheckpointTimelineTest {
 	}
 
 	@Test
+	void listCheckpointsSanitizesFormattingCharactersFromLegacySubjects() throws Exception {
+		CheckpointStore store = new CheckpointStore(worldDir);
+		store.saveCheckpoint("A").orElseThrow();
+		git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "--allow-empty", "-m", "old §cname\u202E");
+
+		assertEquals(List.of("old cname"),
+				new CheckpointStore(worldDir).listCheckpoints().stream().map(Checkpoint::message).toList());
+	}
+
+	@Test
 	void listCheckpointsByTimelineReturnsSideHistoryAndRejectsUnknown() throws Exception {
 		CheckpointStore unversioned = new CheckpointStore(worldDir);
 		assertTrue(unversioned.listCheckpoints("Main").isEmpty());

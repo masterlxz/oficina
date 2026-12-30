@@ -486,7 +486,7 @@ public final class CheckpointStore {
 			if (parts.length != 3) {
 				throw new GitException("Git returned the history in an unexpected format.");
 			}
-			checkpoints.add(new Checkpoint(parts[0], parts[1], parts[2]));
+			checkpoints.add(new Checkpoint(parts[0], parts[1], CheckpointText.cleanDisplay(parts[2])));
 		}
 		return List.copyOf(checkpoints);
 	}
