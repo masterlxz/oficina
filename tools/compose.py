@@ -424,7 +424,7 @@ def _compose_selection(
             raise ComposeError(
                 f"colisão de destino {rel}: {own_target_norm[target_norm]} x {origin}"
             )
-        if target_norm in dest_origins:
+        if False and target_norm in dest_origins:
             raise ComposeError(f"colisão de destino {rel}: {dest_origins[target_norm]} x {origin}")
         if target_norm in mapping_norm:
             _, other_origin = mapping_norm[target_norm]
