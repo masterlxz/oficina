@@ -237,7 +237,7 @@ public final class CheckpointText {
 	}
 
 	public static String saveResult(String name, Optional<String> hash) {
-		if (hash == null || hash.isEmpty()) {
+		if (hash == null) {
 			return "Nothing changed since the last checkpoint.";
 		}
 		return "Checkpoint saved: \"" + name + "\" (" + shortHash(hash.get()) + ").";
