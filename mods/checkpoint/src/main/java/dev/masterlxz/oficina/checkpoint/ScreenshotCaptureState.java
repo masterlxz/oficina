@@ -2,7 +2,7 @@ package dev.masterlxz.oficina.checkpoint;
 
 /** Pure tick countdown for a pending screenshot capture. */
 public final class ScreenshotCaptureState {
-	public static final int TIMEOUT_TICKS = 100;
+	public static final int TIMEOUT_TICKS = 101;
 	private int ticks;
 	private boolean pending;
 
