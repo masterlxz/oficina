@@ -216,7 +216,7 @@ public final class CheckpointText {
 	}
 
 	public static String goingBack(String checkpointName) {
-		return "Going back to \"" + truncate(checkpointName == null ? "" : checkpointName, 50) + "\"...";
+		return "Going back to \"" + truncate(checkpointName == null ? "" : checkpointName, 51) + "\"...";
 	}
 
 	public static String switchingTo(String timelineName) {
