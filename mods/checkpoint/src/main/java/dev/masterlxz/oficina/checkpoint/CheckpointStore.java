@@ -209,7 +209,7 @@ public final class CheckpointStore {
 
 	private void applyTree(String hash) {
 		run("read-tree", "--reset", "-u", hash);
-		run("clean", "-fdx", "-e", "session.lock");
+		run("clean", "-fdx");
 	}
 
 	private static Checkpoint resolve(List<Checkpoint> checkpoints, String nameOrHash) {
