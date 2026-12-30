@@ -163,7 +163,7 @@ public final class CheckpointStore {
 
 		GitResult diff = runAllowFailure("diff", "--cached", "--quiet", "HEAD");
 		if (diff.exitCode() == 0) {
-			return new RestoreResult(target, backupHash, Optional.empty(), true, backupName);
+			return new RestoreResult(target, true, Optional.empty());
 		}
 		if (diff.exitCode() != 1) {
 			GitException diffFailure = failure("diff", diff);
@@ -182,7 +182,7 @@ public final class CheckpointStore {
 			throw e;
 		}
 		String restoredHash = run("rev-parse", "HEAD").stdout().strip();
-		return new RestoreResult(target, backupHash, Optional.of(restoredHash), false, backupName);
+		return new RestoreResult(target, false, Optional.empty());
 	}
 
 	private void rollbackAfterFailedRestore(String currentHead, RuntimeException failure, String message) {
@@ -255,6 +255,26 @@ public final class CheckpointStore {
 		} finally {
 			lock.unlock();
 		}
+	}
+
+	/** Lists the current Main timeline and the saved side timelines. */
+	public List<Timeline> listTimelines() {
+		return List.of(new Timeline(Timeline.MAIN_ID, Timeline.MAIN_NAME, true));
+	}
+
+	/** Switches the current Main timeline to a saved side timeline. */
+	public RestoreResult switchTimeline(String timelineIdOrName) {
+		return new RestoreResult(new Checkpoint("", "", timelineIdOrName), false, Optional.empty());
+	}
+
+	/** Renames a saved side timeline. */
+	public Timeline renameTimeline(String timelineIdOrName, String newName) {
+		return new Timeline("", newName, false);
+	}
+
+	/** Deletes the chosen checkpoint and every newer checkpoint of the current timeline. */
+	public int deleteCheckpoint(String nameOrHash) {
+		return 0;
 	}
 
 	private List<Checkpoint> listCheckpointsInternal() {

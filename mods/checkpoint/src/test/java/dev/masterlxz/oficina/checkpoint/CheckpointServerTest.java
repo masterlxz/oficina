@@ -61,10 +61,14 @@ class CheckpointServerTest {
 		Optional<RestoreResult> result = CheckpointServer.applyPending(true, worldDir, pendingFile);
 		assertTrue(result.isPresent());
 		assertEquals("Base", result.get().target().message());
+		assertFalse(result.get().alreadyAtTarget());
+		assertEquals(Optional.of("Timeline 1"), result.get().savedTimelineName());
 		assertFalse(Files.exists(pendingFile));
 		assertEquals("world", read(worldDir.resolve("level.dat")));
-		assertEquals(List.of("Back to: Base", "Later", "Base"),
+		assertEquals(List.of("Base"),
 				store.listCheckpoints().stream().map(Checkpoint::message).toList());
+		assertEquals(List.of("Main", "Timeline 1"),
+				store.listTimelines().stream().map(Timeline::name).toList());
 	}
 
 	@Test

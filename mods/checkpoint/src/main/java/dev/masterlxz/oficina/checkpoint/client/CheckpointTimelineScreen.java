@@ -223,12 +223,11 @@ public final class CheckpointTimelineScreen extends Screen {
 					String shownName = CheckpointText.truncate(target.message(), 60);
 					if (restored.alreadyAtTarget()) {
 						result = "The world already matches checkpoint \"" + shownName + "\".";
-					} else if (restored.backupHash().isPresent()) {
-						result = "World is back at \"" + shownName + "\". The previous state was saved as checkpoint \""
-								+ CheckpointText.truncate(restored.backupName(), 60) + "\".";
+					} else if (restored.savedTimelineName().isPresent()) {
+						result = "World is back at \"" + shownName + "\". The previous state was saved as timeline \""
+								+ CheckpointText.truncate(restored.savedTimelineName().get(), 60) + "\".";
 					} else {
-						result = "World is back at \"" + shownName
-								+ "\". The previous state was already saved in the timeline.";
+						result = "World is back at \"" + shownName + "\".";
 					}
 				} catch (Throwable t) {
 					CheckpointMod.LOGGER.error("Failed to go back the world to checkpoint {}", target.hash(), t);
