@@ -85,7 +85,7 @@ public final class RemoteProtocol {
 		out.write(kind.id() & 0xFF);
 		writeString(out, argument, MAX_STRING_BYTES);
 		byte[] bytes = out.toByteArray();
-		if (bytes.length > MAX_REQUEST_BYTES) {
+		if (bytes.length >= MAX_REQUEST_BYTES) {
 			throw new IllegalArgumentException("Request is too large.");
 		}
 		return bytes;
