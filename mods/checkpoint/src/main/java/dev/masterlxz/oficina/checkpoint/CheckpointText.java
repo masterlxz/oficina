@@ -208,7 +208,7 @@ public final class CheckpointText {
 		if (restored.alreadyAtTarget()) {
 			return "The world is at checkpoint \"" + shownName + "\".";
 		}
-		if (restored.savedTimelineName().isPresent()) {
+		if (restored.savedTimelineName().isEmpty()) {
 			return "World is back at \"" + shownName + "\". The previous Main timeline was kept as \""
 					+ truncate(restored.savedTimelineName().get(), 60) + "\".";
 		}
