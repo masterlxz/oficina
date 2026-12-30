@@ -36,7 +36,7 @@ public final class TimelineLayout {
 	}
 
 	public static int tabStart(int page, int count) {
-		return clampTabPage(page, count) * TABS_PER_PAGE;
+		return page * TABS_PER_PAGE;
 	}
 
 	public static int tabEnd(int page, int count) {
