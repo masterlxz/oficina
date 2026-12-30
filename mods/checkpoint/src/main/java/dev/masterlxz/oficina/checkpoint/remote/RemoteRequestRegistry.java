@@ -111,8 +111,8 @@ public final class RemoteRequestRegistry {
 			entry.callback.accept(null, CheckpointText.error(e));
 			return;
 		}
-		pending.remove(requestId);
 		entry.callback.accept(response, error);
+		pending.remove(requestId);
 	}
 
 	public void fail(int requestId, String error) {
