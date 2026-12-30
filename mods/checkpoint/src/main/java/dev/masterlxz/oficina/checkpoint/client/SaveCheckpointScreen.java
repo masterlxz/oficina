@@ -29,6 +29,7 @@ public final class SaveCheckpointScreen extends Screen {
 	private String pendingName;
 	private boolean takeScreenshot = true;
 	private final ScreenshotCaptureState captureState = new ScreenshotCaptureState();
+	private int captureGeneration;
 	private boolean saveStarted;
 
 	public SaveCheckpointScreen(Screen returnScreen, Screen listParent, Path worldDir, boolean worldClosed) {
@@ -111,6 +112,8 @@ public final class SaveCheckpointScreen extends Screen {
 		}
 		pendingName = name;
 		saveStarted = false;
+		captureState.clear();
+		int generation = ++captureGeneration;
 		busy = true;
 		status = "Saving checkpoint...";
 		statusError = false;
@@ -122,7 +125,7 @@ public final class SaveCheckpointScreen extends Screen {
 			boolean requested = CheckpointScreenshotCapture.request((png, error) -> {
 				try {
 					client.execute(() -> {
-						if (client.gui.screen() == this && !saveStarted) {
+						if (client.gui.screen() == this && generation == captureGeneration && !saveStarted) {
 							captureState.clear();
 							save(client, name, png, error);
 						}
