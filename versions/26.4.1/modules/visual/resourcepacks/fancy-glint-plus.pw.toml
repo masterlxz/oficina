@@ -1,0 +1,13 @@
+name = "Fancy Glint+"
+filename = "fancy-glint-plus-26.4.zip"
+side = "client"
+
+[download]
+hash-format = "sha512"
+hash = "bad78969ed3fc368a6ad63c498d12ec293f6bb96a1b1cf9bf3d77482878bbff95c1805270ba2cf03d40dcccfc375ecf2d4121ec017e601da5724e379fb01a7c3"
+url = "https://cdn.modrinth.com/data/mT82EhY3/versions/N95HQsKc/Fancy%20Glint%2B%201.21.11-26.4.zip"
+
+[update]
+[update.modrinth]
+mod-id = "mT82EhY3"
+version = "N95HQsKc"

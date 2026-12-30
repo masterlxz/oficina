@@ -1,0 +1,13 @@
+name = "★ Fancy Items+"
+filename = "fancy-items-plus-smooth-26.4.zip"
+side = "client"
+
+[download]
+hash-format = "sha512"
+hash = "dfd136987c09721159783425584fa1d50ca2881f8386d0001ab5be8950f5ec09d6274a4521a2427c421b9051ca3fc67f02fd0af85ee7c7afd91ac236345e1d57"
+url = "https://cdn.modrinth.com/data/H3E8O339/versions/lLdRD15X/Fancy%20Items%2B%20%28Smooth%29%201.21.11-26.4.zip"
+
+[update]
+[update.modrinth]
+mod-id = "H3E8O339"
+version = "lLdRD15X"

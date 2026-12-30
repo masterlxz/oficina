@@ -17,7 +17,8 @@ abertura; pedidos de mudança são feitos pelo chat e viram edições no reposit
    com hash; nenhum jar de mod de terceiro entra no repositório ou no Pages.
 4. Atualização no Prism por `packwiz-installer-bootstrap` no comando de pré-lançamento, apontando
    para `https://masterlxz.github.io/oficina/v/<versao>/<perfil>/pack.toml`.
-5. Módulos são unidades verificáveis: só subpastas `mods/`, `config/`, `resourcepacks/`; módulo não
+5. Módulos são unidades verificáveis: só subpastas `mods/`, `config/`, `resourcepacks/`,
+   `shaderpacks/`; módulo não
    depende de módulo (se dois módulos usam o mesmo mod, ele vai para o `core/`); colisão de caminho
    falha; ligar/desligar é via perfil, nunca `[option]` do packwiz.
 6. `tools/compose.py` (Python stdlib) compõe um pack descartável, valida e roda `packwiz refresh`.
@@ -57,7 +58,11 @@ abertura; pedidos de mudança são feitos pelo chat e viram edições no reposit
 - **Perfil:** editar `versions/<versao>/profiles/<perfil>.toml` (chave `modules`).
 - **Mod:** criar `versions/<versao>/modules/<id>/mods/<slug>.pw.toml` com `name`, `filename`,
   `side`, `[download]` (hash, URL `https://cdn.modrinth.com/...`), `[update.modrinth]`
-  (`mod-id`, `version`). Sem `[option]`.
+  (`mod-id`, `version`). Sem `[option]`. `filename` termina em `.jar`.
+- **Resource pack / shader pack de terceiro:** `resourcepacks/<slug>.pw.toml` ou
+  `shaderpacks/<slug>.pw.toml` com o mesmo formato, mas `filename` `.zip`; a URL/hash/versão
+  vêm do Modrinth e o arquivo não é copiado para o repo (ADR 0007). `shaderpacks/` só aceita
+  `.pw.toml`; `resourcepacks/` também aceita arquivos soltos de um pack nosso.
 - **Versão nova do Minecraft:** criar `versions/<nova>/` copiando/adaptando `pack.toml`, `core/`,
   `modules/` e `profiles/` (passo a passo no `README.md`); o build publica todas as versões
   existentes.

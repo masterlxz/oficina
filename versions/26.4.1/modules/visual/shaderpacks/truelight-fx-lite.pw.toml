@@ -1,0 +1,13 @@
+name = "TrueLightFX Lite"
+filename = "truelight-fx-lite-v5.7.zip"
+side = "client"
+
+[download]
+hash-format = "sha512"
+hash = "2697eead89b978ef46efec08456a7800a42b1458daae105a656eed02beac59896b6fc90552d27a488516c287f81287e00866d5729cd25a73b2a27cd6ff695242"
+url = "https://cdn.modrinth.com/data/2euhaJq5/versions/sksA96jK/TrueLightFX%20Lite%20v5.7.zip"
+
+[update]
+[update.modrinth]
+mod-id = "2euhaJq5"
+version = "sksA96jK"

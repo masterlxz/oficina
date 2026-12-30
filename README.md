@@ -23,8 +23,9 @@ sua própria licença.
 | `core/` | Sempre incluído: **Fabric API** `0.170.1+26.4.1` |
 | `modules/performance/` | **Sodium** `0.9.4+mc26.4`, **Lithium** `0.27.1+mc26.4`, **ImmediatelyFast** `1.18.1+26.4.1`, **FerriteCore** `9.0.0`, **BadOptimizations** `3.0.2` |
 | `modules/qol/` | **ModMenu** `22.0.0-rc.3` (beta), **Placeholder API** `3.3.0+26.4`, **Mouse Tweaks** `26.4-2.32`, **Jade** `26.4.3`, **AppleSkin** `3.0.10+mc26.4` |
+| `modules/visual/` | **Iris** `1.12.5+26.4.1`, **LambDynamicLights** `4.14.1+26.4`; resource packs **Faithful 64x**, **Isometric Cubic Sun & Moon**, **Low Fire**, **Low Shield**, **Fancy Items+**, **Fancy Glint+**; shader **TrueLightFX Lite** `v5.7` |
 
-Perfil publicado agora: `padrao` = `performance` + `qol`, em
+Perfil publicado agora: `padrao` = `performance` + `qol` + `visual`, em
 `versions/26.4.1/profiles/padrao.toml`.
 
 ## Jogar no Prism Launcher
@@ -169,7 +170,7 @@ regra anterior continua (jogador sozinho no mundo).
 versions/<versao-minecraft>/
   pack.toml                 # fonte: nome, versão do pack, Minecraft e loader (sem hashes)
   core/                     # sempre incluído; mesmo layout de um módulo
-  modules/<id>/             # mods/ (só *.pw.toml), config/, resourcepacks/
+  modules/<id>/             # mods/ e resourcepacks/ (metadados *.pw.toml + texturas nossas), config/, shaderpacks/ (só *.pw.toml)
   profiles/<perfil>.toml    # lista de módulos habilitados
 mods/<id>/                  # mod próprio: projeto Gradle independente, fora do pack
   gradle.properties         # alvo: Minecraft, loader, Loom, Fabric API e Java
@@ -184,9 +185,12 @@ Regras de módulo:
 - Módulo **não depende de módulo**. Se dois módulos precisam do mesmo mod, ele sobe para o
   `core/`; se um só precisa, fica no módulo dele.
 - Colisão de caminho entre módulos (ou com o `core/`) falha no teste com as duas origens.
-- `.pw.toml` só aceita `https` em `cdn.modrinth.com`, hash `sha1`/`sha256`/`sha512` válido e
-  `update.modrinth`. Bloco `[option]` do packwiz é proibido: ligar/desligar módulo é pelo perfil.
-- Sem `.jar` de mod de terceiro no repositório.
+- `.pw.toml` em `mods/`, `resourcepacks/` ou `shaderpacks/` (nível raiz): `mods/` aponta para
+  `.jar`; `resourcepacks/`/`shaderpacks/` para `.zip`. Só aceita `https` em `cdn.modrinth.com`,
+  hash `sha1`/`sha256`/`sha512` válido e `update.modrinth`. Bloco `[option]` do packwiz é
+  proibido: ligar/desligar módulo é pelo perfil. `shaderpacks/` só aceita `.pw.toml`.
+- Sem `.jar` de mod de terceiro no repositório; resource packs e shaders de terceiros são
+  referenciados no Modrinth, nunca copiados.
 
 ### Mudar o pack (desenvolvimento)
 
@@ -194,6 +198,11 @@ Regras de módulo:
 - **Adicionar mod:** crie `modules/<id>/mods/<slug>.pw.toml` com os dados da versão do Modrinth
   (URL `cdn.modrinth.com`, hash, `update.modrinth`), compatível com o Minecraft e o Fabric da
   pasta `versions/<versao>/`.
+- **Adicionar resource pack / shader pack:** crie `modules/<id>/resourcepacks/<slug>.pw.toml`
+  ou `modules/<id>/shaderpacks/<slug>.pw.toml` com os mesmos campos, mas `filename` `.zip`
+  (sem espaços) e URL/hash da versão do Modrinth. O packwiz/Prism baixam o zip; **ativar** o
+  resource pack e escolher o shader no Iris é manual no jogo. Para os contornos Fancy,
+  deixe-os acima do Faithful na lista de resource packs.
 - **Montar localmente:** `python3 tools/compose.py build-all --packwiz <caminho-do-packwiz> --out _site`
   (Python 3.11+; o CI constrói o packwiz num commit fixado).
 - **Testes:** rodam no CI (`Pack`, job `test`) e localmente com

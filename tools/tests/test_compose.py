@@ -423,6 +423,16 @@ url = "https://cdn.modrinth.com/data/abc/versions/xyz/sem.jar"
                 )
                 self.assertEqual(compose.validate_mod_toml(meta), ("mod.jar", "proj-1"))
 
+    def test_validate_mod_toml_accepts_resourcepack_folder(self) -> None:
+        meta = self.root / "pack.pw.toml"
+        meta.write_text(mod_toml(filename="pack.zip", mod_id="pack"), encoding="utf-8")
+        self.assertEqual(
+            compose.validate_mod_toml(meta, "resourcepacks"), ("pack.zip", "pack")
+        )
+        self.assertEqual(
+            compose.validate_mod_toml(meta, "shaderpacks"), ("pack.zip", "pack")
+        )
+
 
 class ModuleTreeExtraTests(ComposeTestCase):
     def test_pw_toml_outside_mods_fails(self) -> None:
@@ -432,12 +442,79 @@ class ModuleTreeExtraTests(ComposeTestCase):
         self.assertIn("mods", msg)
         self.assertIn("evil.pw.toml", msg)
 
-    def test_pw_toml_in_resourcepacks_fails(self) -> None:
-        self.make_module("qol", {"resourcepacks/evil.pw.toml": mod_toml()})
-        self.write_profile(["qol"])
+    def test_resourcepack_and_shaderpack_metadata_compose(self) -> None:
+        self.make_module(
+            "visual",
+            {
+                "mods/iris.pw.toml": mod_toml(name="Iris", filename="iris.jar", mod_id="iris"),
+                "resourcepacks/pack.pw.toml": mod_toml(
+                    name="Pack", filename="pack.zip", mod_id="pack"
+                ),
+                "shaderpacks/shader.pw.toml": mod_toml(
+                    name="Shader", filename="shader.zip", mod_id="shader"
+                ),
+            },
+        )
+        self.write_profile(["visual"])
+        files = compose.compose_files(self.version_dir, "padrao")
+        self.assertEqual(
+            list(files),
+            [
+                "mods/fabric-api.pw.toml",
+                "mods/iris.pw.toml",
+                "resourcepacks/pack.pw.toml",
+                "shaderpacks/shader.pw.toml",
+            ],
+        )
+
+    def test_resourcepack_metadata_requires_zip(self) -> None:
+        self.make_module(
+            "visual",
+            {"resourcepacks/pack.pw.toml": mod_toml(name="Pack", filename="pack.jar")},
+        )
+        self.write_profile(["visual"])
         msg = self.assertComposeError()
-        self.assertIn("mods", msg)
-        self.assertIn("evil.pw.toml", msg)
+        self.assertIn(".zip", msg)
+        self.assertIn("pack.pw.toml", msg)
+
+    def test_shaderpack_metadata_requires_zip(self) -> None:
+        self.make_module(
+            "visual",
+            {"shaderpacks/shader.pw.toml": mod_toml(name="Shader", filename="shader.jar")},
+        )
+        self.write_profile(["visual"])
+        msg = self.assertComposeError()
+        self.assertIn(".zip", msg)
+        self.assertIn("shader.pw.toml", msg)
+
+    def test_shaderpacks_rejects_non_metadata_file(self) -> None:
+        self.make_module("visual", {"shaderpacks/raw.zip": "fake"})
+        self.write_profile(["visual"])
+        msg = self.assertComposeError()
+        self.assertIn("shaderpacks/", msg)
+        self.assertIn(".pw.toml", msg)
+
+    def test_pw_toml_in_resourcepacks_subfolder_fails(self) -> None:
+        self.make_module(
+            "visual",
+            {"resourcepacks/sub/pack.pw.toml": mod_toml(filename="pack.zip")},
+        )
+        self.write_profile(["visual"])
+        msg = self.assertComposeError()
+        self.assertIn("resourcepacks/", msg)
+        self.assertIn("sub", msg)
+
+    def test_same_mod_id_between_mod_and_resourcepack_fails(self) -> None:
+        self.make_module(
+            "visual",
+            {
+                "mods/a.pw.toml": mod_toml(name="A", filename="a.jar", mod_id="dup"),
+                "resourcepacks/b.pw.toml": mod_toml(name="B", filename="b.zip", mod_id="dup"),
+            },
+        )
+        self.write_profile(["visual"])
+        msg = self.assertComposeError()
+        self.assertIn("dup", msg)
 
     def test_jar_in_config_fails(self) -> None:
         self.make_module("performance", {"config/foo.jar": "fake"})
