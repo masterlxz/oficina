@@ -756,10 +756,58 @@ class CheckpointStoreTest {
 		badCrc[29] ^= 1;
 		assertPngRejected(store, hash, badCrc, "PNG");
 		assertPngRejected(store, hash, Arrays.copyOf(valid, valid.length - 12), "PNG");
+		byte[] badIendLength = valid.clone();
+		badIendLength[valid.length - 9] = 1;
+		assertPngRejected(store, hash, badIendLength, "PNG");
+		byte[] badIendType = valid.clone();
+		badIendType[valid.length - 8] = 'X';
+		assertPngRejected(store, hash, badIendType, "PNG");
+		byte[] badIendCrc = valid.clone();
+		badIendCrc[valid.length - 1] ^= 1;
+		assertPngRejected(store, hash, badIendCrc, "PNG");
+		byte[] badColorType = valid.clone();
+		badColorType[25] = 1;
+		fixIhdrCrc(badColorType);
+		assertPngRejected(store, hash, badColorType, "PNG");
+		byte[] badColorDepth = valid.clone();
+		badColorDepth[25] = 3;
+		badColorDepth[24] = 16;
+		fixIhdrCrc(badColorDepth);
+		assertPngRejected(store, hash, badColorDepth, "PNG");
+		byte[] badDepth = valid.clone();
+		badDepth[24] = 4;
+		badDepth[25] = 2;
+		fixIhdrCrc(badDepth);
+		assertPngRejected(store, hash, badDepth, "PNG");
+		byte[] badCompression = valid.clone();
+		badCompression[26] = 1;
+		fixIhdrCrc(badCompression);
+		assertPngRejected(store, hash, badCompression, "PNG");
+		byte[] badFilter = valid.clone();
+		badFilter[27] = 1;
+		fixIhdrCrc(badFilter);
+		assertPngRejected(store, hash, badFilter, "PNG");
+		byte[] badInterlace = valid.clone();
+		badInterlace[28] = 2;
+		fixIhdrCrc(badInterlace);
+		assertPngRejected(store, hash, badInterlace, "PNG");
+		assertPngRejected(store, hash, pngBytes(0, 10, new byte[0]), "PNG");
+		assertPngRejected(store, hash, pngBytes(10, 0, new byte[0]), "PNG");
+		assertPngRejected(store, hash, pngBytes(-1, 10, new byte[0]), "PNG");
 		assertPngRejected(store, hash, pngBytes(20000, 20000, new byte[0]), "too big");
 		assertPngRejected(store, hash, pngBytes(10000, 10000, new byte[0]), "too big");
+		assertPngRejected(store, hash, pngBytes(16385, 1, new byte[0]), "too big");
+		assertPngRejected(store, hash, pngBytes(16384, 1025, new byte[0]), "too big");
 		assertTrue(store.readScreenshot(hash).isEmpty());
+		byte[] grayscale1 = valid.clone();
+		grayscale1[24] = 1;
+		grayscale1[25] = 0;
+		fixIhdrCrc(grayscale1);
+		store.saveScreenshot(hash, grayscale1);
+		assertArrayEquals(grayscale1, store.readScreenshot(hash).orElseThrow());
 		store.saveScreenshot(hash, pngBytes(4096, 4096, new byte[0]));
+		assertTrue(store.readScreenshot(hash).isPresent());
+		store.saveScreenshot(hash, pngBytes(16384, 1024, new byte[0]));
 		assertTrue(store.readScreenshot(hash).isPresent());
 	}
 
@@ -875,6 +923,12 @@ class CheckpointStoreTest {
 		png[iend + 7] = 'D';
 		writeInt(png, iend + 8, 0xAE426082);
 		return png;
+	}
+
+	private static void fixIhdrCrc(byte[] png) {
+		CRC32 crc = new CRC32();
+		crc.update(png, 12, 17);
+		writeInt(png, 29, (int) crc.getValue());
 	}
 
 	private static void writeInt(byte[] data, int offset, int value) {

@@ -119,9 +119,10 @@ comandos `/checkpoint`.
   commit nem muda o hash do checkpoint; a pasta viaja junto com o mundo. O `CheckpointStore`
   valida hash (40/64 hex minúsculo), assinatura PNG (`89 50 4E 47 0D 0A 1A 0A`), cabeçalho
   IHDR (CRC, bit depth/color type, dimensões até 16 384 e até 16 777 216 pixels), tamanho até
-  32 MiB e `IEND` (não valida o conteúdo dos pixels: o decode fica no cliente), recusa
-  symlink/arquivo não normal e grava com temporário + `ATOMIC_MOVE` (fallback sem atomic).
-  `readScreenshot` falha fechado nos mesmos casos; a proteção de symlink cobre symlink
+  32 MiB e `IEND` (não valida o conteúdo dos pixels: o decode fica no cliente); symlink cai no
+  `rejectSymlinksUnder` do `.git` e `!isRegularFile(NOFOLLOW)` recusa diretório/FIFO; grava
+  com temporário + `ATOMIC_MOVE` (fallback sem atomic). `readScreenshot` é estrito e
+  `readScreenshots` isola erro por hash no lote; a proteção de symlink cobre symlink
   pré-existente, não a troca concorrente de `checkpoint-meta`/`screenshots` por outro processo
   local entre a checagem e a escrita (mesmo modelo dos metadados de timeline).
 - **Falhas e casos sem mudança:** se o mundo não mudou desde o último checkpoint, o Save
@@ -141,7 +142,7 @@ comandos `/checkpoint`.
   não derruba os válidos); falha de carregamento repõe o estado da tela. Trocar de página/timeline ou fechar a
   tela libera as texturas (`TextureManager.release(id)` e depois `TextureResources.close()`,
   porque `ExternalTextureProvider.releaseTexture` é no-op) e invalida leituras antigas por
-  token (o worker confere o token antes de cada checkpoint e antes do decode).
+  token (o worker confere o token antes do lote e antes de decodificar cada arquivo).
 - **Fora da Fatia 3 (próximas fatias):** voltar/trocar in-world e servidor dedicado (Fatia 4).
 
 ## Alternativas descartadas

@@ -456,8 +456,8 @@ public final class CheckpointTimelineScreen extends Screen {
 		int token = ++screenshotToken;
 		screenshotLoading = true;
 		screenshotsLoaded = false;
+		releaseScreenshotTextures();
 		if (checkpoints.isEmpty()) {
-			releaseScreenshotTextures();
 			screenshotsLoaded = true;
 			screenshotLoading = false;
 			return;
@@ -601,15 +601,16 @@ public final class CheckpointTimelineScreen extends Screen {
 	}
 
 	private void releaseScreenshotTextures() {
-		if (this.minecraft == null || screenshotTextures.isEmpty()) {
-			screenshotTextures = Map.of();
+		if (screenshotTextures.isEmpty()) {
 			return;
 		}
 		for (ScreenshotTexture texture : screenshotTextures.values()) {
-			try {
-				this.minecraft.getTextureManager().release(texture.id());
-			} catch (Throwable t) {
-				CheckpointMod.LOGGER.warn("Could not release checkpoint screenshot texture {}", texture.id(), t);
+			if (this.minecraft != null) {
+				try {
+					this.minecraft.getTextureManager().release(texture.id());
+				} catch (Throwable t) {
+					CheckpointMod.LOGGER.warn("Could not release checkpoint screenshot texture {}", texture.id(), t);
+				}
 			}
 			try {
 				texture.resources().close();

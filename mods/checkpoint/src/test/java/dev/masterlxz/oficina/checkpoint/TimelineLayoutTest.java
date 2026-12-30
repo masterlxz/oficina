@@ -144,6 +144,10 @@ class TimelineLayoutTest {
 		assertEquals(375, TimelineLayout.thumbnailX(427));
 		assertTrue(TimelineLayout.fitsThumbnail(427));
 		assertFalse(TimelineLayout.fitsThumbnail(40));
+		assertFalse(TimelineLayout.fitsThumbnail(139));
+		assertTrue(TimelineLayout.fitsThumbnail(140));
+		assertTrue(TimelineLayout.CARD_LEFT + 8 + TimelineLayout.textMaxWidth(140, true)
+				<= TimelineLayout.thumbnailX(140) - TimelineLayout.THUMB_GAP);
 		assertEquals(87, TimelineLayout.thumbnailY(0));
 		assertEquals(115, TimelineLayout.thumbnailY(1));
 		assertEquals(339, TimelineLayout.textMaxWidth(427, false));

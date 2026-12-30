@@ -114,7 +114,7 @@ public final class TimelineLayout {
 	}
 
 	public static boolean fitsThumbnail(int screenWidth) {
-		return cardRight(screenWidth) - THUMB_RIGHT_MARGIN - THUMB_WIDTH >= CARD_LEFT + 8;
+		return thumbnailX(screenWidth) - THUMB_GAP >= CARD_LEFT + 8 + 20;
 	}
 
 	public static int thumbnailX(int screenWidth) {
