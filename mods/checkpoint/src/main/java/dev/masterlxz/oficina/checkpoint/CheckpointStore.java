@@ -26,6 +26,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.zip.CRC32;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
@@ -40,6 +41,8 @@ import java.util.stream.Collectors;
 public final class CheckpointStore {
 	public static final int MAX_NAME_LENGTH = 200;
 	public static final int MAX_SCREENSHOT_BYTES = 32 * 1024 * 1024;
+	public static final int MAX_SCREENSHOT_DIMENSION = 16384;
+	public static final long MAX_SCREENSHOT_PIXELS = 33_554_432L;
 	static final String IDENTITY_NAME = "oficina-checkpoint";
 	static final String IDENTITY_EMAIL = "checkpoint@localhost";
 	static final String MARKER_NAME = "checkpoint-oficina";
@@ -211,6 +214,49 @@ public final class CheckpointStore {
 				throw new IllegalArgumentException("The checkpoint screenshot is not a valid PNG image.");
 			}
 		}
+		if (png.length < 33 + 12 || readInt(png, 8) != 13
+				|| png[12] != 'I' || png[13] != 'H' || png[14] != 'D' || png[15] != 'R') {
+			throw new IllegalArgumentException("The checkpoint screenshot is not a valid PNG image.");
+		}
+		int width = readInt(png, 16);
+		int height = readInt(png, 20);
+		if (width <= 0 || height <= 0) {
+			throw new IllegalArgumentException("The checkpoint screenshot is not a valid PNG image.");
+		}
+		if (width > MAX_SCREENSHOT_DIMENSION || height > MAX_SCREENSHOT_DIMENSION
+				|| (long) width * height > MAX_SCREENSHOT_PIXELS) {
+			throw new IllegalArgumentException("The checkpoint screenshot is too big.");
+		}
+		int bitDepth = png[24] & 0xFF;
+		int colorType = png[25] & 0xFF;
+		boolean validHeader = switch (colorType) {
+			case 0 -> bitDepth == 1 || bitDepth == 2 || bitDepth == 4 || bitDepth == 8 || bitDepth == 16;
+			case 2 -> bitDepth == 8 || bitDepth == 16;
+			case 3 -> bitDepth == 1 || bitDepth == 2 || bitDepth == 4 || bitDepth == 8;
+			case 4, 6 -> bitDepth == 8 || bitDepth == 16;
+			default -> false;
+		};
+		if (!validHeader || png[26] != 0 || png[27] != 0 || (png[28] != 0 && png[28] != 1)) {
+			throw new IllegalArgumentException("The checkpoint screenshot is not a valid PNG image.");
+		}
+		CRC32 crc = new CRC32();
+		crc.update(png, 12, 17);
+		if (crc.getValue() != (readInt(png, 29) & 0xFFFFFFFFL)) {
+			throw new IllegalArgumentException("The checkpoint screenshot is not a valid PNG image.");
+		}
+		int iend = png.length - 12;
+		if (readInt(png, iend) != 0 || png[iend + 4] != 'I' || png[iend + 5] != 'E'
+				|| png[iend + 6] != 'N' || png[iend + 7] != 'D'
+				|| (readInt(png, iend + 8) & 0xFFFFFFFFL) != 0xAE426082L) {
+			throw new IllegalArgumentException("The checkpoint screenshot is not a valid PNG image.");
+		}
+	}
+
+	private static int readInt(byte[] data, int offset) {
+		return ((data[offset] & 0xFF) << 24)
+				| ((data[offset + 1] & 0xFF) << 16)
+				| ((data[offset + 2] & 0xFF) << 8)
+				| (data[offset + 3] & 0xFF);
 	}
 
 	private static void requireNormalOptionalFile(Path path, String label) {

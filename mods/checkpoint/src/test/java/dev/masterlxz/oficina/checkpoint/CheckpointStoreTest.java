@@ -15,8 +15,10 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.zip.CRC32;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -736,6 +738,26 @@ class CheckpointStoreTest {
 	}
 
 	@Test
+	void pngValidationRequiresHeaderCrcDimensionsAndIend() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+
+		byte[] valid = pngBytes("");
+		assertPngRejected(store, hash, Arrays.copyOf(valid, 8), "PNG");
+		byte[] badIhdr = valid.clone();
+		badIhdr[12] = 'X';
+		assertPngRejected(store, hash, badIhdr, "PNG");
+		byte[] badCrc = valid.clone();
+		badCrc[29] ^= 1;
+		assertPngRejected(store, hash, badCrc, "PNG");
+		assertPngRejected(store, hash, Arrays.copyOf(valid, valid.length - 12), "PNG");
+		assertPngRejected(store, hash, pngBytes(20000, 20000, new byte[0]), "too big");
+		assertPngRejected(store, hash, pngBytes(10000, 10000, new byte[0]), "too big");
+		assertTrue(store.readScreenshot(hash).isEmpty());
+	}
+
+	@Test
 	void saveAndReadScreenshotRejectNonNormalOrInvalidStoredFiles() throws Exception {
 		writeWorldFiles();
 		CheckpointStore store = new CheckpointStore(worldDir);
@@ -780,13 +802,47 @@ class CheckpointStoreTest {
 		return worldDir.resolve(".git").resolve("checkpoint-meta").resolve("screenshots").resolve(hash + ".png");
 	}
 
+	private static void assertPngRejected(CheckpointStore store, String hash, byte[] png, String messagePart) {
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+				() -> store.saveScreenshot(hash, png));
+		assertTrue(error.getMessage().contains(messagePart), error.getMessage());
+	}
+
 	private static byte[] pngBytes(String payload) {
+		return pngBytes(64, 36, payload.getBytes(StandardCharsets.UTF_8));
+	}
+
+	private static byte[] pngBytes(int width, int height, byte[] payload) {
 		byte[] signature = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
-		byte[] tail = payload.getBytes(StandardCharsets.UTF_8);
-		byte[] png = new byte[signature.length + tail.length];
+		byte[] png = new byte[signature.length + 25 + payload.length + 12];
 		System.arraycopy(signature, 0, png, 0, signature.length);
-		System.arraycopy(tail, 0, png, signature.length, tail.length);
+		writeInt(png, 8, 13);
+		png[12] = 'I';
+		png[13] = 'H';
+		png[14] = 'D';
+		png[15] = 'R';
+		writeInt(png, 16, width);
+		writeInt(png, 20, height);
+		png[24] = 8;
+		png[25] = 2;
+		CRC32 crc = new CRC32();
+		crc.update(png, 12, 17);
+		writeInt(png, 29, (int) crc.getValue());
+		System.arraycopy(payload, 0, png, 33, payload.length);
+		int iend = 33 + payload.length;
+		png[iend + 4] = 'I';
+		png[iend + 5] = 'E';
+		png[iend + 6] = 'N';
+		png[iend + 7] = 'D';
+		writeInt(png, iend + 8, 0xAE426082);
 		return png;
+	}
+
+	private static void writeInt(byte[] data, int offset, int value) {
+		data[offset] = (byte) (value >>> 24);
+		data[offset + 1] = (byte) (value >>> 16);
+		data[offset + 2] = (byte) (value >>> 8);
+		data[offset + 3] = (byte) value;
 	}
 
 	private void writeWorldFiles() throws IOException {

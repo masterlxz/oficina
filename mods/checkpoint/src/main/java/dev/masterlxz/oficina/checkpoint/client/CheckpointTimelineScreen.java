@@ -18,10 +18,12 @@ import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Checkpoint screen: tabs for Main and side timelines, a vertical timeline of
@@ -46,8 +48,10 @@ public final class CheckpointTimelineScreen extends Screen {
 	private boolean loading;
 	private boolean busy;
 	private int loadToken;
-	private int screenshotToken;
+	private volatile int screenshotToken;
 	private int textureSerial;
+	private boolean screenshotsLoaded;
+	private boolean screenshotLoading;
 	private Map<String, Identifier> screenshotTextures = Map.of();
 
 	public CheckpointTimelineScreen(Screen parent, Path worldDir, boolean worldClosed, String message, boolean messageError) {
@@ -93,6 +97,8 @@ public final class CheckpointTimelineScreen extends Screen {
 	@Override
 	public void removed() {
 		screenshotToken++;
+		screenshotsLoaded = false;
+		screenshotLoading = false;
 		releaseScreenshotTextures();
 		super.removed();
 	}
@@ -110,6 +116,9 @@ public final class CheckpointTimelineScreen extends Screen {
 			return;
 		}
 		state.clamp(timelines.size(), checkpoints.size());
+		if (!screenshotsLoaded && !screenshotLoading) {
+			startScreenshotLoading();
+		}
 		if (state.confirm() != TimelineUiState.Confirm.NONE) {
 			addConfirmButtons();
 			return;
@@ -356,6 +365,8 @@ public final class CheckpointTimelineScreen extends Screen {
 		message = null;
 		messageError = false;
 		screenshotToken++;
+		screenshotsLoaded = false;
+		screenshotLoading = false;
 		releaseScreenshotTextures();
 		rebuildWidgets();
 	}
@@ -420,10 +431,10 @@ public final class CheckpointTimelineScreen extends Screen {
 								state.clamp(timelines.size(), checkpoints.size());
 							}
 							rebuildWidgets();
-							if (loadError == null) {
-								startScreenshotLoading();
-							} else {
+							if (loadError != null) {
 								releaseScreenshotTextures();
+								screenshotsLoaded = true;
+								screenshotLoading = false;
 							}
 						}
 					});
@@ -441,8 +452,12 @@ public final class CheckpointTimelineScreen extends Screen {
 
 	private void startScreenshotLoading() {
 		int token = ++screenshotToken;
+		screenshotLoading = true;
+		screenshotsLoaded = false;
 		if (checkpoints.isEmpty()) {
 			releaseScreenshotTextures();
+			screenshotsLoaded = true;
+			screenshotLoading = false;
 			return;
 		}
 		int start = TimelineLayout.pageStart(state.page(), checkpoints.size());
@@ -452,44 +467,84 @@ public final class CheckpointTimelineScreen extends Screen {
 		Path dir = worldDir;
 		try {
 			Thread.ofVirtual().start(() -> {
-				Map<String, byte[]> loaded = new HashMap<>();
-				CheckpointStore store = new CheckpointStore(dir);
-				for (Checkpoint checkpoint : visible) {
-					try {
-						store.readScreenshot(checkpoint.hash())
-								.ifPresent(bytes -> loaded.put(checkpoint.hash(), bytes));
-					} catch (Throwable t) {
-						CheckpointMod.LOGGER.warn("Could not read screenshot of checkpoint {}", checkpoint.hash(), t);
-					}
-				}
+				Map<String, NativeImage> loaded = new HashMap<>();
 				try {
-					client.execute(() -> {
-						if (client.gui.screen() == this && token == screenshotToken) {
-							registerScreenshotTextures(loaded);
+					CheckpointStore store = new CheckpointStore(dir);
+					for (Checkpoint checkpoint : visible) {
+						if (token != screenshotToken) {
+							closeScreenshotThumbnails(loaded);
+							return;
 						}
-					});
-				} catch (Throwable e) {
-					CheckpointMod.LOGGER.warn("Checkpoints screen closed before screenshots", e);
+						try {
+							Optional<byte[]> bytes = store.readScreenshot(checkpoint.hash());
+							if (bytes.isPresent()) {
+								loaded.put(checkpoint.hash(), decodeScreenshotThumbnail(bytes.get()));
+							}
+						} catch (Throwable t) {
+							CheckpointMod.LOGGER.warn("Could not read screenshot of checkpoint {}",
+									checkpoint.hash(), t);
+						}
+					}
+					if (token != screenshotToken) {
+						closeScreenshotThumbnails(loaded);
+						return;
+					}
+					try {
+						client.execute(() -> {
+							if (client.gui.screen() == this && token == screenshotToken) {
+								registerScreenshotTextures(loaded);
+							} else {
+								closeScreenshotThumbnails(loaded);
+							}
+						});
+					} catch (Throwable e) {
+						CheckpointMod.LOGGER.warn("Checkpoints screen closed before screenshots", e);
+						closeScreenshotThumbnails(loaded);
+					}
+				} catch (Throwable t) {
+					CheckpointMod.LOGGER.warn("Could not load checkpoint screenshots", t);
+					closeScreenshotThumbnails(loaded);
 				}
 			});
 		} catch (Throwable t) {
 			CheckpointMod.LOGGER.error("Could not start reading checkpoint screenshots", t);
 			releaseScreenshotTextures();
+			screenshotsLoaded = true;
+			screenshotLoading = false;
 		}
 	}
 
-	private void registerScreenshotTextures(Map<String, byte[]> loaded) {
+	private static NativeImage decodeScreenshotThumbnail(byte[] bytes) throws IOException {
+		try (NativeImage full = NativeImage.read(bytes)) {
+			ScreenshotGeometry.Crop crop = ScreenshotGeometry.centerCrop(full.getWidth(), full.getHeight(),
+					TimelineLayout.THUMB_WIDTH, TimelineLayout.THUMB_HEIGHT);
+			NativeImage thumb = new NativeImage(TimelineLayout.THUMB_WIDTH, TimelineLayout.THUMB_HEIGHT, false);
+			try {
+				full.resizeSubRectTo(crop.x(), crop.y(), crop.width(), crop.height(), thumb);
+				return thumb;
+			} catch (Throwable t) {
+				thumb.close();
+				throw t;
+			}
+		}
+	}
+
+	private static void closeScreenshotThumbnails(Map<String, NativeImage> thumbnails) {
+		for (NativeImage image : thumbnails.values()) {
+			try {
+				image.close();
+			} catch (Throwable ignored) {
+			}
+		}
+		thumbnails.clear();
+	}
+
+	private void registerScreenshotTextures(Map<String, NativeImage> loaded) {
 		releaseScreenshotTextures();
 		Map<String, Identifier> next = new HashMap<>();
-		for (Map.Entry<String, byte[]> entry : loaded.entrySet()) {
-			NativeImage full = null;
-			NativeImage thumb = null;
+		for (Map.Entry<String, NativeImage> entry : loaded.entrySet()) {
+			NativeImage thumb = entry.getValue();
 			try {
-				full = NativeImage.read(entry.getValue());
-				ScreenshotGeometry.Crop crop = ScreenshotGeometry.centerCrop(full.getWidth(), full.getHeight(),
-						TimelineLayout.THUMB_WIDTH, TimelineLayout.THUMB_HEIGHT);
-				thumb = new NativeImage(TimelineLayout.THUMB_WIDTH, TimelineLayout.THUMB_HEIGHT, false);
-				full.resizeSubRectTo(crop.x(), crop.y(), crop.width(), crop.height(), thumb);
 				Identifier id = Identifier.fromNamespaceAndPath(CheckpointMod.MOD_ID,
 						"screenshot/" + (++textureSerial));
 				TextureResources resources = TextureResources.from2dImage(() -> "Checkpoint screenshot", thumb);
@@ -505,17 +560,15 @@ public final class CheckpointTimelineScreen extends Screen {
 				}
 				next.put(entry.getKey(), id);
 			} catch (Throwable t) {
-				CheckpointMod.LOGGER.warn("Could not load screenshot of checkpoint {}", entry.getKey(), t);
+				CheckpointMod.LOGGER.warn("Could not register screenshot of checkpoint {}", entry.getKey(), t);
 			} finally {
-				if (thumb != null) {
-					thumb.close();
-				}
-				if (full != null) {
-					full.close();
-				}
+				thumb.close();
 			}
 		}
+		loaded.clear();
 		screenshotTextures = next;
+		screenshotsLoaded = true;
+		screenshotLoading = false;
 	}
 
 	private void releaseScreenshotTextures() {

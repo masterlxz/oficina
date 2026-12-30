@@ -115,9 +115,13 @@ comandos `/checkpoint`.
 - **Onde o PNG mora:** `.git/checkpoint-meta/screenshots/<full-hash>.png`, um PNG por commit,
   **fora do conteúdo versionado** — `git add -A` não o vê, então salvar o screenshot não cria
   commit nem muda o hash do checkpoint; a pasta viaja junto com o mundo. O `CheckpointStore`
-  valida hash (40/64 hex minúsculo), assinatura PNG (`89 50 4E 47 0D 0A 1A 0A`) e tamanho
-  (até 32 MiB), recusa symlink/arquivo não normal e grava com temporário + `ATOMIC_MOVE`
-  (fallback sem atomic). `readScreenshot` falha fechado nos mesmos casos.
+  valida hash (40/64 hex minúsculo), assinatura PNG (`89 50 4E 47 0D 0A 1A 0A`), cabeçalho
+  IHDR (CRC, bit depth/color type, dimensões até 16 384 e até 33 554 432 pixels), tamanho até
+  32 MiB e `IEND` (não valida o conteúdo dos pixels: o decode fica no cliente), recusa
+  symlink/arquivo não normal e grava com temporário + `ATOMIC_MOVE` (fallback sem atomic).
+  `readScreenshot` falha fechado nos mesmos casos; a proteção de symlink cobre symlink
+  pré-existente, não a troca concorrente de `checkpoint-meta`/`screenshots` por outro processo
+  local entre a checagem e a escrita (mesmo modelo dos metadados de timeline).
 - **Falhas e casos sem mudança:** se o mundo não mudou desde o último checkpoint, o Save
   continua devolvendo `Nothing changed since the last checkpoint.` e o screenshot é descartado
   (não anexa ao topo existente). Se a captura ou a gravação do PNG falhar depois de criar o
@@ -126,11 +130,13 @@ comandos `/checkpoint`.
   (limpeza junto do `gc`, P-07).
 - **Miniatura na timeline:** o cartão que tem screenshot mostra um PNG 32×18 à direita
   (`TimelineLayout.thumbnailX/thumbnailY`, texto com `textMaxWidth` menor) e o cartão sem
-  screenshot fica igual. O cliente lê os PNGs da página atual em thread virtual, faz o crop
-  central 16:9 (`ScreenshotGeometry.centerCrop`), reduz para 32×18 e registra a textura via
+  screenshot fica igual. O cliente lê, decodifica (`NativeImage.read`) e faz o crop central
+  16:9 (`ScreenshotGeometry.centerCrop`) reduzindo para 32×18 **na thread virtual**; a thread
+  de render só recebe a miniatura pronta e registra a textura via
   `TextureResources.from2dImage` + `ExternalTextureProvider` (`TextureManager.registerProvider`);
   a miniatura é desenhada com `GuiPipeline.TEXTURED`. Trocar de página/timeline ou fechar a
-  tela libera as texturas (`TextureManager.release`) e invalida leituras antigas por token.
+  tela libera as texturas (`TextureManager.release`) e invalida leituras antigas por token
+  (o worker confere o token antes de cada checkpoint).
 - **Fora da Fatia 3 (próximas fatias):** voltar/trocar in-world e servidor dedicado (Fatia 4).
 
 ## Alternativas descartadas
@@ -177,5 +183,7 @@ comandos `/checkpoint`.
   `render()V` antes de `GuiRenderer.render()`) e o carregamento das texturas só têm a prova do
   compilador/CI; o store (`saveScreenshot`/`readScreenshot`: hash, PNG, tamanho, symlink, não
   entrar no commit), o layout da miniatura e o cálculo de crop têm JUnit; PNGs órfãos após
-  excluir commits e o limite de 32 MiB não são medidos em mundo real.
+  excluir commits, o limite de 32 MiB/pixels, o custo real do decode em mundo grande e a troca
+  concorrente (TOCTOU) de `checkpoint-meta`/`screenshots` por outro processo local não são
+  medidos em mundo real.
 - `git gc`/recuperação de lock (P-07) e teste em Windows (CI Linux).
