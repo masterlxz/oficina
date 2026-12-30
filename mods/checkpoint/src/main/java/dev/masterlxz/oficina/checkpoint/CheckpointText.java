@@ -197,7 +197,7 @@ public final class CheckpointText {
 						? "The game will leave the world, apply the checkpoint and reopen the world. "
 								+ "Unsaved changes will be discarded."
 						: "Unsaved changes will be discarded.");
-		if (olderCheckpoint) {
+		if (!olderCheckpoint) {
 			prompt += " The current Main timeline will be kept as a side timeline.";
 		}
 		return prompt;
