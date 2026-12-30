@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-30 (Sessão 15)
+> Última atualização: 2026-12-30 (Sessão 16)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -40,8 +40,11 @@ resource pack Default Dark Mode (interface/inventário escura, Modrinth `6SLU7tS
 sem cópia no repo), a ativar/ordenar no Prism junto de P-14. Na Sessão 15 o `checkpoint` ganhou
 a Fatia 1 do multiverso (ADR 0009): `Main` é sempre a timeline atual, voltar a checkpoint antigo
 preserva o futuro antigo em timeline lateral sem commits automáticos, trocar timeline, renomear
-lateral, excluir commits em cascata e remover os comandos `/checkpoint`; a tela repaginada, o
-screenshot e o servidor dedicado ficam nas próximas fatias.**
+lateral, excluir commits em cascata e remover os comandos `/checkpoint`. Na Sessão 16 saiu a
+Fatia 2: a tela do `checkpoint` foi repaginada (abas para Main/laterais, `Current` com borda
+verde, commits da lateral em leitura, Rename, Switch com o mundo fechado, Delete commits com
+confirmação, 3 checkpoints por página); o screenshot no Save, o voltar/trocar in-world e o
+servidor dedicado ficam nas próximas fatias.**
 
 ## O que é
 
@@ -76,13 +79,13 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
   para checkpoint antigo move `Main` e preserva o topo antigo como lateral `Timeline N`, sem
   commits automáticos; trocar timeline consome a lateral escolhida; renomear só laterais;
   excluir um checkpoint trunca ele e os mais novos (primeiro commit esvazia a timeline);
-  comandos `/checkpoint` removidos; linha do tempo vertical nas telas (tela inicial e menu de
-  pausa; mais recente no topo, seleção por clique, `Current`); interface e código em inglês; o
-  jar é compilado pelo workflow `Pack`, baixado pelo pack no Pages e também sai como artefato
-  `checkpoint-jar` para o servidor dedicado/Crafty. Mundos com `.git` da versão anterior
-  (`versoes`) continuam abrindo. A repaginada da tela no ESC, seletor/renomear/excluir na UI,
-  screenshot e o servidor dedicado ficam para as próximas fatias; falta exercitar no Prism
-  (P-06/P-10).
+  comandos `/checkpoint` removidos; tela repaginada (abas Main/laterais, `Current` com borda
+  verde, 3 checkpoints por página, commits da lateral em leitura, Rename de lateral, Switch com
+  mundo fechado, Delete commits com confirmação) na tela inicial e no menu de pausa; interface e
+  código em inglês; o jar é compilado pelo workflow `Pack`, baixado pelo pack no Pages e também
+  sai como artefato `checkpoint-jar` para o servidor dedicado/Crafty. Mundos com `.git` da
+  versão anterior (`versoes`) continuam abrindo. O screenshot no Save, o voltar/trocar in-world
+  e o servidor dedicado ficam para as próximas fatias; falta exercitar no Prism (P-06/P-10).
 - **Mod próprio `simplebutbetter` (ADR 0005, ADR 0006):** `mods/simplebutbetter/`, Fabric
   26.4.1/Java 25; três botões 20x20 na coluna direita da tela de troca (`⇄` manual, modo
   `=`/`≤`/`*`, auto `▶`/`■`, tooltips literais em inglês, sem keybind/config/mensagens). Rerola

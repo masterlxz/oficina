@@ -75,10 +75,12 @@ public final class RenameTimelineScreen extends Screen {
 		if (busy || nameField == null) {
 			return;
 		}
+		String raw = nameField.getValue();
 		String name;
 		try {
-			name = CheckpointStore.validateTimelineName(nameField.getValue());
+			name = CheckpointStore.validateTimelineName(raw);
 		} catch (IllegalArgumentException e) {
+			pendingName = raw;
 			status = e.getMessage();
 			statusError = true;
 			rebuildWidgets();
