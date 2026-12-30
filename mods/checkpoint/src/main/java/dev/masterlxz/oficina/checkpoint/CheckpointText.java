@@ -191,6 +191,10 @@ public final class CheckpointText {
 	}
 
 	public static String screenshotFailed(Throwable error) {
-		return "Checkpoint saved, but the screenshot could not be saved: " + error(error) + ".";
+		String message = error(error);
+		if (!message.endsWith(".")) {
+			message += ".";
+		}
+		return "Checkpoint saved, but the screenshot could not be saved: " + message;
 	}
 }

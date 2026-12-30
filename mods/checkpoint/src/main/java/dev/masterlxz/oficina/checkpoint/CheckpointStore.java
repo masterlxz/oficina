@@ -160,39 +160,62 @@ public final class CheckpointStore {
 	 */
 	public Optional<byte[]> readScreenshot(String fullHash) {
 		String hash = validateCommitHash(fullHash);
+		return Optional.ofNullable(readScreenshots(List.of(hash)).get(hash));
+	}
+
+	/**
+	 * Reads the PNG screenshots of several checkpoints, validating the repository
+	 * once for the whole page.
+	 */
+	public Map<String, byte[]> readScreenshots(List<String> fullHashes) {
+		List<String> hashes = new ArrayList<>();
+		for (String fullHash : fullHashes) {
+			hashes.add(validateCommitHash(fullHash));
+		}
 		lock.lock();
 		try {
 			Path dotGit = worldDir.resolve(".git");
 			if (!Files.exists(dotGit, LinkOption.NOFOLLOW_LINKS)) {
-				return Optional.empty();
+				return Map.of();
 			}
 			validateAndSanitizeOwnRepo(dotGit);
 			Path dir = screenshotsDir(dotGit, false);
 			if (!Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
-				return Optional.empty();
+				return Map.of();
 			}
-			Path file = dir.resolve(hash + ".png");
-			if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
-				return Optional.empty();
-			}
-			if (Files.isSymbolicLink(file) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-				throw new IllegalArgumentException(
-						"The checkpoint screenshot file is not a normal file; the checkpoint mod does not touch it.");
-			}
-			byte[] bytes;
-			try (InputStream in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
-				bytes = in.readNBytes(MAX_SCREENSHOT_BYTES + 1);
-				if (bytes.length > MAX_SCREENSHOT_BYTES || in.read() != -1) {
-					throw new IllegalArgumentException("The checkpoint screenshot is too big.");
+			Map<String, byte[]> result = new LinkedHashMap<>();
+			for (String hash : hashes) {
+				byte[] bytes = readScreenshotFile(dir, hash);
+				if (bytes != null) {
+					result.put(hash, bytes);
 				}
-			} catch (IOException e) {
-				throw new GitException("Could not read the checkpoint screenshot: " + e.getMessage(), e);
 			}
-			validatePng(bytes);
-			return Optional.of(bytes);
+			return result;
 		} finally {
 			lock.unlock();
 		}
+	}
+
+	private static byte[] readScreenshotFile(Path dir, String hash) {
+		Path file = dir.resolve(hash + ".png");
+		if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+			return null;
+		}
+		if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+			throw new IllegalArgumentException(
+					"The checkpoint screenshot file is not a normal file; the checkpoint mod does not touch it.");
+		}
+		byte[] bytes;
+		try (InputStream in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+			bytes = in.readNBytes(MAX_SCREENSHOT_BYTES + 1);
+			if (bytes.length > MAX_SCREENSHOT_BYTES || in.read() != -1) {
+				throw new IllegalArgumentException("The checkpoint screenshot is too big.");
+			}
+		} catch (IOException e) {
+			throw new GitException("Could not read the checkpoint screenshot: " + e.getMessage(), e);
+		}
+		validatePng(bytes);
+		return bytes;
 	}
 
 	private static String validateCommitHash(String fullHash) {
@@ -261,7 +284,7 @@ public final class CheckpointStore {
 
 	private static void requireNormalOptionalFile(Path path, String label) {
 		if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)
-				&& (Files.isSymbolicLink(path) || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))) {
+				&& !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
 			throw new IllegalArgumentException(label + " is not a normal file; the checkpoint mod does not touch it.");
 		}
 	}

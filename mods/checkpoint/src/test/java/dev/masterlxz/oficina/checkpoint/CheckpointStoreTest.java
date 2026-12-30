@@ -17,6 +17,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.zip.CRC32;
 
@@ -696,6 +697,9 @@ class CheckpointStoreTest {
 		store.saveScreenshot(hash, png);
 
 		assertArrayEquals(png, store.readScreenshot(hash).orElseThrow());
+		Map<String, byte[]> batch = store.readScreenshots(List.of(hash, "f".repeat(40)));
+		assertEquals(1, batch.size());
+		assertArrayEquals(png, batch.get(hash));
 		Path saved = screenshotFile(hash);
 		assertTrue(Files.isRegularFile(saved));
 		assertFalse(lines(git("ls-files")).stream().anyMatch(path -> path.contains("screenshot")));
@@ -767,6 +771,9 @@ class CheckpointStoreTest {
 		IllegalArgumentException dir = assertThrows(IllegalArgumentException.class,
 				() -> store.saveScreenshot(hash, pngBytes("x")));
 		assertTrue(dir.getMessage().contains("screenshot"));
+		IllegalArgumentException readDir = assertThrows(IllegalArgumentException.class,
+				() -> store.readScreenshot(hash));
+		assertTrue(readDir.getMessage().contains("screenshot"));
 		Files.delete(target);
 		Files.createDirectories(target.getParent());
 		write(target, "not a png");
@@ -777,8 +784,19 @@ class CheckpointStoreTest {
 		Path outside = root.resolve("outside.png");
 		write(outside, "outside");
 		Files.createSymbolicLink(target, outside);
-		assertThrows(IllegalArgumentException.class, () -> store.readScreenshot(hash));
+		IllegalArgumentException symlinkRead = assertThrows(IllegalArgumentException.class,
+				() -> store.readScreenshot(hash));
+		assertTrue(symlinkRead.getMessage().contains("symlink"));
+		IllegalArgumentException symlinkSave = assertThrows(IllegalArgumentException.class,
+				() -> store.saveScreenshot(hash, pngBytes("x")));
+		assertTrue(symlinkSave.getMessage().contains("symlink"));
 		Files.delete(target);
+		Path temp = target.resolveSibling(hash + ".png.tmp");
+		Files.createSymbolicLink(temp, outside);
+		IllegalArgumentException symlinkTemp = assertThrows(IllegalArgumentException.class,
+				() -> store.saveScreenshot(hash, pngBytes("x")));
+		assertTrue(symlinkTemp.getMessage().contains("symlink"));
+		Files.delete(temp);
 		byte[] tooBig = new byte[CheckpointStore.MAX_SCREENSHOT_BYTES + 1];
 		byte[] pngSignature = pngBytes("");
 		System.arraycopy(pngSignature, 0, tooBig, 0, pngSignature.length);

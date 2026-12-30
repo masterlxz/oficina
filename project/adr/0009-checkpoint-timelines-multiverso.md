@@ -103,15 +103,17 @@ comandos `/checkpoint`.
 ## Decisão (Fatia 3, este PR)
 
 - **Checkbox no Save:** com o mundo aberto, `SaveCheckpointScreen` ganha a caixa
-  "Take screenshot", **marcada por padrão** (desmarcada quando o mundo está fechado/o Save vem
+  "Take screenshot", **marcada por padrão**, escondida quando o mundo está fechado (o Save vem
   da tela inicial, onde não há frame do mundo para capturar). O nome continua sendo validado
   antes de qualquer captura.
 - **Captura do mundo sem a UI:** a captura é pedida ao clicar em Save e acontece no frame
   seguinte, por um mixin em `GameRenderer` (`@Inject` antes de `GuiRenderer.render()`), quando o
   mundo já foi desenhado e a GUI ainda não; usa `Screenshot.takeScreenshot(mainRenderTarget)`.
   O PNG é codificado (`NativeImage.writeToFile`) numa thread virtual e passado ao save; um
-  `CheckpointScreenshotCapture` estático guarda um único pedido pendente. O mixin fica num
-  config de cliente (`checkpoint.mixins.json`), fora do código servidor.
+  `CheckpointScreenshotCapture` estático guarda um único pedido pendente. Se o frame/callback
+  não chegar em 100 ticks, o pedido é cancelado e o Save segue sem screenshot com o aviso de
+  timeout. O mixin fica num config de cliente (`checkpoint.mixins.json`), fora do código
+  servidor.
 - **Onde o PNG mora:** `.git/checkpoint-meta/screenshots/<full-hash>.png`, um PNG por commit,
   **fora do conteúdo versionado** — `git add -A` não o vê, então salvar o screenshot não cria
   commit nem muda o hash do checkpoint; a pasta viaja junto com o mundo. O `CheckpointStore`
@@ -134,9 +136,11 @@ comandos `/checkpoint`.
   16:9 (`ScreenshotGeometry.centerCrop`) reduzindo para 32×18 **na thread virtual**; a thread
   de render só recebe a miniatura pronta e registra a textura via
   `TextureResources.from2dImage` + `ExternalTextureProvider` (`TextureManager.registerProvider`);
-  a miniatura é desenhada com `GuiPipeline.TEXTURED`. Trocar de página/timeline ou fechar a
-  tela libera as texturas (`TextureManager.release`) e invalida leituras antigas por token
-  (o worker confere o token antes de cada checkpoint).
+  a miniatura é desenhada com `GuiPipeline.TEXTURED`. A `CheckpointStore.readScreenshots`
+  valida o repositório uma vez para a página inteira. Trocar de página/timeline ou fechar a
+  tela libera as texturas (`TextureManager.release(id)` e depois `TextureResources.close()`,
+  porque `ExternalTextureProvider.releaseTexture` é no-op) e invalida leituras antigas por
+  token (o worker confere o token antes de cada checkpoint e antes do decode).
 - **Fora da Fatia 3 (próximas fatias):** voltar/trocar in-world e servidor dedicado (Fatia 4).
 
 ## Alternativas descartadas

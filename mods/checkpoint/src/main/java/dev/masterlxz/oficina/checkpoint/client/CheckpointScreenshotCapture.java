@@ -28,6 +28,11 @@ public final class CheckpointScreenshotCapture {
 		return PENDING.compareAndSet(null, callback);
 	}
 
+	/** Drops a capture request that did not run in time. */
+	public static void cancel() {
+		PENDING.set(null);
+	}
+
 	/** Called by the GameRenderer mixin right before the GUI is drawn. */
 	public static void beforeGuiRender() {
 		Callback callback = PENDING.getAndSet(null);

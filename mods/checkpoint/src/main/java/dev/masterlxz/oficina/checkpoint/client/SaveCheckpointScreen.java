@@ -1,6 +1,7 @@
 package dev.masterlxz.oficina.checkpoint.client;
 
 import dev.masterlxz.oficina.checkpoint.CheckpointMod;
+import dev.masterlxz.oficina.checkpoint.CheckpointSaveFlow;
 import dev.masterlxz.oficina.checkpoint.CheckpointStore;
 import dev.masterlxz.oficina.checkpoint.CheckpointText;
 import net.minecraft.client.Minecraft;
@@ -26,6 +27,9 @@ public final class SaveCheckpointScreen extends Screen {
 	private boolean busy;
 	private String pendingName;
 	private boolean takeScreenshot = true;
+	private boolean capturePending;
+	private int captureTicks;
+	private boolean saveStarted;
 
 	public SaveCheckpointScreen(Screen returnScreen, Screen listParent, Path worldDir, boolean worldClosed) {
 		super(Component.literal("Save checkpoint"));
@@ -49,6 +53,17 @@ public final class SaveCheckpointScreen extends Screen {
 	public void onClose() {
 		if (!busy) {
 			this.minecraft.setScreenAndShow(returnScreen);
+		}
+	}
+
+	@Override
+	public void tick() {
+		if (capturePending && ++captureTicks > 100) {
+			capturePending = false;
+			CheckpointScreenshotCapture.cancel();
+			if (this.minecraft != null) {
+				save(this.minecraft, pendingName, null, new IllegalStateException("The screenshot timed out."));
+			}
 		}
 	}
 
@@ -103,10 +118,13 @@ public final class SaveCheckpointScreen extends Screen {
 
 		Minecraft client = this.minecraft;
 		if (!worldClosed && takeScreenshot) {
+			capturePending = true;
+			captureTicks = 0;
 			boolean requested = CheckpointScreenshotCapture.request((png, error) -> {
 				try {
 					client.execute(() -> {
-						if (client.gui.screen() == this) {
+						if (client.gui.screen() == this && !saveStarted) {
+							capturePending = false;
 							save(client, name, png, error);
 						}
 					});
@@ -117,6 +135,8 @@ public final class SaveCheckpointScreen extends Screen {
 			if (requested) {
 				return;
 			}
+			capturePending = false;
+			CheckpointScreenshotCapture.cancel();
 			save(client, name, null, new IllegalStateException("A screenshot is already being taken."));
 			return;
 		}
@@ -124,11 +144,17 @@ public final class SaveCheckpointScreen extends Screen {
 	}
 
 	private void save(Minecraft client, String name, byte[] screenshot, Throwable screenshotError) {
+		if (saveStarted) {
+			return;
+		}
+		saveStarted = true;
+		capturePending = false;
 		if (worldClosed) {
 			try {
 				Thread.ofVirtual().start(() -> saveOnVirtualThread(client, name, screenshot, screenshotError));
 			} catch (Throwable e) {
 				CheckpointMod.LOGGER.error("Could not start the thread to save the checkpoint", e);
+				saveStarted = false;
 				busy = false;
 				status = "Could not start: " + CheckpointText.error(e);
 				statusError = true;
@@ -139,6 +165,7 @@ public final class SaveCheckpointScreen extends Screen {
 
 		var server = client.getSingleplayerServer();
 		if (server == null) {
+			saveStarted = false;
 			busy = false;
 			status = "Could not find the open world. Leave the world and open Checkpoints from the title screen.";
 			statusError = true;
@@ -155,7 +182,7 @@ public final class SaveCheckpointScreen extends Screen {
 					server.saveEverything(false, true, true);
 					CheckpointStore store = new CheckpointStore(worldDir);
 					Optional<String> hash = store.saveCheckpoint(name);
-					result = finishSave(store, name, hash, screenshot, screenshotError);
+					result = CheckpointSaveFlow.finishSave(store, name, hash, screenshot, screenshotError);
 				} catch (Throwable t) {
 					CheckpointMod.LOGGER.error("Failed to save checkpoint of {}", worldDir, t);
 					error = true;
@@ -183,7 +210,7 @@ public final class SaveCheckpointScreen extends Screen {
 		try {
 			CheckpointStore store = new CheckpointStore(worldDir);
 			Optional<String> hash = store.saveCheckpointWithWorldClosed(name);
-			result = finishSave(store, name, hash, screenshot, screenshotError);
+			result = CheckpointSaveFlow.finishSave(store, name, hash, screenshot, screenshotError);
 		} catch (Throwable t) {
 			CheckpointMod.LOGGER.error("Failed to save checkpoint of {}", worldDir, t);
 			error = true;
@@ -193,26 +220,6 @@ public final class SaveCheckpointScreen extends Screen {
 		boolean finalError = error;
 		post(client, () -> client.setScreenAndShow(
 				new CheckpointTimelineScreen(listParent, worldDir, true, finalResult, finalError)));
-	}
-
-	private static String finishSave(CheckpointStore store, String name, Optional<String> hash,
-			byte[] screenshot, Throwable screenshotError) {
-		if (hash.isEmpty()) {
-			return "Nothing changed since the last checkpoint.";
-		}
-		Throwable shotError = screenshotError;
-		if (screenshot != null && shotError == null) {
-			try {
-				store.saveScreenshot(hash.get(), screenshot);
-			} catch (Throwable t) {
-				CheckpointMod.LOGGER.warn("Could not save the checkpoint screenshot for {}", hash.get(), t);
-				shotError = t;
-			}
-		}
-		if (shotError != null) {
-			return CheckpointText.screenshotFailed(shotError);
-		}
-		return "Checkpoint saved: \"" + name + "\" (" + CheckpointText.shortHash(hash.get()) + ").";
 	}
 
 	private static void post(Minecraft client, Runnable action) {

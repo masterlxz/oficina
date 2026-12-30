@@ -23,7 +23,6 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 /**
  * Checkpoint screen: tabs for Main and side timelines, a vertical timeline of
@@ -52,7 +51,10 @@ public final class CheckpointTimelineScreen extends Screen {
 	private int textureSerial;
 	private boolean screenshotsLoaded;
 	private boolean screenshotLoading;
-	private Map<String, Identifier> screenshotTextures = Map.of();
+	private Map<String, ScreenshotTexture> screenshotTextures = Map.of();
+
+	private record ScreenshotTexture(Identifier id, TextureResources resources) {
+	}
 
 	public CheckpointTimelineScreen(Screen parent, Path worldDir, boolean worldClosed, String message, boolean messageError) {
 		this(parent, worldDir, worldClosed, message, messageError, Timeline.MAIN_ID);
@@ -470,18 +472,21 @@ public final class CheckpointTimelineScreen extends Screen {
 				Map<String, NativeImage> loaded = new HashMap<>();
 				try {
 					CheckpointStore store = new CheckpointStore(dir);
+					List<String> hashes = visible.stream().map(Checkpoint::hash).toList();
+					Map<String, byte[]> screenshots = store.readScreenshots(hashes);
 					for (Checkpoint checkpoint : visible) {
 						if (token != screenshotToken) {
 							closeScreenshotThumbnails(loaded);
 							return;
 						}
+						byte[] bytes = screenshots.get(checkpoint.hash());
+						if (bytes == null) {
+							continue;
+						}
 						try {
-							Optional<byte[]> bytes = store.readScreenshot(checkpoint.hash());
-							if (bytes.isPresent()) {
-								loaded.put(checkpoint.hash(), decodeScreenshotThumbnail(bytes.get()));
-							}
+							loaded.put(checkpoint.hash(), decodeScreenshotThumbnail(bytes));
 						} catch (Throwable t) {
-							CheckpointMod.LOGGER.warn("Could not read screenshot of checkpoint {}",
+							CheckpointMod.LOGGER.warn("Could not decode screenshot of checkpoint {}",
 									checkpoint.hash(), t);
 						}
 					}
@@ -541,7 +546,7 @@ public final class CheckpointTimelineScreen extends Screen {
 
 	private void registerScreenshotTextures(Map<String, NativeImage> loaded) {
 		releaseScreenshotTextures();
-		Map<String, Identifier> next = new HashMap<>();
+		Map<String, ScreenshotTexture> next = new HashMap<>();
 		for (Map.Entry<String, NativeImage> entry : loaded.entrySet()) {
 			NativeImage thumb = entry.getValue();
 			try {
@@ -558,7 +563,7 @@ public final class CheckpointTimelineScreen extends Screen {
 					}
 					throw t;
 				}
-				next.put(entry.getKey(), id);
+				next.put(entry.getKey(), new ScreenshotTexture(id, resources));
 			} catch (Throwable t) {
 				CheckpointMod.LOGGER.warn("Could not register screenshot of checkpoint {}", entry.getKey(), t);
 			} finally {
@@ -576,11 +581,16 @@ public final class CheckpointTimelineScreen extends Screen {
 			screenshotTextures = Map.of();
 			return;
 		}
-		for (Identifier id : screenshotTextures.values()) {
+		for (ScreenshotTexture texture : screenshotTextures.values()) {
 			try {
-				this.minecraft.getTextureManager().release(id);
+				this.minecraft.getTextureManager().release(texture.id());
 			} catch (Throwable t) {
-				CheckpointMod.LOGGER.warn("Could not release checkpoint screenshot texture {}", id, t);
+				CheckpointMod.LOGGER.warn("Could not release checkpoint screenshot texture {}", texture.id(), t);
+			}
+			try {
+				texture.resources().close();
+			} catch (Throwable t) {
+				CheckpointMod.LOGGER.warn("Could not close checkpoint screenshot resources {}", texture.id(), t);
 			}
 		}
 		screenshotTextures = Map.of();
@@ -868,7 +878,9 @@ public final class CheckpointTimelineScreen extends Screen {
 			int nodeColor = isCurrent ? CheckpointColors.NODE_CURRENT
 					: isSelected ? CheckpointColors.NODE_SELECTED : CheckpointColors.NODE;
 			graphics.fill(nodeX - 3, nodeY - 3, nodeX + 4, nodeY + 4, nodeColor);
-			Identifier thumbnail = screenshotTextures.get(checkpoint.hash());
+			ScreenshotTexture screenshot = screenshotTextures.get(checkpoint.hash());
+			Identifier thumbnail = screenshot != null && TimelineLayout.fitsThumbnail(width)
+					? screenshot.id() : null;
 			int textLeft = cardLeft + 8;
 			int textMaxWidth = TimelineLayout.textMaxWidth(width, thumbnail != null);
 			if (thumbnail != null) {

@@ -4,6 +4,7 @@ import dev.masterlxz.oficina.checkpoint.client.TimelineLayout;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TimelineLayoutTest {
@@ -141,6 +142,8 @@ class TimelineLayoutTest {
 		assertEquals(32, TimelineLayout.THUMB_WIDTH);
 		assertEquals(18, TimelineLayout.THUMB_HEIGHT);
 		assertEquals(375, TimelineLayout.thumbnailX(427));
+		assertTrue(TimelineLayout.fitsThumbnail(427));
+		assertFalse(TimelineLayout.fitsThumbnail(40));
 		assertEquals(87, TimelineLayout.thumbnailY(0));
 		assertEquals(115, TimelineLayout.thumbnailY(1));
 		assertEquals(339, TimelineLayout.textMaxWidth(427, false));

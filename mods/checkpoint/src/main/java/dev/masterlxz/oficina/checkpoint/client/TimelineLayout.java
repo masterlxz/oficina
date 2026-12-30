@@ -113,6 +113,10 @@ public final class TimelineLayout {
 		return mouseX >= HIT_LEFT && mouseX < cardRight(screenWidth);
 	}
 
+	public static boolean fitsThumbnail(int screenWidth) {
+		return cardRight(screenWidth) - THUMB_RIGHT_MARGIN - THUMB_WIDTH >= CARD_LEFT + 8;
+	}
+
 	public static int thumbnailX(int screenWidth) {
 		return cardRight(screenWidth) - THUMB_RIGHT_MARGIN - THUMB_WIDTH;
 	}
@@ -122,7 +126,8 @@ public final class TimelineLayout {
 	}
 
 	public static int textMaxWidth(int screenWidth, boolean hasThumbnail) {
-		int right = hasThumbnail ? thumbnailX(screenWidth) - THUMB_GAP : cardRight(screenWidth);
+		int right = hasThumbnail && fitsThumbnail(screenWidth)
+				? thumbnailX(screenWidth) - THUMB_GAP : cardRight(screenWidth);
 		return Math.max(20, right - (CARD_LEFT + 8) - 8);
 	}
 
