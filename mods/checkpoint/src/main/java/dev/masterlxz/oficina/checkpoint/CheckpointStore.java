@@ -208,6 +208,7 @@ public final class CheckpointStore {
 					}
 				} catch (RuntimeException e) {
 					errors.put(hash, e);
+					break;
 				}
 			}
 			return new ScreenshotBatch(screenshots, errors);
