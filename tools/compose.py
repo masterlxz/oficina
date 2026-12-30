@@ -612,12 +612,8 @@ def validate_own_mod_jar(
                     f"jar próprio precisa ter exatamente um fabric.mod.json: {path}"
                 )
             info = meta_infos[0]
-            if info.file_size > MAX_MOD_METADATA_BYTES:
-                raise ComposeError(f"fabric.mod.json grande demais em {path}")
             with zf.open(info) as fh:
                 raw = fh.read(MAX_MOD_METADATA_BYTES + 1)
-            if len(raw) > MAX_MOD_METADATA_BYTES:
-                raise ComposeError(f"fabric.mod.json grande demais em {path}")
     except ComposeError:
         raise
     except (
