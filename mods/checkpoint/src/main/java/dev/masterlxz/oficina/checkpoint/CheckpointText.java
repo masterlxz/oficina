@@ -163,18 +163,64 @@ public final class CheckpointText {
 		return emptied ? result + " The Main timeline is empty; the next save starts a new one." : result;
 	}
 
-	public static String switchConfirm(String timelineName, boolean mainHasCommits, boolean sameTop) {
+	public static String switchConfirm(String timelineName, boolean mainHasCommits, boolean sameTop, boolean inWorld) {
 		String shownName = truncate(timelineName == null ? "" : timelineName, 50);
+		if (!inWorld) {
+			if (sameTop) {
+				return "Switch to \"" + shownName + "\"? It is already at the current Main top, so no side timeline "
+						+ "will be kept; unsaved changes will be discarded.";
+			}
+			if (mainHasCommits) {
+				return "Switch to \"" + shownName + "\"? The current Main top will be kept as a new side timeline, "
+						+ "and unsaved changes will be discarded.";
+			}
+			return "Switch to \"" + shownName + "\"? The Main timeline is empty, so nothing is kept as a side "
+					+ "timeline; unsaved changes will be discarded.";
+		}
+		String leaveAndReopen = " The game will leave the world, apply this timeline and reopen the world.";
 		if (sameTop) {
 			return "Switch to \"" + shownName + "\"? It is already at the current Main top, so no side timeline "
-					+ "will be kept; unsaved changes will be discarded.";
+					+ "will be kept." + leaveAndReopen + " Unsaved changes will be discarded.";
 		}
 		if (mainHasCommits) {
-			return "Switch to \"" + shownName + "\"? The current Main top will be kept as a new side timeline, "
-					+ "and unsaved changes will be discarded.";
+			return "Switch to \"" + shownName + "\"? The current Main top will be kept as a new side timeline."
+					+ leaveAndReopen + " Unsaved changes will be discarded.";
 		}
 		return "Switch to \"" + shownName + "\"? The Main timeline is empty, so nothing is kept as a side "
-				+ "timeline; unsaved changes will be discarded.";
+				+ "timeline." + leaveAndReopen + " Unsaved changes will be discarded.";
+	}
+
+	public static String restoreConfirm(String checkpointName, boolean olderCheckpoint, boolean inWorld) {
+		String shownName = truncate(checkpointName == null ? "" : checkpointName, 50);
+		String prompt = "Go back to checkpoint \"" + shownName + "\"? "
+				+ (inWorld
+						? "The game will leave the world, apply the checkpoint and reopen the world. "
+								+ "Unsaved changes will be discarded."
+						: "Unsaved changes will be discarded.");
+		if (olderCheckpoint) {
+			prompt += " The current Main timeline will be kept as a side timeline.";
+		}
+		return prompt;
+	}
+
+	public static String restoreResult(String checkpointName, RestoreResult restored) {
+		String shownName = truncate(checkpointName == null ? "" : checkpointName, 60);
+		if (restored.alreadyAtTarget()) {
+			return "The world is at checkpoint \"" + shownName + "\".";
+		}
+		if (restored.savedTimelineName().isPresent()) {
+			return "World is back at \"" + shownName + "\". The previous Main timeline was kept as \""
+					+ truncate(restored.savedTimelineName().get(), 60) + "\".";
+		}
+		return "World is back at \"" + shownName + "\".";
+	}
+
+	public static String goingBack(String checkpointName) {
+		return "Going back to \"" + truncate(checkpointName == null ? "" : checkpointName, 50) + "\"...";
+	}
+
+	public static String switchingTo(String timelineName) {
+		return "Switching to \"" + truncate(timelineName == null ? "" : timelineName, 50) + "\"...";
 	}
 
 	public static String switchResult(String timelineName, Optional<String> keptName) {

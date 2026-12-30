@@ -1,6 +1,7 @@
 package dev.masterlxz.oficina.checkpoint.client;
 
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.gui.components.Button;
@@ -13,10 +14,30 @@ import java.nio.file.Path;
 
 /** "Checkpoints" buttons on the title screen and in the singleplayer pause menu. */
 public final class CheckpointClient implements ClientModInitializer {
+	private static final JoinNotice NOTICE = new JoinNotice();
+
+	static JoinNotice notice() {
+		return NOTICE;
+	}
+
+	static void clearNotice() {
+		NOTICE.clear();
+	}
+
 	@Override
 	public void onInitializeClient() {
+		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			if (client.player == null || client.getSingleplayerServer() == null) {
+				return;
+			}
+			String message = NOTICE.takeFor(client.getSingleplayerServer().getWorldPath(LevelResource.ROOT));
+			if (message != null) {
+				client.player.sendSystemMessage(Component.literal(message));
+			}
+		});
 		ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
 			if (screen instanceof TitleScreen) {
+				clearNotice();
 				Path savesDir = client.gameDirectory.toPath().resolve("saves");
 				Button checkpoints = Button.builder(Component.literal("Checkpoints"),
 								button -> client.setScreenAndShow(new CheckpointWorldsScreen(screen, savesDir)))

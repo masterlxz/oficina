@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-30 (Sessão 16)
+> Última atualização: 2026-12-30 (Sessão 18)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -46,8 +46,11 @@ verde, commits da lateral em leitura, Rename, Switch com o mundo fechado, Delete
 confirmação, 3 checkpoints por página). Na Sessão 17 saiu a Fatia 3: o Save ganhou a caixa
 "Take screenshot" (marcada por padrão com o mundo aberto), que captura o mundo sem a UI no
 frame seguinte, guarda o PNG em `.git/checkpoint-meta/screenshots/<hash>.png` (fora do commit)
-e mostra uma miniatura 32×18 no cartão da timeline; o voltar/trocar in-world e o servidor
-dedicado ficam nas próximas fatias.**
+e mostra uma miniatura 32×18 no cartão da timeline. Na Sessão 18 saiu a Fatia 4a: com o mundo
+aberto no singleplayer, **Go back to this checkpoint** e **Switch to this timeline** saem para o
+título (salvando o mundo), aplicam com o mundo fechado, reabrem o mundo e mostram o resultado no
+chat; falha na aplicação deixa uma tela de erro com **Open world**/**Back to title**. O servidor
+dedicado fica para a próxima fatia (Fatia 4b).**
 
 ## O que é
 
@@ -83,14 +86,16 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
   commits automáticos; trocar timeline consome a lateral escolhida; renomear só laterais;
   excluir um checkpoint trunca ele e os mais novos (primeiro commit esvazia a timeline);
   comandos `/checkpoint` removidos; tela repaginada (abas Main/laterais, `Current` com borda
-  verde, 3 checkpoints por página, commits da lateral em leitura, Rename de lateral, Switch com
-  mundo fechado, Delete commits com confirmação, screenshot opcional no Save com miniatura
-  no cartão via `.git/checkpoint-meta/screenshots/<hash>.png` fora do commit) na tela inicial
-  e no menu de pausa; interface e código em inglês; o jar é compilado pelo workflow `Pack`,
-  baixado pelo pack no Pages e também sai como artefato `checkpoint-jar` para o servidor
-  dedicado/Crafty. Mundos com `.git` da versão anterior (`versoes`) continuam abrindo. O
-  voltar/trocar in-world e o servidor dedicado ficam para as próximas fatias; falta exercitar
-  no Prism (P-06/P-10).
+  verde, 3 checkpoints por página, commits da lateral em leitura, Rename de lateral, Switch,
+  Delete commits com confirmação, screenshot opcional no Save com miniatura
+  no cartão via `.git/checkpoint-meta/screenshots/<hash>.png` fora do commit; no singleplayer
+  com o mundo aberto, voltar/trocar sai para o título, aplica com o mundo fechado, reabre o
+  mundo e mostra o resultado no chat, com tela de erro **Open world**/**Back to title** em
+  falha) na tela inicial e no menu de pausa; interface e código em inglês; o jar é compilado
+  pelo workflow `Pack`, baixado pelo pack no Pages e também sai como artefato `checkpoint-jar`
+  para o servidor dedicado/Crafty. Mundos com `.git` da versão anterior (`versoes`) continuam
+  abrindo. O servidor dedicado fica para a próxima fatia (Fatia 4b); falta exercitar no Prism
+  (P-06/P-10).
 - **Mod próprio `simplebutbetter` (ADR 0005, ADR 0006):** `mods/simplebutbetter/`, Fabric
   26.4.1/Java 25; três botões 20x20 na coluna direita da tela de troca (`⇄` manual, modo
   `=`/`≤`/`*`, auto `▶`/`■`, tooltips literais em inglês, sem keybind/config/mensagens). Rerola

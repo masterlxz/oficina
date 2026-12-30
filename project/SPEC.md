@@ -56,7 +56,7 @@ abertura; pedidos de mudança são feitos pelo chat e viram edições no reposit
   CI continua disponível para o servidor/instalação manual).
 - Tela remota no cliente via rede (Etapa 2; ADR 0004) e restore ao vivo sem restart.
 - Pausa de saves automáticos via mixin, compactação/`git gc` e recuperação automática de
-  `.git/index.lock` antigo (decisões em P-07); restaurar direto do menu de pausa.
+  `.git/index.lock` antigo (decisões em P-07).
 - Verificação em CI de que o Minecraft inicia ou de que os mods não conflitam (depende de
   jogar no Prism; registrado como não verificado).
 

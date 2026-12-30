@@ -181,42 +181,38 @@ class TimelineUiStateTest {
 	}
 
 	@Test
-	void actionFlagsFollowViewSelectionConfirmationAndWorldClosed() {
+	void actionFlagsFollowViewSelectionAndConfirmation() {
 		TimelineUiState state = new TimelineUiState();
 		assertTrue(state.canSave());
-		assertFalse(state.canGoBack(true));
-		assertFalse(state.canGoBack(false));
+		assertFalse(state.canGoBack());
 		assertFalse(state.canDelete());
-		assertFalse(state.canSwitch(true));
+		assertFalse(state.canSwitch());
 		assertFalse(state.canRename());
 
 		assertTrue(state.select(0, 1));
 		assertTrue(state.canSave());
-		assertTrue(state.canGoBack(true));
-		assertFalse(state.canGoBack(false));
+		assertTrue(state.canGoBack());
 		assertTrue(state.canDelete());
-		assertFalse(state.canSwitch(true));
+		assertFalse(state.canSwitch());
 		assertFalse(state.canRename());
 
 		assertTrue(state.beginConfirm(Confirm.RESTORE));
 		assertFalse(state.canSave());
-		assertFalse(state.canGoBack(true));
+		assertFalse(state.canGoBack());
 		assertFalse(state.canDelete());
-		assertFalse(state.canSwitch(true));
+		assertFalse(state.canSwitch());
 		assertFalse(state.canRename());
 		state.cancelConfirm();
 
 		state.viewTimeline("t1");
 		assertFalse(state.canSave());
-		assertFalse(state.canGoBack(true));
+		assertFalse(state.canGoBack());
 		assertFalse(state.canDelete());
-		assertFalse(state.canSwitch(false));
-		assertTrue(state.canSwitch(true));
+		assertTrue(state.canSwitch());
 		assertTrue(state.canRename());
 
 		assertTrue(state.beginConfirm(Confirm.SWITCH));
-		assertFalse(state.canSwitch(true));
-		assertFalse(state.canSwitch(false));
+		assertFalse(state.canSwitch());
 		assertFalse(state.canRename());
 		assertFalse(state.canSave());
 	}

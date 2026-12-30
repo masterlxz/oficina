@@ -4,7 +4,9 @@
 "sim"; plano da Fatia 2 aprovado em 2026-12-30; Fatia 3 aprovada em 2026-12-30 com a opção 1
 — captura automática do mundo sem UI, PNG em `.git/checkpoint-meta/screenshots/<hash>.png` e
 miniatura no cartão —, checkbox "Take screenshot" marcada por padrão e os textos recomendados:
-"Take screenshot" e "Checkpoint saved, but the screenshot could not be saved: <erro>.").
+"Take screenshot" e "Checkpoint saved, but the screenshot could not be saved: <erro>.";
+Fatia 4a aprovada em 2026-12-30 com "segue a recomendação": reabrir o mundo automaticamente com
+o resultado no chat e os textos in-world recomendados).
 Substitui partes dos ADRs 0002, 0003 e 0004 (linha
 única sem branches, commits
 automáticos de restore e comandos `/checkpoint`).
@@ -145,6 +147,40 @@ comandos `/checkpoint`.
   token (o worker confere o token antes do lote e antes de decodificar cada arquivo).
 - **Fora da Fatia 3 (próximas fatias):** voltar/trocar in-world e servidor dedicado (Fatia 4).
 
+## Decisão (Fatia 4a, este PR)
+
+- **Voltar/trocar com o mundo aberto (singleplayer):** `TimelineUiState.canGoBack/canSwitch` não
+  dependem mais de `worldClosed`; a tela do menu de pausa mostra **Go back to this checkpoint** e
+  **Switch to this timeline** como na tela do título. `worldClosed` continua distinguindo a
+  origem (tela de mundos no título x menu de pausa) para o Save/screenshot e para a confirmação.
+- **Fluxo in-world:** confirmar RESTORE/SWITCH com o mundo aberto fecha o mundo pelo caminho
+  vanilla (`Minecraft.disconnectFromWorld(ClientLevel.DEFAULT_QUIT_MESSAGE)` = salvar e sair
+  para o título, que bloqueia até o `IntegratedServer` encerrar e soltar `session.lock`), mostra
+  uma tela de espera sem Esc/botões e roda `restoreCheckpoint`/`switchTimeline` na thread
+  virtual, como já era no mundo fechado. Em sucesso reabre o mundo pelo fluxo vanilla
+  (`createWorldOpenFlows().openWorld(<pasta do mundo>, onFail = voltar ao título e limpar o
+  aviso)`), usando o nome da pasta (`worldDir.getFileName()`), não o nome exibido;
+  `worldClosed=true` (tela de mundos) continua mostrando o resultado na própria tela de
+  timeline, sem sair do título.
+- **Resultado e erro:** o resultado do sucesso (inclusive o nome da lateral guardada) fica
+  armado em `JoinNotice` e é mostrado no chat uma vez ao entrar no mundo reaberto
+  (`ClientTickEvents.END_CLIENT_TICK` + `LocalPlayer.sendSystemMessage`); se outro mundo for
+  carregado antes, ou se uma `TitleScreen` for inicializada depois (inclusive os caminhos de
+  falha de `createWorldAccess` que voltam ao título sem chamar o `onFail`), o aviso é
+  descartado. Se o store falhar depois de sair (ele faz rollback), a tela `TimelineActionScreen`
+  no título mostra o erro em vermelho com **Open world** e **Back to title**. Se o `disconnect`
+  falhar antes de zerar o servidor singleplayer (mundo ainda aberto), o erro fica na tela de
+  timeline; se `disconnectFromWorld` retornou (mundo fechado, `leftWorld`) e a tela de espera
+  falhar, a tela de erro no título aparece com **Open world**; se a falha for um teardown
+  parcial (`singleplayerServer` já nulo mas `disconnectFromWorld` não retornou), a tela de erro
+  no título mostra só **Back to title** (sem **Open world**, mundo não garantidamente fechado).
+- **Textos novos (in-world):** a confirmação avisa que o jogo vai sair do mundo, aplicar e
+  reabrir o mundo (restore: `The game will leave the world, apply the checkpoint and reopen the
+  world.`; switch: `The game will leave the world, apply this timeline and reopen the world.`),
+  mantendo o aviso de mudanças não salvas. A dica antiga "Leave the world to go back or switch
+  timelines..." sai da tela.
+- **Fora da Fatia 4a:** servidor dedicado/tela remota (Fatia 4b).
+
 ## Alternativas descartadas
 
 - **Excluir timeline como botão próprio:** o dono preferiu só excluir commits em cascata; apagar
@@ -192,4 +228,14 @@ comandos `/checkpoint`.
   excluir commits, o limite de 32 MiB/pixels, o custo real do decode em mundo grande e a troca
   concorrente (TOCTOU) de `checkpoint-meta`/`screenshots` por outro processo local não são
   medidos em mundo real.
+- Fatia 4a: nada do fluxo no Prism 26.4.1 (sair, aplicar, reabrir e mensagem no chat; tela de
+  erro com Open world/Back to title); a fiação (`disconnectFromWorld`, `createWorldOpenFlows`,
+  evento de tick do Fabric API, `LocalPlayer.sendSystemMessage`) só tem compilação/CI e leitura
+  do bytecode/API; os textos de `CheckpointText`, `TimelineUiState` e o estado do `JoinNotice`
+  têm JUnit; a tela `TimelineActionScreen` (desenho, botões, Esc na espera) não tem teste.
+  Quando o rollback do store também falha, a mensagem pede para conferir a pasta e a tela de
+  erro ainda oferece **Open world** (o plano aprovado pedia Open world/Back to title; o aviso
+  vermelho fica visível antes do clique). O caminho de erro do store dentro de
+  `client.execute` chama `setScreenAndShow` direto (sobreviveu à sugestão de usar o `showError`
+  com fallback); uma falha de render nesse ponto fica só no log/erro da task.
 - `git gc`/recuperação de lock (P-07) e teste em Windows (CI Linux).
