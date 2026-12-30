@@ -306,7 +306,7 @@ public final class CheckpointStore {
 				Optional<String> oldHead = headHash();
 				boolean sameCommit = oldHead.isPresent() && oldHead.get().equalsIgnoreCase(chosen.hash());
 				SideTimeline preserved = null;
-				if (oldHead.isPresent() && !sameCommit) {
+				if (oldHead.isPresent() && sameCommit) {
 					preserved = createSideTimeline(dotGit, oldHead.get(), meta);
 				}
 				try {
