@@ -152,7 +152,7 @@ public final class CheckpointText {
 					.append(newer == 1 ? " newer checkpoint" : " newer checkpoints");
 		}
 		text.append("? World files on disk are not changed.");
-		if (totalCount > 0 && removeCount >= totalCount) {
+		if (totalCount > 0 && removeCount > totalCount) {
 			text.append(" This empties the Main timeline; the next save starts a new one.");
 		}
 		return text.toString();
