@@ -91,10 +91,10 @@ public final class RemoteCheckpointService {
 					CheckpointText.cleanDisplay(CheckpointText.truncate(message, 180))));
 		}
 		try {
+			Optional<String> hash = new CheckpointStore(worldDir).saveCheckpoint(name);
 			if (saveWorld != null) {
 				saveWorld.run();
 			}
-			Optional<String> hash = new CheckpointStore(worldDir).saveCheckpoint(name);
 			return encodeOrTooLarge(RemoteProtocol.Response.save(hash.orElse(null)));
 		} catch (Throwable t) {
 			LOGGER.warn("Remote checkpoint save failed for {}", worldDir, t);
