@@ -43,8 +43,11 @@ preserva o futuro antigo em timeline lateral sem commits automáticos, trocar ti
 lateral, excluir commits em cascata e remover os comandos `/checkpoint`. Na Sessão 16 saiu a
 Fatia 2: a tela do `checkpoint` foi repaginada (abas para Main/laterais, `Current` com borda
 verde, commits da lateral em leitura, Rename, Switch com o mundo fechado, Delete commits com
-confirmação, 3 checkpoints por página); o screenshot no Save, o voltar/trocar in-world e o
-servidor dedicado ficam nas próximas fatias.**
+confirmação, 3 checkpoints por página). Na Sessão 17 saiu a Fatia 3: o Save ganhou a caixa
+"Take screenshot" (marcada por padrão com o mundo aberto), que captura o mundo sem a UI no
+frame seguinte, guarda o PNG em `.git/checkpoint-meta/screenshots/<hash>.png` (fora do commit)
+e mostra uma miniatura 32×18 no cartão da timeline; o voltar/trocar in-world e o servidor
+dedicado ficam nas próximas fatias.**
 
 ## O que é
 
@@ -81,11 +84,13 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
   excluir um checkpoint trunca ele e os mais novos (primeiro commit esvazia a timeline);
   comandos `/checkpoint` removidos; tela repaginada (abas Main/laterais, `Current` com borda
   verde, 3 checkpoints por página, commits da lateral em leitura, Rename de lateral, Switch com
-  mundo fechado, Delete commits com confirmação) na tela inicial e no menu de pausa; interface e
-  código em inglês; o jar é compilado pelo workflow `Pack`, baixado pelo pack no Pages e também
-  sai como artefato `checkpoint-jar` para o servidor dedicado/Crafty. Mundos com `.git` da
-  versão anterior (`versoes`) continuam abrindo. O screenshot no Save, o voltar/trocar in-world
-  e o servidor dedicado ficam para as próximas fatias; falta exercitar no Prism (P-06/P-10).
+  mundo fechado, Delete commits com confirmação, screenshot opcional no Save com miniatura
+  no cartão via `.git/checkpoint-meta/screenshots/<hash>.png` fora do commit) na tela inicial
+  e no menu de pausa; interface e código em inglês; o jar é compilado pelo workflow `Pack`,
+  baixado pelo pack no Pages e também sai como artefato `checkpoint-jar` para o servidor
+  dedicado/Crafty. Mundos com `.git` da versão anterior (`versoes`) continuam abrindo. O
+  voltar/trocar in-world e o servidor dedicado ficam para as próximas fatias; falta exercitar
+  no Prism (P-06/P-10).
 - **Mod próprio `simplebutbetter` (ADR 0005, ADR 0006):** `mods/simplebutbetter/`, Fabric
   26.4.1/Java 25; três botões 20x20 na coluna direita da tela de troca (`⇄` manual, modo
   `=`/`≤`/`*`, auto `▶`/`■`, tooltips literais em inglês, sem keybind/config/mensagens). Rerola

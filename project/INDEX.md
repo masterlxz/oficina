@@ -34,7 +34,10 @@
   commit trunca ele e os mais novos; metadado em `.git/checkpoint-meta/timelines`; comandos
   removidos. Na Fatia 2 a tela foi repaginada (abas Main/laterais, `Current` com borda verde,
   commits da lateral em leitura, Rename, Switch com mundo fechado, Delete commits com confirmação,
-  3 por página); screenshot/voltar-trocar in-world/servidor ficam para as próximas fatias.
+  3 por página). Na Fatia 3 o Save ganhou screenshot opcional (caixa "Take screenshot" marcada
+  por padrão com o mundo aberto; PNG em `.git/checkpoint-meta/screenshots/<hash>.png` fora do
+  commit; miniatura 32×18 no cartão); voltar-trocar in-world/servidor ficam para as próximas
+  fatias.
 - ADR 0005: mod `simplebutbetter` (`mods/simplebutbetter/`), interface mínima com botão-símbolo
   `⇄` na tela de troca para rerolar ofertas vanilhas de villager/wandering trader antes da
   primeira troca; some quando travado. A distribuição do jar foi mudada pelo ADR 0008: ele vai

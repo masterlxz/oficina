@@ -130,7 +130,9 @@ dedicado/instalação manual. Requer `git` instalado no `PATH` do Minecraft.
   `session.lock` preso), o mod recusa a volta. Excluir commits remove o escolhido e todos os mais
   novos da `Main` (pede confirmação; os arquivos do mundo no disco não mudam e, se esvaziar a
   timeline, o próximo Save cria a raiz de novo). **Delete commits** não é preso ao
-  `session.lock` e funciona também com o mundo aberto. O histórico pode ter várias timelines (ADR 0009).
+  `session.lock` e funciona também com o mundo aberto. O histórico pode ter várias timelines
+  (ADR 0009). Checkpoints com screenshot mostram uma miniatura 32×18 à direita do cartão na
+  `Main` e nas laterais (o texto encurta ao lado).
 - **Timelines laterais na tela:** a aba de uma lateral mostra os commits dela em leitura (sem
   Save nem excluir), com **Rename** (nome novo em caixa, só para laterais; nunca para a `Main`)
   e, com o mundo fechado, **Switch to this timeline**, que pede confirmação: a lateral escolhida
@@ -139,11 +141,15 @@ dedicado/instalação manual. Requer `git` instalado no `PATH` do Minecraft.
   lateral escolhida já estiver no mesmo commit do topo da `Main`, nada é guardado).
 - **No mundo (menu de pausa):** botão **Checkpoints** abre a mesma tela repaginada (abas,
   timeline visível, **Save checkpoint**, que salva o mundo e deixa o git rodar enquanto o jogo
-  fica parado por alguns segundos). Com o mundo aberto dá para **renomear** laterais e **excluir
-  commits**; **Go back to this checkpoint** e **Switch to this timeline** só aparecem com o mundo
-  fechado (saia do mundo e use o botão na tela inicial). O screenshot no Save e o voltar/trocar
-  direto do mundo (sair para o título → aplicar → abrir de novo) ficam para as próximas fatias do
-  ADR 0009.
+  fica parado por alguns segundos). No Save com o mundo aberto, a caixa **Take screenshot**
+  (marcada por padrão) captura o mundo sem a UI e guarda um PNG do checkpoint; se a captura ou
+  a gravação falhar, o checkpoint ainda é salvo e a tela avisa `Checkpoint saved, but the
+  screenshot could not be saved: ...`. Salvar sem mudanças continua dizendo `Nothing changed
+  since the last checkpoint.` (o screenshot é descartado; não anexa ao checkpoint existente).
+  Com o mundo aberto dá para **renomear** laterais e **excluir commits**; **Go back to this
+  checkpoint** e **Switch to this timeline** só aparecem com o mundo fechado (saia do mundo e
+  use o botão na tela inicial). O voltar/trocar direto do mundo (sair para o título → aplicar →
+  abrir de novo) e o servidor dedicado ficam para as próximas fatias do ADR 0009.
 - **Timelines e excluir commits (núcleo):** `Main` é sempre a timeline atual; as laterais ficam
   em `.git/refs/checkpoint/timelines/tN` com nome editável em `.git/checkpoint-meta/timelines`.
   Trocar de timeline consome a lateral escolhida (vira `Main`) e guarda o topo anterior como
@@ -156,7 +162,10 @@ dedicado/instalação manual. Requer `git` instalado no `PATH` do Minecraft.
 - **Sem comandos:** `/checkpoint` foi removido (o servidor dedicado fica para uma fatia futura,
   com tela remota; veja a seção abaixo).
 - **O que é guardado:** a pasta `saves/<mundo>/` inteira, num repositório Git dentro dela
-  (`saves/<mundo>/.git`). `session.lock` fica fora do histórico. O primeiro salvamento cria o
+  (`saves/<mundo>/.git`). `session.lock` fica fora do histórico. O screenshot opcional fica em
+  `.git/checkpoint-meta/screenshots/<hash>.png`, dentro do `.git` do mundo e fora dos commits
+  (não altera o hash do checkpoint); excluir commits não apaga PNGs órfãos nesta fatia (o
+  tamanho/limpeza do `.git` segue em P-07). O primeiro salvamento cria o
   repositório; os seguintes são incrementais. O mod só usa um `.git` criado por ele (se a pasta
   já tiver um `.git` de outra ferramenta ou for symlink, ele recusa e explica na tela); mundos
   em pasta symlink também não aparecem na lista. Mundos já versionados pela versão anterior

@@ -1,7 +1,12 @@
 # 0009: Checkpoints multiverso — `Main` sempre atual, timelines laterais e excluir commits
 
 **Data:** 2026-12-30. **Status:** aprovado pelo dono (plano da Fatia 1 aprovado em 2026-12-30:
-"sim"; plano da Fatia 2 aprovado em 2026-12-30). Substitui partes dos ADRs 0002, 0003 e 0004 (linha única sem branches, commits
+"sim"; plano da Fatia 2 aprovado em 2026-12-30; Fatia 3 aprovada em 2026-12-30 com a opção 1
+— captura automática do mundo sem UI, PNG em `.git/checkpoint-meta/screenshots/<hash>.png` e
+miniatura no cartão —, checkbox "Take screenshot" marcada por padrão e os textos recomendados:
+"Take screenshot" e "Checkpoint saved, but the screenshot could not be saved: <erro>.").
+Substitui partes dos ADRs 0002, 0003 e 0004 (linha
+única sem branches, commits
 automáticos de restore e comandos `/checkpoint`).
 
 ## Contexto
@@ -95,6 +100,39 @@ comandos `/checkpoint`.
 - **Fora da Fatia 2 (próximas fatias):** screenshot no Save (Fatia 3), voltar/trocar in-world
   (sair para o título → aplicar → abrir de novo) e servidor dedicado (Fatia 4).
 
+## Decisão (Fatia 3, este PR)
+
+- **Checkbox no Save:** com o mundo aberto, `SaveCheckpointScreen` ganha a caixa
+  "Take screenshot", **marcada por padrão** (desmarcada quando o mundo está fechado/o Save vem
+  da tela inicial, onde não há frame do mundo para capturar). O nome continua sendo validado
+  antes de qualquer captura.
+- **Captura do mundo sem a UI:** a captura é pedida ao clicar em Save e acontece no frame
+  seguinte, por um mixin em `GameRenderer` (`@Inject` antes de `GuiRenderer.render()`), quando o
+  mundo já foi desenhado e a GUI ainda não; usa `Screenshot.takeScreenshot(mainRenderTarget)`.
+  O PNG é codificado (`NativeImage.writeToFile`) numa thread virtual e passado ao save; um
+  `CheckpointScreenshotCapture` estático guarda um único pedido pendente. O mixin fica num
+  config de cliente (`checkpoint.mixins.json`), fora do código servidor.
+- **Onde o PNG mora:** `.git/checkpoint-meta/screenshots/<full-hash>.png`, um PNG por commit,
+  **fora do conteúdo versionado** — `git add -A` não o vê, então salvar o screenshot não cria
+  commit nem muda o hash do checkpoint; a pasta viaja junto com o mundo. O `CheckpointStore`
+  valida hash (40/64 hex minúsculo), assinatura PNG (`89 50 4E 47 0D 0A 1A 0A`) e tamanho
+  (até 32 MiB), recusa symlink/arquivo não normal e grava com temporário + `ATOMIC_MOVE`
+  (fallback sem atomic). `readScreenshot` falha fechado nos mesmos casos.
+- **Falhas e casos sem mudança:** se o mundo não mudou desde o último checkpoint, o Save
+  continua devolvendo `Nothing changed since the last checkpoint.` e o screenshot é descartado
+  (não anexa ao topo existente). Se a captura ou a gravação do PNG falhar depois de criar o
+  checkpoint, o checkpoint **continua salvo** e a mensagem é `Checkpoint saved, but the
+  screenshot could not be saved: <erro>.`. Excluir commits não apaga PNGs órfãos nesta fatia
+  (limpeza junto do `gc`, P-07).
+- **Miniatura na timeline:** o cartão que tem screenshot mostra um PNG 32×18 à direita
+  (`TimelineLayout.thumbnailX/thumbnailY`, texto com `textMaxWidth` menor) e o cartão sem
+  screenshot fica igual. O cliente lê os PNGs da página atual em thread virtual, faz o crop
+  central 16:9 (`ScreenshotGeometry.centerCrop`), reduz para 32×18 e registra a textura via
+  `TextureResources.from2dImage` + `ExternalTextureProvider` (`TextureManager.registerProvider`);
+  a miniatura é desenhada com `GuiPipeline.TEXTURED`. Trocar de página/timeline ou fechar a
+  tela libera as texturas (`TextureManager.release`) e invalida leituras antigas por token.
+- **Fora da Fatia 3 (próximas fatias):** voltar/trocar in-world e servidor dedicado (Fatia 4).
+
 ## Alternativas descartadas
 
 - **Excluir timeline como botão próprio:** o dono preferiu só excluir commits em cascata; apagar
@@ -107,6 +145,9 @@ comandos `/checkpoint`.
 - **Uma pasta de mundo por timeline:** duplica o mundo e sai do `.git` dentro do mundo.
 - **Manter `/checkpoint` no singleplayer/servidor:** o dono pediu para remover os comandos;
   servidor dedicado fica para fatia própria.
+- **Screenshot por escolha de PNG em `screenshots/` ou sem miniatura:** a opção recomendada
+  (e escolhida pelo dono) foi captura automática do mundo + miniatura; escolher arquivo exige
+  passo extra (F2 antes) e só guardar o PNG não mostra nada na tela.
 
 ## Consequências
 
@@ -132,4 +173,9 @@ comandos `/checkpoint`.
 - Fatia 2: nada da tela nova no Prism (abas, borda de `Current`, Rename, Switch, Delete e textos
   em 427x240); a fiação da tela (cliques, botões, threads virtuais, `loadToken`) só é coberta
   pelo compilador/CI; `listCheckpoints` de lateral é coberto por git real em JUnit.
+- Fatia 3: nada da captura/miniatura/checkbox no Prism 26.4.1; o mixin `GameRenderer` (alvo
+  `render()V` antes de `GuiRenderer.render()`) e o carregamento das texturas só têm a prova do
+  compilador/CI; o store (`saveScreenshot`/`readScreenshot`: hash, PNG, tamanho, symlink, não
+  entrar no commit), o layout da miniatura e o cálculo de crop têm JUnit; PNGs órfãos após
+  excluir commits e o limite de 32 MiB não são medidos em mundo real.
 - `git gc`/recuperação de lock (P-07) e teste em Windows (CI Linux).
