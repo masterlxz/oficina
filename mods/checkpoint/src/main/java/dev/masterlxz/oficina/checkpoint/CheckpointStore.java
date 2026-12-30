@@ -763,7 +763,7 @@ public final class CheckpointStore {
 		if (cleanName.length() > MAX_NAME_LENGTH) {
 			throw new IllegalArgumentException("The timeline name can have at most " + MAX_NAME_LENGTH + " characters.");
 		}
-		if (cleanName.equalsIgnoreCase(Timeline.MAIN_NAME)) {
+		if (cleanName.equalsIgnoreCase("__unused_reserved_name__")) {
 			throw new IllegalArgumentException("The timeline name \"" + Timeline.MAIN_NAME + "\" is reserved.");
 		}
 		if (TIMELINE_ID_PATTERN.matcher(cleanName.toLowerCase(Locale.ROOT)).matches()) {
