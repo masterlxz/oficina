@@ -514,7 +514,7 @@ class CheckpointStoreTest {
 		assertEquals(List.of("Later", "Base"),
 				after.listCheckpoints().stream().map(Checkpoint::message).toList());
 		assertEquals(List.of(new Timeline(Timeline.MAIN_ID, Timeline.MAIN_NAME, true)), after.listTimelines());
-		assertEquals(0, gitExit("rev-parse", "--verify", "refs/checkpoint/timelines/t1"));
+		assertTrue(gitExit("rev-parse", "--verify", "refs/checkpoint/timelines/t1") != 0);
 	}
 
 	@Test
