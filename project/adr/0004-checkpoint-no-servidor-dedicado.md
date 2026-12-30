@@ -70,9 +70,13 @@ e não tem como rodar no servidor.
   4096 B). Respostas são quebradas em chunks com teto de 1 MiB (`MAX_RESPONSE_BYTES`); pedido
   limitado a 1 KiB e strings a 2 KiB; listas limitadas a 1024 timelines/8192 checkpoints. O
   cliente remonta por `requestId` (`RemoteResponseAssembler`/`RemoteRequestRegistry`), ignora
-  resposta de pedido desconhecido/antigo e limpa pendências no disconnect. Resposta de lista
-  grande demais vira erro `The checkpoint list is too large to show here.` (depois do prefixo
-  da tela).
+  resposta de pedido desconhecido/antigo e limpa pendências no disconnect; cada pedido tem
+  timeout de 120 s conferido no tick do cliente, há teto de 8 pedidos pendentes (o mais antigo
+  é liberado com erro) e a tela cancela o pedido ao fechar (`removed()`). O cliente só aceita
+  resposta de `kind` igual ao pedido e saneia/trunca no decode strings de servidor hostil
+  (`cleanDisplay`/`truncate`: nome 200, data 64, hash 128, erro 180 code points). Resposta de
+  lista grande demais vira erro `The checkpoint list is too large to show here.` (depois do
+  prefixo da tela).
 - **Servidor (`RemoteCheckpointService` + `CheckpointServer`):** só atende servidor dedicado
   (`isDedicatedServer()`; integrado/LAN é ignorado, sem tocar o mundo); em toda requisição
   exige `player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)` (senão
@@ -81,9 +85,13 @@ e não tem como rodar no servidor.
   local; `mainTopHash` vem do topo da `Main`); `SAVE` valida o nome com
   `CheckpointStore.validateName`, chama `server.saveEverything(false, true, true)` e
   `saveCheckpoint(name)` na thread do servidor (bloqueia ticks como o save local), devolvendo o
-  hash ou vazio quando nada mudou. Pedido malformado é ignorado; erro do store vira resposta de
-  erro com `CheckpointText.error`. Nenhum caminho de arquivo vem do cliente; nomes de commit
-  longos são limpos/truncados na resposta (200 code points).
+  hash ou vazio quando nada mudou. Pedido malformado é ignorado; erro de validação de nome
+  devolve a mensagem fixa do store; erro do store/servidor é logado só no servidor (com stack) e
+  o cliente recebe só `unknown error` (não vaza caminho absoluto nem detalhe de arquivo para
+  op). Nenhum caminho de arquivo vem do cliente; nomes de commit longos são limpos/truncados na
+  resposta (200 code points). `LIST`/`SAVE` rodam sem rate limit/cooldown (op é privilegiado e o
+  ADR já aceita o Save bloqueante; rajadas de op podem prender a thread do servidor — decisão de
+  produto adiada).
 - **Tela remota (4b-1 é leitura + Save):** abas/paginação/layout/`TimelineUiState`/textos
   existentes; sem miniaturas de screenshot; na `Main` só **Save checkpoint** e **Close**, nas
   laterais só **Close** (sem Go back/Switch/Delete/Rename). O Save remoto usa
@@ -145,4 +153,8 @@ e não tem como rodar no servidor.
   protocolo/serviço/registro têm JUnit. Não medidos: custo de
   `LIST`/`SAVE` em repo/mundo grandes na thread do servidor, payload de 1 MiB real na rede,
   vários ops simultâneos, `ServerData.isLan()` em todos os tipos de servidor, servidor sem o mod
-  e cliente com mod, e o caminho de `RemoteSaveCheckpointScreen` (nome/ Salvamento) na tela.
+  e cliente com mod, e o caminho de `RemoteSaveCheckpointScreen` (nome/Salvamento) na tela.
+  Também não medidos: timeout de 120 s em save lento (o servidor pode terminar depois; o cliente
+  mostra erro e ignora a resposta tardia), rajadas de op sem rate limit, e `isLan()==false` em
+  conexão direta a mundo LAN (ponto funcional: o botão pode aparecer e a tela fica em Loading,
+  com Back, sem exposição do mundo integrado; integrado é ignorado no servidor).

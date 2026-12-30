@@ -143,7 +143,7 @@ class RemoteProtocolTest {
 						longHash)));
 		assertEquals("A".repeat(199) + "…", list.timelines().get(0).name());
 		assertEquals("A".repeat(199) + "…", list.checkpoints().get(0).message());
-		assertEquals("A".repeat(199) + "…", list.checkpoints().get(0).date());
+		assertEquals("A".repeat(63) + "…", list.checkpoints().get(0).date());
 		assertEquals("b".repeat(128), list.checkpoints().get(0).hash());
 		assertEquals("b".repeat(128), list.mainTopHash());
 

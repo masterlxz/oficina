@@ -141,7 +141,7 @@ class RemoteCheckpointServiceTest {
 				CheckpointStore.validateName(bad);
 				throw new AssertionError("expected invalid name: " + bad);
 			} catch (IllegalArgumentException e) {
-				expected = e.getMessage();
+				expected = CheckpointText.cleanDisplay(e.getMessage());
 			}
 			AtomicInteger saves = new AtomicInteger();
 			RemoteProtocol.Response response = RemoteProtocol.decodeResponse(RemoteCheckpointService.handleRequest(
