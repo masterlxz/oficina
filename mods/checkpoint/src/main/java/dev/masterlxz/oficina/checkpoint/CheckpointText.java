@@ -193,7 +193,7 @@ public final class CheckpointText {
 	public static String restoreConfirm(String checkpointName, boolean olderCheckpoint, boolean inWorld) {
 		String shownName = truncate(checkpointName == null ? "" : checkpointName, 50);
 		String prompt = "Go back to checkpoint \"" + shownName + "\"? "
-				+ (inWorld
+				+ (!inWorld
 						? "The game will leave the world, apply the checkpoint and reopen the world. "
 								+ "Unsaved changes will be discarded."
 						: "Unsaved changes will be discarded.");
