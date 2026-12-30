@@ -502,10 +502,6 @@ public final class CheckpointStore {
 						"The checkpoint timeline metadata does not match the repository refs; the checkpoint mod does not touch it.");
 			}
 		}
-		if (!hashes.keySet().equals(metadata.keySet())) {
-			throw new IllegalArgumentException(
-					"The checkpoint timeline metadata does not match the repository refs; the checkpoint mod does not touch it.");
-		}
 		List<SideTimeline> result = new ArrayList<>();
 		for (Map.Entry<String, String> entry : metadata.entrySet()) {
 			result.add(new SideTimeline(entry.getKey(), entry.getValue(), hashes.get(entry.getKey())));
