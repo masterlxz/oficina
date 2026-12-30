@@ -224,7 +224,7 @@ public final class RemoteProtocol {
 		if (value == null) {
 			return "";
 		}
-		return CheckpointText.truncate(CheckpointText.cleanDisplay(value), maxCodePoints);
+		return CheckpointText.truncate(value, maxCodePoints);
 	}
 
 	public static List<byte[]> splitChunks(byte[] response) {
