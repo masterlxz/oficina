@@ -2,6 +2,100 @@
 
 > Mais recente no topo.
 
+### 2026-12-30 — Sessão 17 (checkpoint Fatia 3: screenshot opcional no Save e miniatura na timeline)
+
+- **Pedido**: na abertura o dono escolheu a Fatia 3 do ADR 0009 ("segue a recomendação") e
+  aprovou o plano recomendado ("gostei das suas recomendações"): captura automática do mundo
+  sem UI no Save (checkbox "Take screenshot" **marcada por padrão** com o mundo aberto,
+  escondida com o mundo fechado), PNG em `.git/checkpoint-meta/screenshots/<hash>.png` fora do
+  commit, miniatura 32×18 no cartão e os textos "Take screenshot" / `Checkpoint saved, but the
+  screenshot could not be saved: <erro>.`.
+- **Decisão (ADR 0009, Fatia 3)**: `SaveCheckpointScreen` ganha a checkbox (só `!worldClosed`;
+  Save sem mudanças continua devolvendo `Nothing changed since the last checkpoint.` e descarta
+  o PNG; falha de captura/gravação mantém o checkpoint salvo); `GameRendererMixin` (client-only,
+  `checkpoint.mixins.json`) injeta antes de `GuiRenderer.render()` e
+  `CheckpointScreenshotCapture` usa `Screenshot.takeScreenshot(mainRenderTarget)` + encode PNG
+  em thread virtual temporário, com timeout de 100 ticks (`ScreenshotCaptureState` puro),
+  cancelamento e `captureGeneration` para ignorar callback de tentativa antiga; o PNG não
+  altera o commit/hash (fica em `.git/checkpoint-meta/screenshots`, um por hash). O
+  `CheckpointStore` valida hash 40/64 hex minúsculo, assinatura PNG, IHDR (comprimento 13, CRC,
+  bit depth/color type, compressão/filtro/interlace, dimensões <=16 384 e <=16 777 216 pixels),
+  tamanho <=32 MiB e IEND; recusa symlink (via `rejectSymlinksUnder` do `.git`) e
+  diretório/FIFO (`!isRegularFile(NOFOLLOW)`); grava com temporário + `ATOMIC_MOVE` (fallback).
+  `readScreenshots` valida o repo uma vez e devolve `ScreenshotBatch(screenshots, errors)` com
+  erro isolado por hash; `readScreenshot` é estrito. A timeline lê o lote na thread virtual,
+  confere token antes do lote e antes de cada decode (token `volatile`), decodifica/corta
+  (`ScreenshotGeometry.centerCrop`) e reduz para 32×18 na thread virtual, registra a textura na
+  thread de render com `TextureResources.from2dImage` + `ExternalTextureProvider` +
+  `TextureManager.registerProvider` e desenha com `GuiPipeline.TEXTURED`; `releaseScreenshotTextures`
+  faz `TextureManager.release(id)` e depois `TextureResources.close()` (porque
+  `ExternalTextureProvider.releaseTexture` é no-op); `TimelineLayout.fitsThumbnail` só mostra a
+  miniatura quando há 20 px de texto ao lado (>=140 de largura); falha de carregamento repõe o
+  estado e libera texturas. `CheckpointSaveFlow.finishSave` (novo, no core) concentra as regras
+  de resultado testadas com git real. `CheckpointText.screenshotFailed` não duplica ponto. PNGs
+  órfãos após excluir commits não são apagados nesta fatia (P-07); TOCTOU de troca concorrente
+  de `checkpoint-meta`/`screenshots` por outro processo local fica como limite documentado no
+  ADR (mesmo modelo dos metadados de timeline).
+- **Feito**: `CheckpointStore.java`, `CheckpointSaveFlow.java` (novo), `CheckpointText.java`,
+  `ScreenshotCaptureState.java` (novo), `client/CheckpointScreenshotCapture.java` (novo),
+  `client/mixin/GameRendererMixin.java` (novo), `checkpoint.mixins.json` (novo),
+  `fabric.mod.json` (mixins), `client/SaveCheckpointScreen.java`,
+  `client/CheckpointTimelineScreen.java`, `client/ScreenshotGeometry.java` (novo),
+  `client/TimelineLayout.java`; testes novos/atualizados (`CheckpointStoreTest`,
+  `CheckpointSaveFlowTest`, `CheckpointTextTest`, `ScreenshotCaptureStateTest`,
+  `ScreenshotGeometryTest`, `TimelineLayoutTest`); ADR 0009, README, OVERVIEW, INDEX e
+  PENDING (P-06/P-07).
+- **Testes/CI**: rodada vermelha `bff9be7` (Pack 52777950237): 117 testes, 10 falharam por
+  asserção (os 10 testes novos de esqueleto: store x4, texto, geometria x4, layout). `a0abd8f`
+  (Pack 52778625459) caiu só na compilação (`RenderPipelines`/`DynamicTexture` não existem na
+  26.4 — trocados por `GuiPipeline.TEXTURED`/`TextureResources.from2dImage` em `7372d22`);
+  `7372d22` (Pack 52779004020), `0d0f452` (Pack 52782377142), `959e05f` (Pack 52784613315) e
+  `e57cabc` (Pack 52785707818; 126 testes) verdes. `ci-falhas.sh` não lê o Gradle/JUnit; nomes
+  lidos no log do run. Testes acrescentados depois da rodada vermelha
+  (`CheckpointSaveFlowTest`, `ScreenshotCaptureStateTest`, casos novos de IHDR/IEND/limites)
+  não tiveram rodada vermelha própria; a cobertura deles é provada pelas mutações abaixo.
+- **Revisões**: `adversarial-reviewer` em `308b776`
+  (`/tmp/opencode/oficina-fatia3/relatorio-adversarial.md`): achou textura GPU nunca fechada
+  (`TextureManager.release` é no-op para `ExternalTextureProvider`), teste de symlink passando
+  pela guarda genérica, ausência de teste do `finishSave` extraído e falta da Sessão 17; mais
+  sugestões (ADR "desmarcada" vs escondida, ponto duplo, validação por checkpoint, timeout sem
+  teste, largura estreita). `security-auditor` (`relatorio-security.md`): médio M1 (PNG validado
+  só por 8 bytes e decode na thread de render), baixos B1 (TOCTOU documentado) e B2 (decode
+  pesado na render thread), sugestões S1–S3. Aplicados em `0d0f452` (IHDR/dimensões/IEND,
+  decode na thread virtual, `CheckpointSaveFlow` + testes, close de `TextureResources`,
+  timeout, `fitsThumbnail`, textos/ADR) e no delta seguinte `6b6b937`/`959e05f` (lote com
+  `ScreenshotBatch` e erro por hash, reset de estado em falha, token antes do lote, limite de
+  pixels em 16 777 216 com testes de borda, timeout testável
+  `ScreenshotCaptureState`, `releaseScreenshotTextures` fecha recurso mesmo sem `minecraft`,
+  constantes de layout). Deltas: `relatorio-security-delta.md` (achado baixo de estado preso
+  após erro no lote), `relatorio-adversarial-delta.md` (repetiu o achado e cobrou testes de
+  IEND/limites), `relatorio-security-delta2.md` (achado baixo de callback tardio após retry →
+  `captureGeneration` em `4ae42bd`), `relatorio-adversarial-delta2.md` (constante de timeout
+  sem oráculo, ordem do lote, constantes de layout → `e57cabc`), `relatorio-security-delta3.md`
+  e `relatorio-adversarial-delta3.md` limpos em `e57cabc`.
+- **Mutações**: 17 PRs rascunho #169–#185 (`mut/17-m01`..`mut/17-m17`, base `e57cabc`, uma
+  chamada de `mutacao-patch.sh` cada; previsão em `/tmp/opencode/oficina-fatia3/previsao.txt`;
+  fechadas por `fechar-mutacoes.sh`). Todas derrubaram exatamente os testes previstos:
+  `m01`–`m04` `pngValidationRequiresHeaderCrcDimensionsAndIend`; `m05`
+  `readScreenshotsIsolatesInvalidFilesInTheBatch`; `m06`
+  `saveScreenshotRejectsInvalidHashAndInvalidPng`; `m07` (2)
+  `saveScreenshotRejectsInvalidHashAndInvalidPng` + `pngValidationRequiresHeaderCrcDimensionsAndIend`;
+  `m08`–`m10` os três testes de `CheckpointSaveFlowTest`; `m11` (3)
+  `CheckpointTextTest.screenshotFailureMessageUsesFirstLineAndHandlesNull` +
+  `CheckpointSaveFlowTest.finishSaveKeepsCheckpointWhenCaptureFailsOrTimesOut` +
+  `...ScreenshotCannotBeStored`; `m12` (3) os testes `wider`/`taller`/`odd` de
+  `ScreenshotGeometryTest`; `m13`/`m14` `thumbnailFitsInsideCardAndShortensTextArea`; `m15`/`m16`
+  `timesOutOnTheExactHundredthTick`; `m17` `beginRestartsTheCountdown`. Nenhum sobrevivente.
+- **Não verificado**: nada da captura/miniatura/checkbox/timeout/liberação GPU no Prism 26.4.1
+  (P-06); o mixin `GameRenderer.render()V → GuiRenderer.render()V`, `Screenshot.takeScreenshot`,
+  `NativeImage.read`/`resizeSubRectTo` e `TextureManager` só têm compilação/CI e leitura do
+  bytecode 26.4.1 (o `Screenshot`/`TextureResources` foi conferido pelo revisor no
+  `client-26.4.1.jar`); `captureGeneration`/timeout só por leitura (a classe pura
+  `ScreenshotCaptureState` tem JUnit); teto de 16 777 216 pixels aceita 4K/5K e recusa 6K/8K
+  (o checkpoint salva com aviso; limite não perguntado ao dono); PNGs órfãos/limpeza e tamanho
+  do `.git` (P-07); TOCTOU de diretório e Windows não medidos; PNGs com IDAT malicioso não
+  foram exercitados no decoder.
+
 ### 2026-12-30 — Sessão 16 (checkpoint Fatia 2: tela multiverso com abas, Rename, Switch e Delete commits)
 
 - **Pedido**: o dono escolheu a Fatia 2 do ADR 0009 na abertura de sessão ("segue a recomendação")
