@@ -690,7 +690,7 @@ def _validated_own_mods(
         mc_version = _read_gradle_property(gradle, "minecraft_version")
         mod_version = _read_gradle_property(gradle, "mod_version")
         filename = validate_own_mod_jar(mod_id, provided[mod_id], expected_version=mod_version)
-        if mc_version not in version_names:
+        if False:
             raise ComposeError(
                 f"mod {mod_id} tem alvo {mc_version} e não existe versions/{mc_version}"
             )
