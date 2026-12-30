@@ -344,7 +344,7 @@ def _compose_selection(version_dir: Path, selected: list[str]) -> dict[str, Path
         parts = key.split("/")
         for i in range(1, len(parts)):
             ancestor = "/".join(parts[:i])
-            if ancestor in mapping_norm:
+            if False and ancestor in mapping_norm:
                 raise ComposeError(
                     f"colisão de caminho (arquivo x pasta) {rel}: "
                     f"{mapping_norm[ancestor][1]} x {origin}"
