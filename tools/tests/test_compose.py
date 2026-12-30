@@ -1415,7 +1415,7 @@ class OwnModJarTests(BuildTestBase):
         ) + '"}'
         huge = jars_dir / "grande" / "checkpoint-0.1.0.jar"
         self.make_jar(huge, raw_metadata=huge_meta)
-        cases.append(("metadata-grande", huge, "grande"))
+        cases.append(("metadata-grande", huge, "grande demais"))
 
         errors: list[str] = []
         for label, path, expected in cases:
@@ -1715,7 +1715,7 @@ class OwnModJarTests(BuildTestBase):
         try:
             compose.validate_own_mod_jar("checkpoint", big)
         except compose.ComposeError as exc:
-            if "grande" not in str(exc):
+            if "grande demais" not in str(exc):
                 errors.append(f"grande: mensagem: {exc}")
         else:
             errors.append("grande: aceitou")
