@@ -4,7 +4,10 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.function.ToIntFunction;
 
 /** Didactic text helpers for showing checkpoints (dates and short codes). */
@@ -16,6 +19,21 @@ public final class CheckpointText {
 
 	public static String shortHash(String hash) {
 		return hash.length() <= 7 ? hash : hash.substring(0, 7);
+	}
+
+	public static String cleanDisplay(String text) {
+		if (text == null || text.isEmpty()) {
+			return "";
+		}
+		StringBuilder cleaned = new StringBuilder(text.length());
+		for (int i = 0; i < text.length(); ) {
+			int codePoint = text.codePointAt(i);
+			if (codePoint != '§' && Character.getType(codePoint) != Character.FORMAT) {
+				cleaned.appendCodePoint(codePoint);
+			}
+			i += Character.charCount(codePoint);
+		}
+		return cleaned.toString();
 	}
 
 	public static String truncate(String text, int maxCodePoints) {
@@ -80,5 +98,95 @@ public final class CheckpointText {
 	public static String subtitle(Checkpoint checkpoint, boolean current) {
 		String base = date(checkpoint.date()) + " — " + shortHash(checkpoint.hash());
 		return current ? "Current — " + base : base;
+	}
+
+	public static List<String> wrap(String text, int maxWidth, ToIntFunction<String> width) {
+		List<String> lines = new ArrayList<>();
+		if (text == null || text.isEmpty() || maxWidth <= 0) {
+			return lines;
+		}
+		StringBuilder line = new StringBuilder();
+		String[] words = text.split("\\s+");
+		for (String word : words) {
+			if (word.isEmpty()) {
+				continue;
+			}
+			String candidate = line.isEmpty() ? word : line + " " + word;
+			if (width.applyAsInt(candidate) <= maxWidth) {
+				line.setLength(0);
+				line.append(candidate);
+				continue;
+			}
+			if (!line.isEmpty()) {
+				lines.add(line.toString());
+				line.setLength(0);
+			}
+			if (width.applyAsInt(word) <= maxWidth) {
+				line.append(word);
+				continue;
+			}
+			String rest = word;
+			while (!rest.isEmpty() && width.applyAsInt(rest) > maxWidth) {
+				int firstEnd = rest.offsetByCodePoints(0, 1);
+				int end = rest.length();
+				while (end > firstEnd && width.applyAsInt(rest.substring(0, end)) > maxWidth) {
+					end = rest.offsetByCodePoints(end, -1);
+				}
+				lines.add(rest.substring(0, end));
+				rest = rest.substring(end);
+			}
+			line.append(rest);
+		}
+		if (!line.isEmpty()) {
+			lines.add(line.toString());
+		}
+		return lines;
+	}
+
+	public static String deleteConfirm(String name, int removeCount, int totalCount) {
+		String shownName = truncate(name == null ? "" : name, 50);
+		StringBuilder text = new StringBuilder("Delete \"").append(shownName).append('"');
+		if (removeCount > 1) {
+			int newer = removeCount - 1;
+			text.append(" and the ").append(newer)
+					.append(newer == 1 ? " newer checkpoint" : " newer checkpoints");
+		}
+		text.append("? World files on disk are not changed.");
+		if (totalCount > 0 && removeCount >= totalCount) {
+			text.append(" This empties the Main timeline; the next save starts a new one.");
+		}
+		return text.toString();
+	}
+
+	public static String deleteResult(int removed, boolean emptied) {
+		String result = "Deleted " + removed + (removed == 1 ? " checkpoint." : " checkpoints.");
+		return emptied ? result + " The Main timeline is empty; the next save starts a new one." : result;
+	}
+
+	public static String switchConfirm(String timelineName, boolean mainHasCommits, boolean sameTop) {
+		String shownName = truncate(timelineName == null ? "" : timelineName, 50);
+		if (sameTop) {
+			return "Switch to \"" + shownName + "\"? It is already at the current Main top, so no side timeline "
+					+ "will be kept; unsaved changes will be discarded.";
+		}
+		if (mainHasCommits) {
+			return "Switch to \"" + shownName + "\"? The current Main top will be kept as a new side timeline, "
+					+ "and unsaved changes will be discarded.";
+		}
+		return "Switch to \"" + shownName + "\"? The Main timeline is empty, so nothing is kept as a side "
+				+ "timeline; unsaved changes will be discarded.";
+	}
+
+	public static String switchResult(String timelineName, Optional<String> keptName) {
+		String shownName = truncate(timelineName == null ? "" : timelineName, 50);
+		String result = "Switched to \"" + shownName + "\".";
+		if (keptName != null && keptName.isPresent()) {
+			result += " The previous Main was kept as \"" + truncate(keptName.get(), 50) + "\".";
+		}
+		return result;
+	}
+
+	public static String renameResult(String newName) {
+		return "Timeline renamed to \"" + truncate(newName == null ? "" : newName, 50) + "\".";
 	}
 }

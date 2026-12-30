@@ -49,6 +49,54 @@ class CheckpointTimelineTest {
 	}
 
 	@Test
+	void listCheckpointsSanitizesFormattingCharactersFromLegacySubjects() throws Exception {
+		CheckpointStore store = new CheckpointStore(worldDir);
+		store.saveCheckpoint("A").orElseThrow();
+		git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "--allow-empty", "-m", "old §cname\u202E");
+
+		assertEquals(List.of("old cname", "A"),
+				new CheckpointStore(worldDir).listCheckpoints().stream().map(Checkpoint::message).toList());
+	}
+
+	@Test
+	void listCheckpointsByTimelineReturnsSideHistoryAndRejectsUnknown() throws Exception {
+		CheckpointStore unversioned = new CheckpointStore(worldDir);
+		assertTrue(unversioned.listCheckpoints("Main").isEmpty());
+		assertEquals(List.of(new Timeline(Timeline.MAIN_ID, Timeline.MAIN_NAME, true)), unversioned.listTimelines());
+		assertFalse(Files.exists(worldDir.resolve(".git")));
+		IllegalArgumentException noRepo = assertThrows(IllegalArgumentException.class,
+				() -> unversioned.listCheckpoints("Timeline 1"));
+		assertTrue(noRepo.getMessage().contains("There are no checkpoints in this world yet"), noRepo.getMessage());
+		assertFalse(Files.exists(worldDir.resolve(".git")));
+
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hashA = store.saveCheckpoint("A").orElseThrow();
+		write(worldDir.resolve("level.dat"), "second");
+		String hashB = store.saveCheckpoint("B").orElseThrow();
+		store.restoreCheckpoint("A");
+		write(worldDir.resolve("level.dat"), "third");
+		store.saveCheckpoint("C").orElseThrow();
+
+		assertEquals(List.of("C", "A"), store.listCheckpoints("Main").stream().map(Checkpoint::message).toList());
+		assertEquals(List.of("B", "A"), store.listCheckpoints("Timeline 1").stream().map(Checkpoint::message).toList());
+		assertEquals(List.of("B", "A"), store.listCheckpoints("  timeline 1  ").stream().map(Checkpoint::message).toList());
+		assertEquals(List.of("B", "A"), store.listCheckpoints("t1").stream().map(Checkpoint::message).toList());
+		assertEquals(List.of(hashB, hashA), store.listCheckpoints("t1").stream().map(Checkpoint::hash).toList());
+		assertEquals(List.of("C", "A"), store.listCheckpoints("  MAIN ").stream().map(Checkpoint::message).toList());
+		IllegalArgumentException unknown = assertThrows(IllegalArgumentException.class,
+				() -> store.listCheckpoints("Nope"));
+		assertTrue(unknown.getMessage().contains("Could not find timeline"), unknown.getMessage());
+		assertTrue(assertThrows(IllegalArgumentException.class, () -> store.listCheckpoints((String) null))
+				.getMessage().contains("Could not find timeline"));
+		assertTrue(assertThrows(IllegalArgumentException.class, () -> store.listCheckpoints("   "))
+				.getMessage().contains("Could not find timeline"));
+
+		store.switchTimeline("Timeline 1");
+		assertEquals(List.of("B", "A"), store.listCheckpoints("Main").stream().map(Checkpoint::message).toList());
+		assertEquals(List.of("C", "A"), store.listCheckpoints("Timeline 2").stream().map(Checkpoint::message).toList());
+	}
+
+	@Test
 	void restoreOldCheckpointAutoNamesTimelinesInOrderAndPersistsThem() throws Exception {
 		CheckpointStore store = new CheckpointStore(worldDir);
 		String first = store.saveCheckpoint("A").orElseThrow();

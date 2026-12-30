@@ -2,16 +2,75 @@ package dev.masterlxz.oficina.checkpoint.client;
 
 /** Layout and hit-testing of the checkpoint timeline (pure math, no Minecraft types). */
 public final class TimelineLayout {
-	public static final int PER_PAGE = 4;
-	public static final int ROW_START = 64;
+	public static final int PER_PAGE = 3;
+	public static final int ROW_START = 84;
 	public static final int ROW_HEIGHT = 28;
 	public static final int CARD_HEIGHT = 24;
 	public static final int LINE_X = 44;
 	public static final int HIT_LEFT = LINE_X - 4;
 	public static final int CARD_LEFT = 56;
 	public static final int CARD_RIGHT_MARGIN = 16;
+	public static final int TABS_PER_PAGE = 4;
+	public static final int TAB_LEFT = 24;
+	public static final int TAB_Y = 56;
+	public static final int TAB_HEIGHT = 16;
+	public static final int TAB_GAP = 4;
+	public static final int TAB_MAX_WIDTH = 120;
+	public static final int ACTION_BUTTON_HEIGHT = 20;
+	public static final int ACTION_BUTTON_BOTTOM_OFFSET = 28;
+	public static final int CONFIRM_BUTTON_BOTTOM_OFFSET = 52;
 
 	private TimelineLayout() {
+	}
+
+	public static int totalTabPages(int count) {
+		return Math.max(1, (count + TABS_PER_PAGE - 1) / TABS_PER_PAGE);
+	}
+
+	public static int clampTabPage(int page, int count) {
+		int max = totalTabPages(count) - 1;
+		if (page < 0) {
+			return 0;
+		}
+		return Math.min(page, max);
+	}
+
+	public static int tabStart(int page, int count) {
+		return clampTabPage(page, count) * TABS_PER_PAGE;
+	}
+
+	public static int tabEnd(int page, int count) {
+		return Math.min(count, tabStart(page, count) + TABS_PER_PAGE);
+	}
+
+	public static int tabWidth(int screenWidth, int count) {
+		int visible = Math.min(TABS_PER_PAGE, Math.max(0, count));
+		int available = screenWidth - 2 * TAB_LEFT - TAB_GAP * Math.max(0, visible - 1);
+		if (visible == 0 || available <= 0) {
+			return 0;
+		}
+		return Math.min(TAB_MAX_WIDTH, available / visible);
+	}
+
+	public static int tabX(int screenWidth, int count, int position) {
+		return TAB_LEFT + position * (tabWidth(screenWidth, count) + TAB_GAP);
+	}
+
+	public static int tabHitTest(int screenWidth, int count, int tabPage, double mouseX, double mouseY) {
+		if (count <= 0 || mouseY < TAB_Y || mouseY >= TAB_Y + TAB_HEIGHT) {
+			return -1;
+		}
+		int clamped = clampTabPage(tabPage, count);
+		int start = tabStart(clamped, count);
+		int end = tabEnd(clamped, count);
+		int width = tabWidth(screenWidth, count);
+		for (int i = start; i < end; i++) {
+			int x = tabX(screenWidth, count, i - start);
+			if (mouseX >= x && mouseX < x + width) {
+				return i;
+			}
+		}
+		return -1;
 	}
 
 	public static int totalPages(int count) {

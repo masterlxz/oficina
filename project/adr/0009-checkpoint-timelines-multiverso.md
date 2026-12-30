@@ -1,7 +1,7 @@
 # 0009: Checkpoints multiverso — `Main` sempre atual, timelines laterais e excluir commits
 
 **Data:** 2026-12-30. **Status:** aprovado pelo dono (plano da Fatia 1 aprovado em 2026-12-30:
-"sim"). Substitui partes dos ADRs 0002, 0003 e 0004 (linha única sem branches, commits
+"sim"; plano da Fatia 2 aprovado em 2026-12-30). Substitui partes dos ADRs 0002, 0003 e 0004 (linha única sem branches, commits
 automáticos de restore e comandos `/checkpoint`).
 
 ## Contexto
@@ -59,6 +59,42 @@ comandos `/checkpoint`.
   nome e screenshot opcional (Fatia 3), seletores/renomear/excluir na UI, voltar/trocar
   in-world (sair para o título → aplicar → abrir de novo), e servidor dedicado (Fatia 4).
 
+## Decisão (Fatia 2, este PR)
+
+- **Tela repaginada (`CheckpointTimelineScreen`):** abas no topo para `Main` e as timelines
+  laterais (4 por página; `<`/`>` quando há mais), 3 checkpoints por página, `Current` na `Main`
+  com borda verde (`CARD_BORDER_CURRENT`) e o topo de uma lateral sem `Current`. A tela do ESC
+  (mundo aberto) usa a mesma tela.
+- **Aba de timeline lateral:** mostra os commits da lateral em leitura (novo
+  `CheckpointStore.listCheckpoints(timelineIdOrName)`: aceita `Main`/id/nome, resolve lateral
+  pelo metadado e ref, lança `There are no checkpoints in this world yet.` para lateral em mundo
+  sem `.git` (sem criar repo) e `Could not find timeline` para desconhecido num mundo versionado) e oferece `Rename` (abre `RenameTimelineScreen` com caixa e `Save`/`Cancel`;
+  valida com `validateTimelineName` e chama `renameTimeline`; erros ficam na tela com o texto
+  digitado) e, com o mundo fechado, `Switch to this timeline` (confirmação avisa se o topo atual
+  da Main será guardado como lateral nova e que mudanças não salvas são descartadas;
+  `switchTimeline` consome a lateral escolhida e a tela recarrega em `Main`; se a lateral já
+  está no mesmo commit do topo da Main, o aviso não promete lateral nova). A confirmação aparece
+  num painel sobre a área dos cartões, com botões em faixa própria (`height - 52`) para não
+  coincidir com a linha de ação (`height - 28`) e um duplo clique não confirmar a ação.
+- **Validação de nomes:** `validateName` e `validateTimelineName` passam a rejeitar `§` e
+  caracteres Unicode de formatação (`Cf`, como os de bidirecionalidade), para um nome não
+  forjar o rótulo na tela; nomes antigos com esses caracteres (metadado de timeline) falham
+  fechado como metadado inválido, e assuntos de commits já existentes são limpos na leitura
+  (`CheckpointText.cleanDisplay`) antes de aparecer em cartões/confirmações.
+- **Excluir commits:** na `Main`, com um checkpoint selecionado, `Delete commits` pede
+  confirmação em cascata (remove o escolhido e os mais novos; avisa que os arquivos do disco não
+  mudam e que esvaziar a Main deixa o próximo Save criar a raiz do zero). Funciona também com o
+  mundo aberto (o store só move a ref `main`, serializado pelo lock por mundo).
+- **Estado das confirmações:** `TimelineUiState` (puro, testado em JUnit) guarda timeline
+  visualizada, páginas, seleção e confirmação pendente (`RESTORE`/`DELETE`/`SWITCH`); trocar de
+  aba/página ou perder a seleção no `clamp` zera seleção/confirmação de checkpoint; `Cancel` só
+  tira a confirmação; a tela fica sem botões (`busy`) durante a operação, ignora Esc e a
+  conclusão substitui a tela por uma nova com a mensagem. Abas e cartões são desenhados e
+  clicáveis fora dos widgets (hit-test em `TimelineLayout`); os botões de ação aparecem só
+  quando habilitados.
+- **Fora da Fatia 2 (próximas fatias):** screenshot no Save (Fatia 3), voltar/trocar in-world
+  (sair para o título → aplicar → abrir de novo) e servidor dedicado (Fatia 4).
+
 ## Alternativas descartadas
 
 - **Excluir timeline como botão próprio:** o dono preferiu só excluir commits em cascata; apagar
@@ -86,9 +122,14 @@ comandos `/checkpoint`.
   inclusive no rollback de uma falha; a confirmação na UI avisa.
 - Excluir commits não libera espaço em disco até `git gc`; P-07 continua valendo.
 - Testes JUnit com git real cobrem o store (fork, troca, renomear, excluir, rollback, metadata
-  corrompida/symlink); a UI nova e o uso no Prism ficam para as próximas fatias (P-06).
+  corrompida/symlink; na Fatia 2 também `listCheckpoints` de lateral/Main/desconhecida); layout,
+  cores, textos e `TimelineUiState` têm JUnit puro; a tela Minecraft em si e o uso no Prism
+  ficam para as próximas fatias (P-06).
 
 ## Não verificado
 
-- Nada de UI nova/Prism nesta fatia (o código de tela foi só ajustado às mensagens novas).
+- Fatia 1: nada de UI nova/Prism (o código de tela foi só ajustado às mensagens novas).
+- Fatia 2: nada da tela nova no Prism (abas, borda de `Current`, Rename, Switch, Delete e textos
+  em 427x240); a fiação da tela (cliques, botões, threads virtuais, `loadToken`) só é coberta
+  pelo compilador/CI; `listCheckpoints` de lateral é coberto por git real em JUnit.
 - `git gc`/recuperação de lock (P-07) e teste em Windows (CI Linux).

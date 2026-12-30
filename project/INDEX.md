@@ -28,11 +28,13 @@
   fora do mundo aplicado no `SERVER_STOPPED` com mundo fechado/lock liberado e Restart do
   Crafty); os comandos `/checkpoint` foram removidos no ADR 0009 e a tela remota/servidor fica
   para uma fatia futura.
-- ADR 0009: `checkpoint` multiverso (Fatia 1): `main` é sempre a timeline atual; voltar para
+- ADR 0009: `checkpoint` multiverso: na Fatia 1, `main` é sempre a timeline atual; voltar para
   checkpoint antigo preserva o topo antigo como timeline lateral (`Timeline N`) e move `Main`,
   sem commits automáticos; trocar timeline consome a lateral; renomear só laterais; excluir
   commit trunca ele e os mais novos; metadado em `.git/checkpoint-meta/timelines`; comandos
-  removidos; UI repaginada/screenshot/servidor nas próximas fatias.
+  removidos. Na Fatia 2 a tela foi repaginada (abas Main/laterais, `Current` com borda verde,
+  commits da lateral em leitura, Rename, Switch com mundo fechado, Delete commits com confirmação,
+  3 por página); screenshot/voltar-trocar in-world/servidor ficam para as próximas fatias.
 - ADR 0005: mod `simplebutbetter` (`mods/simplebutbetter/`), interface mínima com botão-símbolo
   `⇄` na tela de troca para rerolar ofertas vanilhas de villager/wandering trader antes da
   primeira troca; some quando travado. A distribuição do jar foi mudada pelo ADR 0008: ele vai

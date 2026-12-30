@@ -3,6 +3,8 @@ package dev.masterlxz.oficina.checkpoint;
 import org.junit.jupiter.api.Test;
 
 import java.time.ZoneId;
+import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -58,5 +60,92 @@ class CheckpointTextTest {
 		assertTrue(older.contains(shownDate));
 		assertTrue(older.contains("0123456"));
 		assertEquals("0123456", CheckpointText.shortHash(checkpoint.hash()));
+	}
+
+	@Test
+	void deleteConfirmDescribesCascadeAndEmptying() {
+		assertEquals("Delete \"B\"? World files on disk are not changed.",
+				CheckpointText.deleteConfirm("B", 1, 3));
+		assertEquals("Delete \"B\" and the 1 newer checkpoint? World files on disk are not changed.",
+				CheckpointText.deleteConfirm("B", 2, 3));
+		assertEquals("Delete \"A\" and the 2 newer checkpoints? World files on disk are not changed. "
+						+ "This empties the Main timeline; the next save starts a new one.",
+				CheckpointText.deleteConfirm("A", 3, 3));
+		assertEquals("Delete \"A\"? World files on disk are not changed. "
+						+ "This empties the Main timeline; the next save starts a new one.",
+				CheckpointText.deleteConfirm("A", 1, 1));
+	}
+
+	@Test
+	void deleteResultShowsCountAndEmptiedNote() {
+		assertEquals("Deleted 1 checkpoint.", CheckpointText.deleteResult(1, false));
+		assertEquals("Deleted 2 checkpoints.", CheckpointText.deleteResult(2, false));
+		assertEquals("Deleted 3 checkpoints. The Main timeline is empty; the next save starts a new one.",
+				CheckpointText.deleteResult(3, true));
+	}
+
+	@Test
+	void switchConfirmDependsOnWhetherMainHasCommitsKept() {
+		assertEquals("Switch to \"Timeline 1\"? The current Main top will be kept as a new side timeline, "
+						+ "and unsaved changes will be discarded.",
+				CheckpointText.switchConfirm("Timeline 1", true, false));
+		assertEquals("Switch to \"Timeline 1\"? The Main timeline is empty, so nothing is kept as a side timeline; "
+						+ "unsaved changes will be discarded.",
+				CheckpointText.switchConfirm("Timeline 1", false, false));
+		assertEquals("Switch to \"Timeline 1\"? It is already at the current Main top, so no side timeline "
+						+ "will be kept; unsaved changes will be discarded.",
+				CheckpointText.switchConfirm("Timeline 1", true, true));
+	}
+
+	@Test
+	void switchResultMentionsTheKeptTimelineOnlyWhenPresent() {
+		assertEquals("Switched to \"Timeline 1\". The previous Main was kept as \"Timeline 2\".",
+				CheckpointText.switchResult("Timeline 1", Optional.of("Timeline 2")));
+		assertEquals("Switched to \"Timeline 1\".",
+				CheckpointText.switchResult("Timeline 1", Optional.empty()));
+	}
+
+	@Test
+	void renameResultShowsTheNewName() {
+		assertEquals("Timeline renamed to \"Casa antiga\".", CheckpointText.renameResult("Casa antiga"));
+	}
+
+	@Test
+	void confirmationsAndResultsTruncateLongNamesAndHandleNull() {
+		String longName = "A".repeat(60);
+		String shown = "A".repeat(49) + "…";
+
+		assertEquals("Timeline renamed to \"" + shown + "\".", CheckpointText.renameResult(longName));
+		assertEquals("Timeline renamed to \"\".", CheckpointText.renameResult(null));
+		assertEquals("Delete \"" + shown + "\"? World files on disk are not changed.",
+				CheckpointText.deleteConfirm(longName, 1, 2));
+		assertEquals("Delete \"\"? World files on disk are not changed.",
+				CheckpointText.deleteConfirm(null, 1, 2));
+		assertTrue(CheckpointText.switchConfirm(longName, true, false).startsWith("Switch to \"" + shown + "\"? "));
+		assertTrue(CheckpointText.switchConfirm(null, false, false).startsWith("Switch to \"\"? "));
+		assertEquals("Switched to \"" + shown + "\". The previous Main was kept as \"" + shown + "\".",
+				CheckpointText.switchResult(longName, Optional.of(longName)));
+		assertEquals("Switched to \"\".", CheckpointText.switchResult(null, null));
+	}
+
+	@Test
+	void wrapBreaksWordsAndSplitsWordsWiderThanTheLine() {
+		assertEquals(List.of("one two", "three"), CheckpointText.wrap("one two three", 7, String::length));
+		assertEquals(List.of("ab cd"), CheckpointText.wrap("  ab   cd  ", 5, String::length));
+		assertEquals(List.of("abcd", "efgh", "ij"), CheckpointText.wrap("abcdefghij", 4, String::length));
+		assertEquals(List.of("a😀", "😀b"), CheckpointText.wrap("a😀😀b", 2,
+				text -> text.codePointCount(0, text.length())));
+		assertEquals(List.of(), CheckpointText.wrap(null, 10, String::length));
+		assertEquals(List.of(), CheckpointText.wrap("abc", 0, String::length));
+		assertEquals(List.of("a b"), CheckpointText.wrap("a\nb", 5, String::length));
+		assertEquals(List.of("😀"), CheckpointText.wrap("😀", 1, String::length));
+		assertEquals(List.of("😀", "x"), CheckpointText.wrap("😀x", 1, String::length));
+	}
+
+	@Test
+	void cleanDisplayStripsSectionSignAndFormatCharacters() {
+		assertEquals("plain cname", CheckpointText.cleanDisplay("plain §cname\u202E"));
+		assertEquals("keep \uD83D\uDE00", CheckpointText.cleanDisplay("keep \uD83D\uDE00"));
+		assertEquals("", CheckpointText.cleanDisplay(null));
 	}
 }

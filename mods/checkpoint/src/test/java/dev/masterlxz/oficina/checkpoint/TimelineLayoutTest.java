@@ -4,43 +4,45 @@ import dev.masterlxz.oficina.checkpoint.client.TimelineLayout;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TimelineLayoutTest {
 	@Test
-	void pagesHoldFourCheckpointsAndClampToTheValidRange() {
+	void pagesHoldThreeCheckpointsAndClampToTheValidRange() {
 		assertEquals(1, TimelineLayout.totalPages(0));
 		assertEquals(1, TimelineLayout.totalPages(1));
-		assertEquals(1, TimelineLayout.totalPages(4));
-		assertEquals(2, TimelineLayout.totalPages(5));
-		assertEquals(2, TimelineLayout.totalPages(8));
-		assertEquals(3, TimelineLayout.totalPages(9));
-		assertEquals(0, TimelineLayout.clampPage(-2, 9));
-		assertEquals(1, TimelineLayout.clampPage(1, 9));
-		assertEquals(2, TimelineLayout.clampPage(7, 9));
+		assertEquals(1, TimelineLayout.totalPages(3));
+		assertEquals(2, TimelineLayout.totalPages(4));
+		assertEquals(2, TimelineLayout.totalPages(6));
+		assertEquals(3, TimelineLayout.totalPages(7));
+		assertEquals(0, TimelineLayout.clampPage(-2, 7));
+		assertEquals(1, TimelineLayout.clampPage(1, 7));
+		assertEquals(2, TimelineLayout.clampPage(7, 7));
 		assertEquals(0, TimelineLayout.clampPage(3, 0));
 	}
 
 	@Test
-	void pageRangesUseFourItemsPerPage() {
-		assertEquals(0, TimelineLayout.pageStart(0, 9));
-		assertEquals(4, TimelineLayout.pageEnd(0, 9));
-		assertEquals(4, TimelineLayout.pageStart(1, 9));
-		assertEquals(8, TimelineLayout.pageEnd(1, 9));
-		assertEquals(8, TimelineLayout.pageStart(2, 9));
-		assertEquals(9, TimelineLayout.pageEnd(2, 9));
-		assertEquals(4, TimelineLayout.pageStart(5, 5));
+	void pageRangesUseThreeItemsPerPage() {
+		assertEquals(0, TimelineLayout.pageStart(0, 7));
+		assertEquals(3, TimelineLayout.pageEnd(0, 7));
+		assertEquals(3, TimelineLayout.pageStart(1, 7));
+		assertEquals(6, TimelineLayout.pageEnd(1, 7));
+		assertEquals(6, TimelineLayout.pageStart(2, 7));
+		assertEquals(7, TimelineLayout.pageEnd(2, 7));
+		assertEquals(3, TimelineLayout.pageStart(5, 5));
 		assertEquals(5, TimelineLayout.pageEnd(5, 5));
 		assertEquals(0, TimelineLayout.pageEnd(0, 0));
 	}
 
 	@Test
 	void rowsAreStackedNewestOnTopWithGapAndCardBounds() {
-		assertEquals(64, TimelineLayout.rowY(0));
-		assertEquals(92, TimelineLayout.rowY(1));
-		assertEquals(120, TimelineLayout.rowY(2));
-		assertEquals(148, TimelineLayout.rowY(3));
-		assertEquals(76, TimelineLayout.nodeY(0));
-		assertEquals(104, TimelineLayout.nodeY(1));
+		assertEquals(3, TimelineLayout.PER_PAGE);
+		assertEquals(84, TimelineLayout.ROW_START);
+		assertEquals(84, TimelineLayout.rowY(0));
+		assertEquals(112, TimelineLayout.rowY(1));
+		assertEquals(140, TimelineLayout.rowY(2));
+		assertEquals(96, TimelineLayout.nodeY(0));
+		assertEquals(124, TimelineLayout.nodeY(1));
 		assertEquals(411, TimelineLayout.cardRight(427));
 		assertEquals(40, TimelineLayout.HIT_LEFT);
 	}
@@ -48,28 +50,95 @@ class TimelineLayoutTest {
 	@Test
 	void hitTestMapsPointsToCheckpointIndicesOnTheCurrentPage() {
 		int width = 427;
-		int count = 9;
+		int count = 7;
 
-		assertEquals(0, TimelineLayout.hitTest(width, count, 0, TimelineLayout.LINE_X, 64));
-		assertEquals(0, TimelineLayout.hitTest(width, count, 0, TimelineLayout.CARD_LEFT - 5, 64));
-		assertEquals(0, TimelineLayout.hitTest(width, count, 0, TimelineLayout.CARD_LEFT, 64));
-		assertEquals(0, TimelineLayout.hitTest(width, count, 0, TimelineLayout.cardRight(width) - 1, 64 + TimelineLayout.CARD_HEIGHT - 1));
-		assertEquals(1, TimelineLayout.hitTest(width, count, 0, 100, 92));
-		assertEquals(3, TimelineLayout.hitTest(width, count, 0, 100, 148));
-		assertEquals(4, TimelineLayout.hitTest(width, count, 1, 100, 64));
-		assertEquals(8, TimelineLayout.hitTest(width, count, 2, 100, 64));
+		assertEquals(0, TimelineLayout.hitTest(width, count, 0, TimelineLayout.LINE_X, 84));
+		assertEquals(0, TimelineLayout.hitTest(width, count, 0, TimelineLayout.CARD_LEFT - 5, 84));
+		assertEquals(0, TimelineLayout.hitTest(width, count, 0, TimelineLayout.CARD_LEFT, 84));
+		assertEquals(0, TimelineLayout.hitTest(width, count, 0, TimelineLayout.cardRight(width) - 1, 84 + TimelineLayout.CARD_HEIGHT - 1));
+		assertEquals(1, TimelineLayout.hitTest(width, count, 0, 100, 112));
+		assertEquals(2, TimelineLayout.hitTest(width, count, 0, 100, 140));
+		assertEquals(3, TimelineLayout.hitTest(width, count, 1, 100, 84));
+		assertEquals(6, TimelineLayout.hitTest(width, count, 2, 100, 84));
 	}
 
 	@Test
 	void hitTestIgnoresOutsideCardGapsAndEmptyPages() {
 		int width = 427;
+		int count = 7;
+
+		assertEquals(-1, TimelineLayout.hitTest(width, count, 0, TimelineLayout.LINE_X - 5, 90));
+		assertEquals(-1, TimelineLayout.hitTest(width, count, 0, TimelineLayout.cardRight(width), 90));
+		assertEquals(-1, TimelineLayout.hitTest(width, count, 0, 100, 110));
+		assertEquals(-1, TimelineLayout.hitTest(width, count, 0, 100, 83));
+		assertEquals(-1, TimelineLayout.hitTest(width, 0, 0, 100, 90));
+		assertEquals(-1, TimelineLayout.hitTest(width, 4, 1, 100, 112));
+	}
+
+	@Test
+	void timelineTabsHoldFourPerPageAndClamp() {
+		assertEquals(1, TimelineLayout.totalTabPages(0));
+		assertEquals(1, TimelineLayout.totalTabPages(1));
+		assertEquals(1, TimelineLayout.totalTabPages(4));
+		assertEquals(2, TimelineLayout.totalTabPages(5));
+		assertEquals(2, TimelineLayout.totalTabPages(8));
+		assertEquals(3, TimelineLayout.totalTabPages(9));
+		assertEquals(0, TimelineLayout.clampTabPage(-1, 9));
+		assertEquals(1, TimelineLayout.clampTabPage(1, 9));
+		assertEquals(2, TimelineLayout.clampTabPage(8, 9));
+		assertEquals(0, TimelineLayout.clampTabPage(2, 0));
+	}
+
+	@Test
+	void timelineTabRangesUseFourPerPage() {
+		assertEquals(0, TimelineLayout.tabStart(0, 9));
+		assertEquals(4, TimelineLayout.tabEnd(0, 9));
+		assertEquals(4, TimelineLayout.tabStart(1, 9));
+		assertEquals(8, TimelineLayout.tabEnd(1, 9));
+		assertEquals(8, TimelineLayout.tabStart(2, 9));
+		assertEquals(9, TimelineLayout.tabEnd(2, 9));
+		assertEquals(4, TimelineLayout.tabStart(5, 5));
+		assertEquals(5, TimelineLayout.tabEnd(5, 5));
+		assertEquals(0, TimelineLayout.tabEnd(0, 0));
+	}
+
+	@Test
+	void timelineTabBoxesFitTheRowAndCapWidth() {
+		assertEquals(56, TimelineLayout.TAB_Y);
+		assertEquals(16, TimelineLayout.TAB_HEIGHT);
+		assertEquals(91, TimelineLayout.tabWidth(427, 4));
+		assertEquals(120, TimelineLayout.tabWidth(427, 2));
+		assertEquals(120, TimelineLayout.tabWidth(427, 1));
+		assertEquals(0, TimelineLayout.tabWidth(427, 0));
+		assertEquals(0, TimelineLayout.tabWidth(10, 4));
+		assertEquals(24, TimelineLayout.tabX(427, 4, 0));
+		assertEquals(119, TimelineLayout.tabX(427, 4, 1));
+	}
+
+	@Test
+	void timelineTabHitTestMapsTabsOnTheCurrentPage() {
+		int width = 427;
 		int count = 9;
 
-		assertEquals(-1, TimelineLayout.hitTest(width, count, 0, TimelineLayout.LINE_X - 5, 70));
-		assertEquals(-1, TimelineLayout.hitTest(width, count, 0, TimelineLayout.cardRight(width), 70));
-		assertEquals(-1, TimelineLayout.hitTest(width, count, 0, 100, 88));
-		assertEquals(-1, TimelineLayout.hitTest(width, count, 0, 100, 63));
-		assertEquals(-1, TimelineLayout.hitTest(width, 0, 0, 100, 70));
-		assertEquals(-1, TimelineLayout.hitTest(width, 5, 1, 100, 92));
+		assertEquals(0, TimelineLayout.tabHitTest(width, count, 0, 24, 56));
+		assertEquals(0, TimelineLayout.tabHitTest(width, count, 0, 114, 71));
+		assertEquals(1, TimelineLayout.tabHitTest(width, count, 0, 119, 56));
+		assertEquals(3, TimelineLayout.tabHitTest(width, count, 0, 24 + 3 * 95, 60));
+		assertEquals(4, TimelineLayout.tabHitTest(width, count, 1, 24, 60));
+		assertEquals(8, TimelineLayout.tabHitTest(width, count, 2, 24, 60));
+		assertEquals(-1, TimelineLayout.tabHitTest(width, count, 0, 23, 60));
+		assertEquals(-1, TimelineLayout.tabHitTest(width, count, 0, 115, 60));
+		assertEquals(-1, TimelineLayout.tabHitTest(width, count, 0, 24, 72));
+		assertEquals(-1, TimelineLayout.tabHitTest(width, count, 0, 24, 55));
+		assertEquals(-1, TimelineLayout.tabHitTest(width, 0, 0, 24, 60));
+		assertEquals(-1, TimelineLayout.tabHitTest(width, 5, 1, 119, 60));
+		assertEquals(0, TimelineLayout.tabHitTest(width, count, -5, 24, 60));
+		assertEquals(8, TimelineLayout.tabHitTest(width, count, 99, 24, 60));
+	}
+
+	@Test
+	void confirmButtonsDoNotOverlapTheActionButtonRow() {
+		assertTrue(TimelineLayout.CONFIRM_BUTTON_BOTTOM_OFFSET - TimelineLayout.ACTION_BUTTON_BOTTOM_OFFSET
+				>= TimelineLayout.ACTION_BUTTON_HEIGHT);
 	}
 }

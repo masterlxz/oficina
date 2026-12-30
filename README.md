@@ -115,28 +115,44 @@ baixo, com interface em inglês. O jar é baixado e atualizado pelo pack no Page
 de terceiros; o workflow `Pack` também o publica como artefato `checkpoint-jar` para o servidor
 dedicado/instalação manual. Requer `git` instalado no `PATH` do Minecraft.
 
-- **Na tela inicial:** botão **Checkpoints** (canto superior esquerdo) → escolha o mundo → linha
-  do tempo vertical, com o checkpoint mais novo no topo marcado como **Current** (da timeline
-  atual, `Main`). Clique num ponto ou cartão para selecionar um checkpoint; com o mundo fechado,
-  aparece **Go back to this checkpoint**, que pede confirmação. Voltar para um checkpoint antigo
-  **preserva o topo antigo da Main como uma timeline lateral** (`Timeline 1`, `Timeline 2`, …) e
-  move a `Main` para o checkpoint escolhido; **nenhum commit é criado automaticamente** —
-  mudanças não salvas e arquivos novos não rastreados desde o último checkpoint são descartados
-  (a confirmação avisa; o rollback de uma falha também descarta mudanças não salvas). Voltar
-  para o próprio topo só reaplica os arquivos, sem criar timeline. Com o mundo aberto em outra
-  instância (ou com o `session.lock` preso), o mod recusa a volta. O histórico pode ter várias
-  timelines, mas a que está em jogo é sempre a `Main` (ADR 0009).
-- **No mundo (menu de pausa):** botão **Checkpoints** mostra a linha do tempo e permite **Save
-  checkpoint** (o mundo é salvo e o git roda enquanto o jogo fica parado por alguns segundos).
-  Para voltar a um checkpoint antigo, saia do mundo e use o botão na tela inicial. A repaginada
-  da tela dentro do mundo, o seletor/renomear de timeline, o excluir commits e o screenshot
-  estão nas próximas fatias do ADR 0009.
+- **Na tela inicial:** botão **Checkpoints** (canto superior esquerdo) → escolha o mundo → tela
+  com abas no topo para a `Main` (timeline atual) e as laterais (`Timeline 1`, `Timeline 2`, …;
+  mais de quatro timelines viram páginas com `<`/`>`). A aba `Main` mostra a linha do tempo
+  vertical com o checkpoint mais novo no topo, marcado como **Current** com borda verde. Clique
+  num ponto ou cartão para selecionar um checkpoint; com o mundo fechado, aparece **Go back to
+  this checkpoint**, e **Delete commits** aparece sempre que há um checkpoint selecionado,
+  inclusive com o mundo aberto. Voltar para um checkpoint antigo **preserva o topo
+  antigo da Main como uma timeline lateral** (`Timeline 1`, `Timeline 2`, …) e move a `Main`
+  para o checkpoint escolhido; **nenhum commit é criado automaticamente** — mudanças não salvas e
+  arquivos novos não rastreados desde o último checkpoint são descartados (a confirmação avisa;
+  o rollback de uma falha também descarta mudanças não salvas). Voltar para o próprio topo só
+  reaplica os arquivos, sem criar timeline. Com o mundo aberto em outra instância (ou com o
+  `session.lock` preso), o mod recusa a volta. Excluir commits remove o escolhido e todos os mais
+  novos da `Main` (pede confirmação; os arquivos do mundo no disco não mudam e, se esvaziar a
+  timeline, o próximo Save cria a raiz de novo). **Delete commits** não é preso ao
+  `session.lock` e funciona também com o mundo aberto. O histórico pode ter várias timelines (ADR 0009).
+- **Timelines laterais na tela:** a aba de uma lateral mostra os commits dela em leitura (sem
+  Save nem excluir), com **Rename** (nome novo em caixa, só para laterais; nunca para a `Main`)
+  e, com o mundo fechado, **Switch to this timeline**, que pede confirmação: a lateral escolhida
+  vira `Main` (e deixa de aparecer como lateral), os arquivos são aplicados e mudanças não salvas
+  são descartadas; se a `Main` tiver commits, o topo atual dela vira uma lateral nova (se a
+  lateral escolhida já estiver no mesmo commit do topo da `Main`, nada é guardado).
+- **No mundo (menu de pausa):** botão **Checkpoints** abre a mesma tela repaginada (abas,
+  timeline visível, **Save checkpoint**, que salva o mundo e deixa o git rodar enquanto o jogo
+  fica parado por alguns segundos). Com o mundo aberto dá para **renomear** laterais e **excluir
+  commits**; **Go back to this checkpoint** e **Switch to this timeline** só aparecem com o mundo
+  fechado (saia do mundo e use o botão na tela inicial). O screenshot no Save e o voltar/trocar
+  direto do mundo (sair para o título → aplicar → abrir de novo) ficam para as próximas fatias do
+  ADR 0009.
 - **Timelines e excluir commits (núcleo):** `Main` é sempre a timeline atual; as laterais ficam
   em `.git/refs/checkpoint/timelines/tN` com nome editável em `.git/checkpoint-meta/timelines`.
   Trocar de timeline consome a lateral escolhida (vira `Main`) e guarda o topo anterior como
   lateral nova; renomear só vale para laterais (nome único, até 200 caracteres, sem `Main`);
   excluir um commit remove ele e todos os mais novos da timeline (excluir o primeiro esvazia a
-  timeline; os arquivos do mundo no disco não mudam; objetos só saem com `git gc`).
+  timeline; os arquivos do mundo no disco não mudam; objetos só saem com `git gc`). Nomes de
+  checkpoint e de timeline com `§` ou caracteres Unicode de formatação (`Cf`) são recusados
+  (assuntos de commits antigos nesses históricos são limpos na exibição) para evitar texto
+  forjado na tela.
 - **Sem comandos:** `/checkpoint` foi removido (o servidor dedicado fica para uma fatia futura,
   com tela remota; veja a seção abaixo).
 - **O que é guardado:** a pasta `saves/<mundo>/` inteira, num repositório Git dentro dela

@@ -273,6 +273,23 @@ public final class CheckpointStore {
 		}
 	}
 
+	/** Lists saved checkpoints of the chosen timeline (Main or a side timeline), newest first. */
+	public List<Checkpoint> listCheckpoints(String timelineIdOrName) {
+		lock.lock();
+		try {
+			String query = timelineIdOrName == null ? "" : timelineIdOrName.strip();
+			if (query.equalsIgnoreCase(Timeline.MAIN_ID) || query.equalsIgnoreCase(Timeline.MAIN_NAME)) {
+				return listCheckpointsInternal();
+			}
+			requireRepo();
+			SideTimeline chosen = findSideTimeline(loadSideTimelines(), query);
+			GitResult log = run("log", "--format=%H%x1f%aI%x1f%s", chosen.hash());
+			return parseCheckpointLog(log.stdout());
+		} finally {
+			lock.unlock();
+		}
+	}
+
 	/** Lists the current Main timeline and the saved side timelines. */
 	public List<Timeline> listTimelines() {
 		lock.lock();
@@ -469,7 +486,7 @@ public final class CheckpointStore {
 			if (parts.length != 3) {
 				throw new GitException("Git returned the history in an unexpected format.");
 			}
-			checkpoints.add(new Checkpoint(parts[0], parts[1], parts[2]));
+			checkpoints.add(new Checkpoint(parts[0], parts[1], CheckpointText.cleanDisplay(parts[2])));
 		}
 		return List.copyOf(checkpoints);
 	}
@@ -743,6 +760,10 @@ public final class CheckpointStore {
 		if (cleanName.chars().anyMatch(Character::isISOControl)) {
 			throw new IllegalArgumentException("The checkpoint name must be a single line, without control characters.");
 		}
+		if (hasFormattingCharacter(cleanName)) {
+			throw new IllegalArgumentException(
+					"The checkpoint name must not contain the § character or formatting characters.");
+		}
 		if (cleanName.length() > MAX_NAME_LENGTH) {
 			throw new IllegalArgumentException("The checkpoint name can have at most " + MAX_NAME_LENGTH + " characters.");
 		}
@@ -760,6 +781,10 @@ public final class CheckpointStore {
 		if (cleanName.chars().anyMatch(Character::isISOControl)) {
 			throw new IllegalArgumentException("The timeline name must be a single line, without control characters.");
 		}
+		if (hasFormattingCharacter(cleanName)) {
+			throw new IllegalArgumentException(
+					"The timeline name must not contain the § character or formatting characters.");
+		}
 		if (cleanName.length() > MAX_NAME_LENGTH) {
 			throw new IllegalArgumentException("The timeline name can have at most " + MAX_NAME_LENGTH + " characters.");
 		}
@@ -770,6 +795,17 @@ public final class CheckpointStore {
 			throw new IllegalArgumentException("The timeline name cannot look like a timeline id.");
 		}
 		return cleanName;
+	}
+
+	private static boolean hasFormattingCharacter(String text) {
+		for (int i = 0; i < text.length(); ) {
+			int codePoint = text.codePointAt(i);
+			if (codePoint == '§' || Character.getType(codePoint) == Character.FORMAT) {
+				return true;
+			}
+			i += Character.charCount(codePoint);
+		}
+		return false;
 	}
 
 	private record SideTimeline(String id, String name, String hash) {
