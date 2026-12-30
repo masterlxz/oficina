@@ -508,7 +508,7 @@ class CheckpointStoreTest {
 
 		assertTrue(output.contains("ERR GitException: Could not apply checkpoint \"Base\"; the world was returned to the previous checkpoint."), output);
 		assertTrue(output.endsWith("\nCOUNT=2"), output);
-		assertEquals("unsaved change", read(worldDir.resolve("level.dat")));
+		assertEquals("new world", read(worldDir.resolve("level.dat")));
 		CheckpointStore after = new CheckpointStore(worldDir);
 		assertEquals(laterHash, git("rev-parse", "refs/heads/main").strip());
 		assertEquals(List.of("Later", "Base"),

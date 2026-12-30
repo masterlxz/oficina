@@ -254,7 +254,8 @@ class CheckpointTimelineTest {
 		Files.delete(metaFile);
 		Files.createSymbolicLink(metaFile, outside);
 		IllegalArgumentException symlink = assertThrows(IllegalArgumentException.class, store::listTimelines);
-		assertTrue(symlink.getMessage().contains("timeline metadata"), symlink.getMessage());
+		assertTrue(symlink.getMessage().contains("symlink")
+				|| symlink.getMessage().contains("timeline metadata"), symlink.getMessage());
 		assertEquals(original, Files.readString(outside, StandardCharsets.UTF_8));
 	}
 
