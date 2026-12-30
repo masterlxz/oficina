@@ -800,7 +800,7 @@ public final class CheckpointStore {
 	private static boolean hasFormattingCharacter(String text) {
 		for (int i = 0; i < text.length(); ) {
 			int codePoint = text.codePointAt(i);
-			if (codePoint == '§' || Character.getType(codePoint) == Character.FORMAT) {
+			if (codePoint == '§') {
 				return true;
 			}
 			i += Character.charCount(codePoint);
