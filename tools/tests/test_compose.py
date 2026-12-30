@@ -5,6 +5,7 @@ import io
 import os
 import sys
 import tempfile
+import unicodedata
 import unittest
 from pathlib import Path
 
@@ -516,6 +517,41 @@ class ModuleTreeExtraTests(ComposeTestCase):
         msg = self.assertComposeError()
         self.assertIn("resourcepacks/", msg)
         self.assertIn("sub", msg)
+
+    def test_loose_paths_differing_only_by_case_collide(self) -> None:
+        self.make_module("a", {"config/Foo.toml": "1"})
+        self.make_module("b", {"config/foo.toml": "2"})
+        self.write_profile(["a", "b"])
+        msg = self.assertComposeError()
+        self.assertIn("colisão de caminho", msg)
+        self.assertIn("config/", msg)
+
+    def test_loose_paths_nfc_and_nfd_collide(self) -> None:
+        nfc = unicodedata.normalize("NFC", "café.toml")
+        nfd = unicodedata.normalize("NFD", "café.toml")
+        self.assertNotEqual(nfc, nfd)
+        self.make_module("a", {f"config/{nfc}": "1"})
+        self.make_module("b", {f"config/{nfd}": "2"})
+        self.write_profile(["a", "b"])
+        msg = self.assertComposeError()
+        self.assertIn("colisão de caminho", msg)
+        self.assertIn("config/", msg)
+
+    def test_loose_file_and_loose_dir_same_prefix_collide(self) -> None:
+        self.make_module("a", {"resourcepacks/pack.zip": "file"})
+        self.make_module("b", {"resourcepacks/pack.zip/asset.txt": "file"})
+        self.write_profile(["a", "b"])
+        msg = self.assertComposeError()
+        self.assertIn("colisão de caminho", msg)
+        self.assertIn("resourcepacks/pack.zip", msg)
+
+    def test_loose_file_and_loose_dir_same_prefix_different_case_collide(self) -> None:
+        self.make_module("a", {"resourcepacks/Pack.zip": "file"})
+        self.make_module("b", {"resourcepacks/pack.zip/asset.txt": "file"})
+        self.write_profile(["a", "b"])
+        msg = self.assertComposeError()
+        self.assertIn("colisão de caminho", msg)
+        self.assertIn("resourcepacks/pack.zip", msg.lower())
 
     def test_same_mod_id_between_mod_and_resourcepack_fails(self) -> None:
         self.make_module(

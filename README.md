@@ -196,8 +196,9 @@ Regras de módulo:
   (caixa indiferente na URL). O destino `pasta/filename` não pode colidir, ignorando
   caixa/Unicode NFC, com outro metadado da pasta nem com arquivo/pasta solta. Só aceita
   `https` em `cdn.modrinth.com`, hash `sha1`/`sha256`/`sha512` válido e `update.modrinth`.
-  Bloco `[option]` do packwiz é proibido: ligar/desligar módulo é pelo perfil. `shaderpacks/`
-  só aceita `.pw.toml`.
+  Colisão de caminho (inclusive destino de metadado) ignorando caixa/Unicode NFC — contra
+  outro metadado, arquivo ou pasta solta — falha. Bloco `[option]` do packwiz é proibido:
+  ligar/desligar módulo é pelo perfil. `shaderpacks/` só aceita `.pw.toml`.
 - Sem `.jar` de mod de terceiro no repositório; resource packs e shaders de terceiros são
   referenciados no Modrinth, nunca copiados.
 

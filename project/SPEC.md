@@ -61,10 +61,10 @@ abertura; pedidos de mudança são feitos pelo chat e viram edições no reposit
   (`mod-id`, `version`). Sem `[option]`. `filename` termina em `.jar`.
 - **Resource pack / shader pack de terceiro:** `resourcepacks/<slug>.pw.toml` ou
   `shaderpacks/<slug>.pw.toml` com o mesmo formato, mas `filename` e URL terminando em `.zip`
-  (caixa indiferente na URL); o destino não pode colidir, ignorando caixa/Unicode, com outro
-  metadado nem com arquivo/pasta solta do módulo/core. A URL/hash/versão vêm do Modrinth e o
-  arquivo não é copiado para o repo (ADR 0007). `shaderpacks/` só aceita `.pw.toml`;
-  `resourcepacks/` também aceita arquivos soltos de um pack nosso.
+  (caixa indiferente na URL); colisão de caminho (inclusive destino de metadado), ignorando
+  caixa/Unicode NFC, com outro metadado, arquivo ou pasta solta falha. A URL/hash/versão vêm
+  do Modrinth e o arquivo não é copiado para o repo (ADR 0007). `shaderpacks/` só aceita
+  `.pw.toml`; `resourcepacks/` também aceita arquivos soltos de um pack nosso.
 - **Versão nova do Minecraft:** criar `versions/<nova>/` copiando/adaptando `pack.toml`, `core/`,
   `modules/` e `profiles/` (passo a passo no `README.md`); o build publica todas as versões
   existentes.

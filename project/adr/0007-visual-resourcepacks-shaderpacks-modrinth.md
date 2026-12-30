@@ -21,9 +21,10 @@ arquivos nas pastas do jogo — ele não ativa resource packs nem escolhe shader
 - A extensão do binário depende da pasta: `mods` → `.jar`; `resourcepacks`/`shaderpacks` →
   `.zip`, e a URL também precisa terminar nessa extensão (caixa indiferente na URL).
   Continuam as validações: https em `cdn.modrinth.com`, hash sha1/sha256/sha512,
-  `update.modrinth`, sem `[option]`, sem colisão de id. O destino `pasta/filename` do metadado
-  não pode coincidir (ignorando caixa/Unicode NFC) com outro metadado da pasta nem com arquivo
-  ou pasta solta do mesmo módulo/core. `shaderpacks/` só aceita metadados (`.pw.toml`);
+  `update.modrinth`, sem `[option]`, sem colisão de id. Qualquer colisão de caminho no pack
+  (inclusive destino `pasta/filename` de metadado), ignorando caixa/Unicode NFC, com outro
+  metadado, arquivo ou pasta solta, falha; a normalização só vale para comparar (o caminho
+  copiado/indexado continua o original). `shaderpacks/` só aceita metadados (`.pw.toml`);
   `resourcepacks/` continua aceitando arquivos soltos (resource pack nosso como pasta, P-04).
 - `versions/26.4.1/modules/visual/`: `mods/` Iris e LambDynamicLights; `resourcepacks/`
   Faithful 64x, Isometric Cubic Sun & Moon, Low Fire, Low Shield, Fancy Items+ e Fancy Glint+;
