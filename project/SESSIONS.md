@@ -17,13 +17,19 @@
   `RemoteCheckpointService` confere `Permissions.COMMANDS_GAMEMASTER` a cada pedido, lê
   `CheckpointStore` de `server.getWorldPath(LevelResource.ROOT)`, salva com
   `server.saveEverything(false,true,true)` + `saveCheckpoint(name)` na thread do servidor;
-  integrado/LAN é ignorado; pedido malformado é ignorado; erro do store vira resposta de erro.
-  Cliente: `ClientPlayNetworking.canSend` + `ServerData.isLan()` controlam o botão do menu de
-  pausa; `CheckpointTimelineScreen` em modo remoto reusa abas/layout/estado/textos, sem
-  screenshots, Main só com **Save checkpoint**/**Close** e laterais só **Close**;
-  `RemoteSaveCheckpointScreen` valida o nome e envia `SAVE`; `RemoteResponseAssembler`/
-  `RemoteRequestRegistry` remontam por `requestId` e ignoram resposta antiga; disconnect limpa
-  pendências. `CheckpointText.saveResult` é compartilhado com o fluxo local.
+  integrado/LAN é ignorado; pedido malformado é ignorado; erro do store só loga no servidor e
+  vira `unknown error` na resposta. Cliente: `ClientPlayNetworking.canSend` +
+  `ServerData.isLan()` controlam o botão do menu de pausa; `CheckpointTimelineScreen` em modo
+  remoto reusa abas/layout/estado/textos, sem screenshots, Main só com **Save
+  checkpoint**/**Close** e laterais só **Close**; `RemoteSaveCheckpointScreen` valida o nome e
+  envia `SAVE`; `RemoteResponseAssembler`/`RemoteRequestRegistry` remontam por `requestId`,
+  ignoram resposta antiga, conferem `kind`, têm teto de 8 pendências, timeout de 30 s no
+  `LIST` e nenhum no `SAVE`, que tem o botão **Back (the checkpoint is still being saved)** na
+  espera; decode rejeita >1 MiB e saneia/trunca strings (`cleanDisplay` antes de `truncate`:
+  erro 180, nome/mensagem 200, data/id 64, hash 128); disconnect só seta flag `volatile`
+  drenada no tick (`DEFERRED`/`REGISTRY` ficam na thread do cliente), callbacks de encode/envio
+  são enfileirados e o `tick` isola exceções. `CheckpointText.saveResult` é compartilhado com o
+  fluxo local.
 - **Feito**: `remote/RemoteProtocol.java`, `RemoteCheckpointService.java`,
   `RemoteResponseAssembler.java`, `RemoteRequestRegistry.java`, `RemoteRequestPayload.java`,
   `RemoteResponsePayload.java`, `CheckpointNetwork.java` (novos);
@@ -38,13 +44,69 @@
   `RemoteCheckpointServiceTest`, `RemoteRequestRegistryTest` e 3 de
   `RemoteResponseAssemblerTest`); `RemoteResponseAssemblerTest.ignoresUnknownRequestsAndSupportsCancelAndClear`
   passou no esqueleto e é provado pelas mutações. `8a6fe8f` (Pack 52832877324 e CI Private Files
-  52832877451) verde com a implementação e os registros.
-- **Revisões/mutações**: pendentes de rodada nesta entrada (atualizada no mesmo PR).
+  52832877451) verde com a implementação e os registros. Correções de revisão: `da4c8e1` (Pack
+  52835396790 vermelho em 2 expectativas de teste), `061d6d7` (52835656544 vermelho em 1),
+  `750ef23` (52835892977 vermelho em 1), `0232087` (52836305343/52836305391 verdes), `5a72415`
+  e `b78afe0` (52837834063/52837834436 verdes), `ed821af` (cancelado pelo push seguinte) e
+  `c862486` (52838713669/52838713625 verdes). Os testes acrescentados depois da rodada
+  vermelha (limites 1024/1025, 2048/2049, sanitização, kind, timeout/expire/cap/reentrância,
+  erros genéricos, `section sign`) não tiveram rodada vermelha própria; a cobertura é pelas
+  mutações abaixo. Rodada vermelha/verde final do PR é a de `c862486` (163 testes; a contagem
+  final após novos testes de registry foi lida no CI; ver `Mutações`).
+- **Revisões**: `adversarial-reviewer` e `security-auditor` em 4 rodadas (inicial `34be20c`,
+  delta `0232087`, delta2 `b78afe0`, delta3 `c862486`), relatórios literais em
+  `/tmp/opencode/oficina-fatia4b1/relatorio-{adversarial,security}.md` e
+  `-delta{,-delta2,-delta3}.md`. Achados aplicados: `RemoteRequestRegistry` com timeout por
+  kind (`LIST` 30 s/`SAVE` 0), teto de 8, evicção após inserir com rollback se callback lança,
+  `expire` isolando/relançando o primeiro erro, `kind` conferido, callback fora do try; fila
+  `DEFERRED` drenada no tick e falha de encode/envio enfileirada; `DISCONNECT` só seta flag
+  `volatile` drenada no tick do cliente; `SAVE` ocupado bloqueia Esc/Cancel e mostra Back
+  (texto do `WaitingScreen`), timeout de `LIST` 30 s; `RemoteCheckpointService` loga erro só no
+  servidor e responde `unknown error`, troca `§` por `section sign` na validação, sanitiza
+  `mainTopHash` lateral; `RemoteProtocol.decodeResponse` rejeita >1 MiB e sanitiza/trunca
+  strings (ordem `cleanDisplay` antes de `truncate`); `RemoteSaveCheckpointScreen` preserva o
+  nome digitado; testes de limites/bordas/sanitização/registry. Delta3 sem achados
+  críticos/importantes/baixos; sugestões não aplicadas foram registradas como limites no ADR
+  0004 (`clearRequested` como `volatile boolean`, mensagem do callback de evicção, fila/telas
+  sem JUnit, timeout de 30 s desde o begin, Back sem reload). Rate limit de op segue adiado e
+  documentado.
+- **Mutações**: 28 PRs rascunho #208–#235 (`mut/19-m01`..`m28`, base `c862486`), gerados por
+  script (`/tmp/opencode/oficina-fatia4b1/gerar_mut.py`, previsão `previsao.txt`), todos
+  fechados por `fechar-mutacoes.sh`. Todas caíram nos testes previstos, salvo `m12` que derrubou
+  também `evictionCallbackExceptionRollsBackNewRequestAndPropagates` além dos dois previstos
+  (`evictsOldestPendingWhenPendingCapIsReachedAndIgnoresItsLateChunks`,
+  `evictionCallbackCanStartAnotherRequestWithoutExceedingCap`): `m01`–`m02`
+  `requestRoundTripsAndRejectsMalformedData`; `m03` `encodeEnforcesTimelineAndStringLimits`;
+  `m04`–`m05` `responseSizeLimitAndChunkSplit`; `m06`
+  `responseDecodeRejectsMalformedOrOversizedData`; `m07`–`m08`
+  `responseDecodeSanitizesLongAndFormattedStrings`; `m09`
+  `rejectsResponseWhoseKindDiffersFromRequest`; `m10`
+  `callbackExceptionIsNotSwallowedAndPendingIsAlreadyGone`; `m11` (3)
+  `expiresTimedOutRequestsOnTickAndIgnoresLateChunks` +
+  `negativeNanoTimeClockStillExpiresListRequests` +
+  `expireProcessesEveryExpiredCallbackEvenIfOneThrows`; `m13`
+  `evictionCallbackExceptionRollsBackNewRequestAndPropagates`; `m14`
+  `expireProcessesEveryExpiredCallbackEvenIfOneThrows`; `m15`
+  `saveRequestsDoNotExpireByDefaultButListRequestsDo`; `m16`
+  `negativeNanoTimeClockStillExpiresListRequests`; `m17`
+  `failCancelAndClearReleasePendingCallbacks`; `m18`
+  `integratedServerRequestIsIgnoredWithoutTouchingWorld`; `m19`
+  `nonOpListAndSaveAreDeniedWithoutSideEffects`; `m20`
+  `listReturnsTimelinesCheckpointsAndMainTopForOp`; `m21`–`m22` (2)
+  `malformedRequestIsIgnoredAndStoreFailureBecomesErrorResponse` +
+  `opSaveSavesWorldThenCommitsAndSecondSaveReportsNoChange`; `m23`/`m24`/`m25` (1 cada)
+  `malformedRequestIsIgnoredAndStoreFailureBecomesErrorResponse`/
+  `oversizedListResponseBecomesFriendlyError`/
+  `invalidNamesAreRejectedBeforeSavingWorldOrCreatingRepo`; `m26` (2)
+  `saveResultShowsSavedHashOrUnchangedMessage` +
+  `finishSaveWithoutChangesDoesNotStoreScreenshot`; `m27`–`m28`
+  `rejectsMalformedChunkHeadersAndDropsRequest`. Nenhum sobrevivente.
 - **Não verificado**: nada no Crafty/Prism 26.4.1 (P-10): canal Fabric no servidor dedicado,
-  botão do menu de pausa, tela remota/abas/paginação, Save remoto/mensagens, recusa de não-op,
-  cliente sem mod/servidor sem mod, LAN, payload grande/rede lenta, vários ops simultâneos;
-  fiação Fabric/Minecraft e `RemoteSaveCheckpointScreen`/botões só por compilação/CI e leitura
-  do jar; lista completa de limites no ADR 0004.
+  botão do menu de pausa, tela remota/abas/paginação, Save remoto/mensagens, Back durante Save,
+  recusa de não-op, cliente sem mod/servidor sem mod, LAN, payload grande/rede lenta, vários ops
+  simultâneos; fiação Fabric/Minecraft, `DEFERRED`/`clearRequested`, `RemoteSaveCheckpointScreen`
+  e botões só por compilação/CI e leitura do jar; sugestões não aplicadas e limites completos
+  no ADR 0004.
 
 ### 2026-12-30 — Sessão 18 (checkpoint Fatia 4a: voltar/trocar in-world no singleplayer)
 

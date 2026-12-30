@@ -158,8 +158,13 @@ e não tem como rodar no servidor.
   `LIST`/`SAVE` em repo/mundo grandes na thread do servidor, payload de 1 MiB real na rede,
   vários ops simultâneos, `ServerData.isLan()` em todos os tipos de servidor, servidor sem o mod
   e cliente com mod, e o caminho de `RemoteSaveCheckpointScreen` (nome/Salvamento) na tela.
-  Também não medidos: timeout de 30 s do `LIST` (e versão incompatível, que o servidor ignora e
-  o cliente só descobre pelo timeout), botão Back no `SAVE` em andamento (o servidor pode
-  terminar e commitar depois sem aviso), rajadas de op sem rate limit, e `isLan()==false` em
-  conexão direta a mundo LAN (ponto funcional: o botão pode aparecer e a tela fica em Loading
-  até 30 s/Back, sem exposição do mundo integrado; integrado é ignorado no servidor).
+  Também não medidos: timeout de 30 s do `LIST` contado do `begin` (e versão incompatível, que
+  o servidor ignora e o cliente só descobre pelo timeout), botão Back no `SAVE` em andamento
+  (o servidor pode terminar e commitar depois sem aviso; a tela volta à lista antiga sem
+  reload), rajadas de op sem rate limit, e `isLan()==false` em conexão direta a mundo LAN
+  (ponto funcional: o botão pode aparecer e a tela fica em Loading até 30 s/Back, sem exposição
+  do mundo integrado; integrado é ignorado no servidor). A fila `DEFERRED`, a flag
+  `clearRequested` e as telas/ fiação não têm JUnit (só compilação/CI e leitura); sugestões
+  aceitas como limite: `clearRequested` é `volatile boolean` (não `AtomicBoolean`), exceção do
+  callback de evicção vira erro do novo pedido sem log próprio, e a fila/`tick` não têm teste
+  extraído.
