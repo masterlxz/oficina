@@ -132,7 +132,7 @@ public final class RemoteRequestRegistry {
 		long now = nowNanos.getAsLong();
 		List<Integer> expired = new ArrayList<>();
 		for (Map.Entry<Integer, Pending> entry : pending.entrySet()) {
-			if (now >= entry.getValue().deadlineNanos) {
+			if (now > entry.getValue().deadlineNanos) {
 				expired.add(entry.getKey());
 			}
 		}
