@@ -27,17 +27,20 @@ arquivos nas pastas do jogo — ele não ativa resource packs nem escolhe shader
   copiado/indexado continua o original). `shaderpacks/` só aceita metadados (`.pw.toml`);
   `resourcepacks/` continua aceitando arquivos soltos (resource pack nosso como pasta, P-04).
 - `versions/26.4.1/modules/visual/`: `mods/` Iris e LambDynamicLights; `resourcepacks/`
-  Faithful 64x, Isometric Cubic Sun & Moon, Low Fire, Low Shield, Fancy Items+ e Fancy Glint+;
-  `shaderpacks/` TrueLightFX Lite. Os nomes locais foram sanitizados (sem espaço) mantendo
-  URL/hash/versão originais do Modrinth. O perfil `padrao` inclui `visual`.
+  Faithful 64x, Isometric Cubic Sun & Moon, Low Fire, Low Shield, Fancy Items+, Fancy Glint+ e
+  Default Dark Mode (acrescentado na Sessão 14 a pedido do dono, mesmo esquema de metadado
+  Modrinth: projeto `6SLU7tS5`, versão `26.4+ (2026.12.0)` id `ukB3pohL`, CC-BY-NC-SA-4.0,
+  client-side); `shaderpacks/` TrueLightFX Lite. Os nomes locais foram sanitizados (sem
+  espaço) mantendo URL/hash/versão originais do Modrinth. O perfil `padrao` inclui `visual`.
 - O Iris exige Sodium (`sodium >=0.9.3-`); pela regra de módulo, o `sodium.pw.toml` saiu de
   `modules/performance/` e subiu para `core/`, para `visual` continuar independente de
   `performance`.
 - A ativação é manual no jogo (resource packs e shader no Iris); o packwiz só baixa os
-  arquivos. Ordem recomendada dos resource packs (cima vence): Fancy Items+ acima de Fancy
-  Glint+, ambos acima de Isometric Cubic Sun & Moon, Low Fire e Low Shield, e todos esses
-  acima do Faithful 64x (o Faithful traz texturas de sol/lua e fogo que, se ficar por cima,
-  sobrescreve os ajustes).
+  arquivos. Ordem recomendada dos resource packs (cima vence): Default Dark Mode no topo
+  (interface/inventário escura, acima do Faithful 64x caso ele traga texturas de GUI);
+  Fancy Items+ acima de Fancy Glint+, ambos acima de Isometric Cubic Sun & Moon, Low Fire e
+  Low Shield, e todos esses acima do Faithful 64x (o Faithful traz texturas de sol/lua e fogo
+  que, se ficar por cima, sobrescreve os ajustes).
 
 ## Alternativas descartadas
 

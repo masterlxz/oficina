@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-29 (Sessão 13)
+> Última atualização: 2026-12-30 (Sessão 14)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -32,7 +32,10 @@ Items+/Fancy Glint+, Iris, LambDynamicLights e TrueLightFX Lite; Sodium subiu pa
 porque o Iris exige; ativação/ordem manual e FPS no Prism ficam em P-14. Na Sessão 13 os mods
 próprios `checkpoint` e `simplebutbetter` passaram a ser compilados pelo workflow `Pack` e
 entregues como arquivos soltos do próprio pack no Pages (ADR 0008); o `mod.yml` foi absorvido
-pelo `Pack` e o primeiro sync no Prism ficou em P-15.**
+pelo `Pack` e o primeiro sync no Prism ficou em P-15. Na Sessão 14 o módulo `visual` ganhou o
+resource pack Default Dark Mode (interface/inventário escura, Modrinth `6SLU7tS5`, versão
+`26.4+ (2026.12.0)` id `ukB3pohL`, CC-BY-NC-SA-4.0, client-side; referenciado por `.pw.toml`,
+sem cópia no repo), a ativar/ordenar no Prism junto de P-14.**
 
 ## O que é
 
@@ -56,7 +59,8 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
   Sessão 12 porque o Iris, do `visual`, exige); módulos `performance` (Lithium,
   ImmediatelyFast, FerriteCore, BadOptimizations), `qol` (ModMenu, Placeholder API, Mouse
   Tweaks, Jade, AppleSkin) e `visual` (Iris, LambDynamicLights, Faithful 64x, Isometric Cubic
-  Sun & Moon, Low Fire, Low Shield, Fancy Items+/Fancy Glint+, TrueLightFX Lite — ADR 0007);
+  Sun & Moon, Low Fire, Low Shield, Fancy Items+/Fancy Glint+, Default Dark Mode, TrueLightFX
+  Lite — ADR 0007);
   perfil `padrao` = os três. Instalador fixado: bootstrap v0.0.3 + `packwiz-installer.jar`
   v0.5.14 com `--bootstrap-no-update --bootstrap-main-jar` e hashes no README.
 - **Mod próprio `checkpoint` (ADR 0002, ADR 0003, ADR 0004):** código em `mods/checkpoint/`
