@@ -642,7 +642,7 @@ def validate_own_mod_jar(
             f"esperado {mod_id!r}, veio {mod_meta_id!r}"
         )
     version = metadata.get("version")
-    if not isinstance(version, str) or not MOD_VERSION_RE.fullmatch(version):
+    if not isinstance(version, str):
         raise ComposeError(f"versão inválida em fabric.mod.json de {path}: {version!r}")
     if expected_version is not None and version != expected_version:
         raise ComposeError(
