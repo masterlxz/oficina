@@ -28,7 +28,6 @@ public final class JoinNotice {
 			return null;
 		}
 		String result = message;
-		clear();
 		return result;
 	}
 }
