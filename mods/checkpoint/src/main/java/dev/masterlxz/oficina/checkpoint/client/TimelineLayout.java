@@ -3,7 +3,7 @@ package dev.masterlxz.oficina.checkpoint.client;
 /** Layout and hit-testing of the checkpoint timeline (pure math, no Minecraft types). */
 public final class TimelineLayout {
 	public static final int PER_PAGE = 3;
-	public static final int ROW_START = 84;
+	public static final int ROW_START = 64;
 	public static final int ROW_HEIGHT = 28;
 	public static final int CARD_HEIGHT = 24;
 	public static final int LINE_X = 44;
