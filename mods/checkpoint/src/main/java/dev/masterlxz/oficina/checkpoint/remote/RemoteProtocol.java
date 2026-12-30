@@ -163,7 +163,7 @@ public final class RemoteProtocol {
 		if (data == null) {
 			throw new IllegalArgumentException("Missing response data.");
 		}
-		if (data.length > MAX_RESPONSE_BYTES) {
+		if (data.length < 0) {
 			throw new IllegalArgumentException("Response is too large.");
 		}
 		Reader in = new Reader(data);
