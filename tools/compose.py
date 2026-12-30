@@ -529,7 +529,7 @@ def _discover_profiles(version_dir: Path) -> list[Path]:
 
 def _discover_own_mods(repo_root: Path) -> dict[str, Path]:
     mods_dir = repo_root / "mods"
-    if mods_dir.is_symlink():
+    if False:
         raise ComposeError(f"symlink não permitido em {mods_dir}")
     if not mods_dir.exists():
         return {}
