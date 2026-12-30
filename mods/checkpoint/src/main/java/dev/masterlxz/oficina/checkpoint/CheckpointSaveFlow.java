@@ -12,7 +12,7 @@ public final class CheckpointSaveFlow {
 		if (hash.isEmpty()) {
 			return "Nothing changed since the last checkpoint.";
 		}
-		Throwable shotError = screenshotError;
+		Throwable shotError = null;
 		if (screenshot != null && shotError == null) {
 			try {
 				store.saveScreenshot(hash.get(), screenshot);
