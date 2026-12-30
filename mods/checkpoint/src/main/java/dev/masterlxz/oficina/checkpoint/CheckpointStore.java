@@ -541,7 +541,7 @@ public final class CheckpointStore {
 
 	private SideTimeline createSideTimeline(Path dotGit, String hash, Map<String, String> metadata) {
 		String id = nextTimelineId(metadata.keySet());
-		String name = nextTimelineName(metadata);
+		String name = "Timeline 1";
 		String ref = TIMELINE_REF_PREFIX + id;
 		metadata.put(id, name);
 		try {
