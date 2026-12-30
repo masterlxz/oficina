@@ -47,6 +47,15 @@ class RemoteProtocolTest {
 		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.decodeRequest(trailing));
 		byte[] truncated = Arrays.copyOf(valid, valid.length - 1);
 		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.decodeRequest(truncated));
+
+		String maxArgument = "A".repeat(RemoteProtocol.MAX_REQUEST_BYTES - 6);
+		RemoteProtocol.Request atLimit = RemoteProtocol.decodeRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE, maxArgument));
+		assertEquals(maxArgument, atLimit.argument());
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE, maxArgument + "A"));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(new byte[RemoteProtocol.MAX_REQUEST_BYTES + 1]));
 	}
 
 	@Test
@@ -105,6 +114,74 @@ class RemoteProtocolTest {
 		byte[] badStatus = valid.clone();
 		badStatus[1] = 9;
 		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.decodeResponse(badStatus));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeResponse(new byte[RemoteProtocol.MAX_RESPONSE_BYTES + 1]));
+		byte[] badStringLength = new byte[] {1, 0, 0, 0, 8, 1};
+		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.decodeResponse(badStringLength));
+		byte[] tooManyTimelines = new byte[] {1, 1, 1, 0, 0, 0, 0, 0, 0, 4, 1};
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeResponse(tooManyTimelines));
+	}
+
+	@Test
+	void responseDecodeSanitizesLongAndFormattedStrings() {
+		RemoteProtocol.Response formatted = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.error("bad\u00a7name\u202E")));
+		assertEquals("badname", formatted.error());
+
+		String longError = "E".repeat(2048);
+		RemoteProtocol.Response error = RemoteProtocol.decodeResponse(
+				RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(longError)));
+		assertEquals("E".repeat(179) + "…", error.error());
+
+		String longName = "A".repeat(2048);
+		String longHash = "b".repeat(2048);
+		RemoteProtocol.Response list = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.list(
+						List.of(new Timeline("t1", longName, false)),
+						List.of(new Checkpoint(longHash, longName, longName)),
+						longHash)));
+		assertEquals("A".repeat(199) + "…", list.timelines().get(0).name());
+		assertEquals("A".repeat(199) + "…", list.checkpoints().get(0).message());
+		assertEquals("A".repeat(199) + "…", list.checkpoints().get(0).date());
+		assertEquals("b".repeat(128), list.checkpoints().get(0).hash());
+		assertEquals("b".repeat(128), list.mainTopHash());
+
+		RemoteProtocol.Response save = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.save(longHash)));
+		assertEquals("b".repeat(128), save.saveHash());
+
+		String clean = "T\u00a7est\u202E" + "A".repeat(300);
+		RemoteProtocol.Response cleaned = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.list(
+						List.of(new Timeline("main", clean, true)), List.of(), null)));
+		assertEquals("Test" + "A".repeat(195) + "…", cleaned.timelines().get(0).name());
+	}
+
+	@Test
+	void encodeEnforcesTimelineAndStringLimits() {
+		List<Timeline> maxTimelines = new ArrayList<>();
+		for (int i = 0; i < RemoteProtocol.MAX_TIMELINES; i++) {
+			maxTimelines.add(new Timeline("main", "Main", i == 0));
+		}
+		RemoteProtocol.Response atLimit = RemoteProtocol.decodeResponse(
+				RemoteProtocol.encodeResponse(RemoteProtocol.Response.list(maxTimelines, List.of(), null)));
+		assertEquals(RemoteProtocol.MAX_TIMELINES, atLimit.timelines().size());
+
+		List<Timeline> tooManyTimelines = new ArrayList<>(maxTimelines);
+		tooManyTimelines.add(new Timeline("t1", "Timeline 1", false));
+		assertThrows(RemoteProtocol.ResponseTooLargeException.class,
+				() -> RemoteProtocol.encodeResponse(
+						RemoteProtocol.Response.list(tooManyTimelines, List.of(), null)));
+
+		RemoteProtocol.Response maxString = RemoteProtocol.Response.list(
+				List.of(new Timeline("main", "A".repeat(RemoteProtocol.MAX_STRING_BYTES), true)),
+				List.of(), null);
+		assertTrue(RemoteProtocol.encodeResponse(maxString).length > 0);
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeResponse(RemoteProtocol.Response.list(
+						List.of(new Timeline("main", "A".repeat(RemoteProtocol.MAX_STRING_BYTES + 1), true)),
+						List.of(), null)));
 	}
 
 	@Test

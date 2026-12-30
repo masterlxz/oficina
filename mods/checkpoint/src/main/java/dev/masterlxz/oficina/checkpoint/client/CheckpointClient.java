@@ -35,6 +35,7 @@ public final class CheckpointClient implements ClientModInitializer {
 		ClientPlayConnectionEvents.DISCONNECT.register(
 				(handler, client) -> RemoteCheckpointClient.clear());
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			RemoteCheckpointClient.tick();
 			if (client.player == null || client.getSingleplayerServer() == null) {
 				return;
 			}

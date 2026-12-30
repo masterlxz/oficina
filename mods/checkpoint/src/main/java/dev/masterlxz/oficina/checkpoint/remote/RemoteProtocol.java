@@ -1,6 +1,7 @@
 package dev.masterlxz.oficina.checkpoint.remote;
 
 import dev.masterlxz.oficina.checkpoint.Checkpoint;
+import dev.masterlxz.oficina.checkpoint.CheckpointText;
 import dev.masterlxz.oficina.checkpoint.Timeline;
 
 import java.io.ByteArrayOutputStream;
@@ -40,7 +41,7 @@ public final class RemoteProtocol {
 					return kind;
 				}
 			}
-			throw new IllegalArgumentException("Unknown request kind.");
+			throw new IllegalArgumentException("Unknown kind.");
 		}
 	}
 
@@ -162,6 +163,9 @@ public final class RemoteProtocol {
 		if (data == null) {
 			throw new IllegalArgumentException("Missing response data.");
 		}
+		if (data.length > MAX_RESPONSE_BYTES) {
+			throw new IllegalArgumentException("Response is too large.");
+		}
 		Reader in = new Reader(data);
 		byte version = (byte) in.readByte();
 		if (version != VERSION) {
@@ -169,7 +173,10 @@ public final class RemoteProtocol {
 		}
 		int status = in.readByte();
 		if (status == 0) {
-			String error = in.readString(MAX_STRING_BYTES);
+			String error = sanitize(in.readString(MAX_STRING_BYTES), 180);
+			if (error.isEmpty()) {
+				error = CheckpointText.error(null);
+			}
 			in.requireEnd();
 			return Response.error(error);
 		}
@@ -178,24 +185,24 @@ public final class RemoteProtocol {
 		}
 		Kind kind = Kind.fromId((byte) in.readByte());
 		if (kind == Kind.LIST) {
-			String mainTopHash = in.readString(MAX_STRING_BYTES);
+			String mainTopHash = sanitize(in.readString(MAX_STRING_BYTES), 128);
 			if (mainTopHash.isEmpty()) {
 				mainTopHash = null;
 			}
 			int timelineCount = in.readCount(MAX_TIMELINES);
 			List<Timeline> timelines = new ArrayList<>(timelineCount);
 			for (int i = 0; i < timelineCount; i++) {
-				String id = in.readString(MAX_STRING_BYTES);
-				String name = in.readString(MAX_STRING_BYTES);
+				String id = sanitize(in.readString(MAX_STRING_BYTES), 64);
+				String name = sanitize(in.readString(MAX_STRING_BYTES), 200);
 				boolean current = in.readBoolean();
 				timelines.add(new Timeline(id, name, current));
 			}
 			int checkpointCount = in.readCount(MAX_CHECKPOINTS);
 			List<Checkpoint> checkpoints = new ArrayList<>(checkpointCount);
 			for (int i = 0; i < checkpointCount; i++) {
-				String hash = in.readString(MAX_STRING_BYTES);
-				String date = in.readString(MAX_STRING_BYTES);
-				String message = in.readString(MAX_STRING_BYTES);
+				String hash = sanitize(in.readString(MAX_STRING_BYTES), 128);
+				String date = sanitize(in.readString(MAX_STRING_BYTES), 64);
+				String message = sanitize(in.readString(MAX_STRING_BYTES), 200);
 				checkpoints.add(new Checkpoint(hash, date, message));
 			}
 			in.requireEnd();
@@ -203,7 +210,7 @@ public final class RemoteProtocol {
 					mainTopHash, null);
 		}
 		if (kind == Kind.SAVE) {
-			String saveHash = in.readString(MAX_STRING_BYTES);
+			String saveHash = sanitize(in.readString(MAX_STRING_BYTES), 128);
 			if (saveHash.isEmpty()) {
 				saveHash = null;
 			}
@@ -211,6 +218,13 @@ public final class RemoteProtocol {
 			return new Response(true, null, Kind.SAVE, List.of(), List.of(), null, saveHash);
 		}
 		throw new IllegalArgumentException("Unknown response kind.");
+	}
+
+	private static String sanitize(String value, int maxCodePoints) {
+		if (value == null) {
+			return "";
+		}
+		return CheckpointText.cleanDisplay(CheckpointText.truncate(value, maxCodePoints));
 	}
 
 	public static List<byte[]> splitChunks(byte[] response) {

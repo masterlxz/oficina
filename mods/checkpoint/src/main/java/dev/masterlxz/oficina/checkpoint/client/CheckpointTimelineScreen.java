@@ -50,6 +50,7 @@ public final class CheckpointTimelineScreen extends Screen {
 	private boolean loading;
 	private boolean busy;
 	private int loadToken;
+	private int remoteRequestId = -1;
 	private volatile int screenshotToken;
 	private int textureSerial;
 	private boolean screenshotsLoaded;
@@ -113,6 +114,8 @@ public final class CheckpointTimelineScreen extends Screen {
 
 	@Override
 	public void removed() {
+		RemoteCheckpointClient.cancel(remoteRequestId);
+		remoteRequestId = -1;
 		screenshotToken++;
 		screenshotsLoaded = false;
 		screenshotLoading = false;
@@ -488,13 +491,16 @@ public final class CheckpointTimelineScreen extends Screen {
 	}
 
 	private void startRemoteLoading() {
+		RemoteCheckpointClient.cancel(remoteRequestId);
+		remoteRequestId = -1;
 		loading = true;
 		int token = ++loadToken;
 		String requestedTimeline = state.timelineId();
-		RemoteCheckpointClient.list(requestedTimeline, (response, error) -> {
+		remoteRequestId = RemoteCheckpointClient.list(requestedTimeline, (response, error) -> {
 			if (this.minecraft == null || this.minecraft.gui.screen() != this || token != loadToken) {
 				return;
 			}
+			remoteRequestId = -1;
 			if (error != null) {
 				loadError = error;
 				loaded = true;

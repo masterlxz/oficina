@@ -54,6 +54,7 @@ class RemoteCheckpointServiceTest {
 		assertTrue(side.ok());
 		assertEquals(List.of("Later", "Base"),
 				side.checkpoints().stream().map(Checkpoint::message).toList());
+		assertEquals(baseHash, side.mainTopHash());
 	}
 
 	@Test
@@ -162,7 +163,8 @@ class RemoteCheckpointServiceTest {
 		RemoteProtocol.Response broken = requestList(worldDir, "main", () -> {});
 		assertFalse(broken.ok());
 		assertNotNull(broken.error());
-		assertFalse(broken.error().isBlank());
+		assertEquals(CheckpointText.error(null), broken.error());
+		assertFalse(broken.error().contains(worldDir.toString()));
 	}
 
 	@Test

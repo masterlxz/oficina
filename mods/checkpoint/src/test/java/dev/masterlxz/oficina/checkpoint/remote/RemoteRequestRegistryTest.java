@@ -1,14 +1,17 @@
 package dev.masterlxz.oficina.checkpoint.remote;
 
+import dev.masterlxz.oficina.checkpoint.CheckpointText;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RemoteRequestRegistryTest {
@@ -17,7 +20,7 @@ class RemoteRequestRegistryTest {
 		RemoteRequestRegistry registry = new RemoteRequestRegistry();
 		List<RemoteProtocol.Response> responses = new ArrayList<>();
 		List<String> errors = new ArrayList<>();
-		int id = registry.begin((response, error) -> {
+		int id = registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> {
 			responses.add(response);
 			errors.add(error);
 		});
@@ -43,11 +46,31 @@ class RemoteRequestRegistryTest {
 	@Test
 	void assignedRequestIdsAreUnique() {
 		RemoteRequestRegistry registry = new RemoteRequestRegistry();
-		int first = registry.begin((response, error) -> {});
-		int second = registry.begin((response, error) -> {});
+		int first = registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> {});
+		int second = registry.begin(RemoteProtocol.Kind.SAVE, (response, error) -> {});
 		assertTrue(first != second);
 		assertTrue(first > 0);
 		assertTrue(second > 0);
+	}
+
+	@Test
+	void rejectsResponseWhoseKindDiffersFromRequest() {
+		RemoteRequestRegistry registry = new RemoteRequestRegistry();
+		List<RemoteProtocol.Response> responses = new ArrayList<>();
+		List<String> errors = new ArrayList<>();
+		int id = registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> {
+			responses.add(response);
+			errors.add(error);
+		});
+		byte[] encoded = RemoteProtocol.encodeResponse(RemoteProtocol.Response.save("abc"));
+		List<byte[]> chunks = RemoteProtocol.splitChunks(encoded);
+		for (int i = 0; i < chunks.size(); i++) {
+			registry.accept(id, i, chunks.size(), chunks.get(i));
+		}
+		assertFalse(registry.isPending(id));
+		assertEquals(1, responses.size());
+		assertNull(responses.get(0));
+		assertEquals(CheckpointText.error(null), errors.get(0));
 	}
 
 	@Test
@@ -55,7 +78,7 @@ class RemoteRequestRegistryTest {
 		RemoteRequestRegistry registry = new RemoteRequestRegistry();
 		List<RemoteProtocol.Response> responses = new ArrayList<>();
 		List<String> errors = new ArrayList<>();
-		int id = registry.begin((response, error) -> {
+		int id = registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> {
 			responses.add(response);
 			errors.add(error);
 		});
@@ -67,11 +90,25 @@ class RemoteRequestRegistryTest {
 	}
 
 	@Test
-	void failAndClearReleasePendingCallbacks() {
+	void callbackExceptionIsNotSwallowedAndPendingIsAlreadyGone() {
+		RemoteRequestRegistry registry = new RemoteRequestRegistry();
+		int id = registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> {
+			throw new IllegalStateException("callback failed");
+		});
+		byte[] encoded = RemoteProtocol.encodeResponse(RemoteProtocol.Response.error("x"));
+		List<byte[]> chunks = RemoteProtocol.splitChunks(encoded);
+		IllegalStateException error = assertThrows(IllegalStateException.class,
+				() -> registry.accept(id, 0, chunks.size(), chunks.get(0)));
+		assertEquals("callback failed", error.getMessage());
+		assertFalse(registry.isPending(id));
+	}
+
+	@Test
+	void failCancelAndClearReleasePendingCallbacks() {
 		RemoteRequestRegistry registry = new RemoteRequestRegistry();
 		List<String> errors = new ArrayList<>();
 		List<RemoteProtocol.Response> responses = new ArrayList<>();
-		int failed = registry.begin((response, error) -> {
+		int failed = registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> {
 			responses.add(response);
 			errors.add(error);
 		});
@@ -81,12 +118,62 @@ class RemoteRequestRegistryTest {
 		assertNull(responses.get(0));
 		assertEquals("Could not reach the server.", errors.get(0));
 
+		List<RemoteProtocol.Response> cancelledResponses = new ArrayList<>();
+		int cancelled = registry.begin(RemoteProtocol.Kind.LIST,
+				(response, error) -> cancelledResponses.add(response));
+		assertTrue(registry.isPending(cancelled));
+		registry.cancel(cancelled);
+		assertFalse(registry.isPending(cancelled));
+		registry.accept(cancelled, 0, 1, new byte[] {1});
+		assertTrue(cancelledResponses.isEmpty());
+
 		List<RemoteProtocol.Response> clearedResponses = new ArrayList<>();
-		int cleared = registry.begin((response, error) -> clearedResponses.add(response));
+		int cleared = registry.begin(RemoteProtocol.Kind.LIST,
+				(response, error) -> clearedResponses.add(response));
 		assertTrue(registry.isPending(cleared));
 		registry.clear();
 		assertFalse(registry.isPending(cleared));
 		registry.accept(cleared, 0, 1, new byte[] {1});
 		assertTrue(clearedResponses.isEmpty());
+	}
+
+	@Test
+	void expiresTimedOutRequestsOnTickAndIgnoresLateChunks() {
+		AtomicLong now = new AtomicLong(1000);
+		RemoteRequestRegistry registry = new RemoteRequestRegistry(now::get, 100);
+		List<RemoteProtocol.Response> responses = new ArrayList<>();
+		List<String> errors = new ArrayList<>();
+		int id = registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> {
+			responses.add(response);
+			errors.add(error);
+		});
+		now.set(1099);
+		registry.expire();
+		assertTrue(registry.isPending(id));
+		assertTrue(responses.isEmpty());
+		now.set(1100);
+		registry.expire();
+		assertFalse(registry.isPending(id));
+		assertEquals(1, responses.size());
+		assertNull(responses.get(0));
+		assertEquals(CheckpointText.error(null), errors.get(0));
+		registry.accept(id, 0, 1, new byte[] {1});
+		assertEquals(1, responses.size());
+	}
+
+	@Test
+	void evictsOldestPendingWhenPendingCapIsReached() {
+		RemoteRequestRegistry registry = new RemoteRequestRegistry();
+		List<String> errors = new ArrayList<>();
+		int first = registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> errors.add(error));
+		for (int i = 1; i < RemoteRequestRegistry.MAX_PENDING; i++) {
+			registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> {});
+		}
+		assertTrue(registry.isPending(first));
+		assertTrue(errors.isEmpty());
+		int newest = registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> {});
+		assertFalse(registry.isPending(first));
+		assertEquals(List.of(CheckpointText.error(null)), errors);
+		assertTrue(registry.isPending(newest));
 	}
 }

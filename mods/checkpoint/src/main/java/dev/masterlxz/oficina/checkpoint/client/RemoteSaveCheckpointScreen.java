@@ -21,6 +21,7 @@ public final class RemoteSaveCheckpointScreen extends Screen {
 	private boolean statusError;
 	private boolean busy;
 	private String pendingName;
+	private int remoteRequestId = -1;
 
 	public RemoteSaveCheckpointScreen(Screen returnScreen, Screen listParent, String serverName) {
 		super(Component.literal("Save checkpoint"));
@@ -36,12 +37,22 @@ public final class RemoteSaveCheckpointScreen extends Screen {
 
 	@Override
 	public boolean shouldCloseOnEsc() {
-		return true;
+		return !busy;
 	}
 
 	@Override
 	public void onClose() {
+		if (busy) {
+			return;
+		}
 		this.minecraft.setScreenAndShow(returnScreen);
+	}
+
+	@Override
+	public void removed() {
+		RemoteCheckpointClient.cancel(remoteRequestId);
+		remoteRequestId = -1;
+		super.removed();
 	}
 
 	@Override
@@ -74,6 +85,7 @@ public final class RemoteSaveCheckpointScreen extends Screen {
 		try {
 			name = CheckpointStore.validateName(raw == null ? "" : raw);
 		} catch (IllegalArgumentException e) {
+			pendingName = raw == null ? "" : raw;
 			status = e.getMessage();
 			statusError = true;
 			rebuildWidgets();
@@ -85,10 +97,11 @@ public final class RemoteSaveCheckpointScreen extends Screen {
 		statusError = false;
 		rebuildWidgets();
 		Minecraft client = this.minecraft;
-		RemoteCheckpointClient.save(name, (response, error) -> {
+		remoteRequestId = RemoteCheckpointClient.save(name, (response, error) -> {
 			if (client.gui.screen() != this) {
 				return;
 			}
+			remoteRequestId = -1;
 			String result;
 			boolean resultError = false;
 			if (error != null) {
