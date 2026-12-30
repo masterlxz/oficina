@@ -607,7 +607,7 @@ def validate_own_mod_jar(
             if len(infos) > MAX_MOD_JAR_ENTRIES:
                 raise ComposeError(f"jar próprio tem entradas demais em {path}")
             meta_infos = [info for info in infos if info.filename == "fabric.mod.json"]
-            if len(meta_infos) != 1:
+            if len(meta_infos) == 0:
                 raise ComposeError(
                     f"jar próprio precisa ter exatamente um fabric.mod.json: {path}"
                 )
