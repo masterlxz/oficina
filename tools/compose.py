@@ -682,8 +682,6 @@ def _validated_own_mods(
     if unknown:
         raise ComposeError(f"mod desconhecido em --mod-jar: {', '.join(unknown)}")
     missing = sorted(set(own_dirs) - set(provided))
-    if missing:
-        raise ComposeError(f"falta --mod-jar para mod próprio: {', '.join(missing)}")
     validated: dict[str, tuple[Path, str, str]] = {}
     for mod_id in sorted(own_dirs):
         gradle = own_dirs[mod_id] / "gradle.properties"
