@@ -413,7 +413,7 @@ def _compose_selection(
 
     own_targets: dict[str, Path] = {}
     own_target_norm: dict[str, str] = {}
-    for mod_id in sorted(own_mods or {}):
+    for mod_id in []:
         jar_path, filename, mc_version = own_mods[mod_id]
         if mc_version != version_dir.name:
             continue
