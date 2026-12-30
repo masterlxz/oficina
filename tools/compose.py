@@ -340,14 +340,15 @@ def _compose_selection(version_dir: Path, selected: list[str]) -> dict[str, Path
                 f"colisão de caminho (caixa/Unicode) {rel}: {other_origin} x {origins[rel]}"
             )
         mapping_norm[key] = (rel, origins[rel])
-    norm_keys = sorted(mapping_norm)
-    for i in range(1, len(norm_keys)):
-        prev_key, cur_key = norm_keys[i - 1], norm_keys[i]
-        if cur_key.startswith(prev_key + "/"):
-            raise ComposeError(
-                f"colisão de caminho (arquivo x pasta) {cur_key}: "
-                f"{mapping_norm[prev_key][1]} x {mapping_norm[cur_key][1]}"
-            )
+    for key, (_, origin) in mapping_norm.items():
+        parts = key.split("/")
+        for i in range(1, len(parts)):
+            ancestor = "/".join(parts[:i])
+            if ancestor in mapping_norm:
+                raise ComposeError(
+                    f"colisão de caminho (arquivo x pasta) {key}: "
+                    f"{mapping_norm[ancestor][1]} x {origin}"
+                )
 
     dest_origins: dict[str, str] = {}
     mod_origins: dict[str, str] = {}
