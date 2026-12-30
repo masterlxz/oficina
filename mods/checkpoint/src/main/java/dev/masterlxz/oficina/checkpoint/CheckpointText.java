@@ -112,7 +112,7 @@ public final class CheckpointText {
 				continue;
 			}
 			String candidate = line.isEmpty() ? word : line + " " + word;
-			if (width.applyAsInt(candidate) <= maxWidth) {
+			if (width.applyAsInt(candidate) < maxWidth) {
 				line.setLength(0);
 				line.append(candidate);
 				continue;
