@@ -114,8 +114,9 @@ class RemoteProtocolTest {
 		byte[] badStatus = valid.clone();
 		badStatus[1] = 9;
 		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.decodeResponse(badStatus));
-		assertThrows(IllegalArgumentException.class,
+		IllegalArgumentException oversized = assertThrows(IllegalArgumentException.class,
 				() -> RemoteProtocol.decodeResponse(new byte[RemoteProtocol.MAX_RESPONSE_BYTES + 1]));
+		assertEquals("Response is too large.", oversized.getMessage());
 		byte[] badStringLength = new byte[] {1, 0, 0, 0, 8, 1};
 		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.decodeResponse(badStringLength));
 		byte[] tooManyTimelines = new byte[] {1, 1, 1, 0, 0, 0, 0, 0, 0, 4, 1};

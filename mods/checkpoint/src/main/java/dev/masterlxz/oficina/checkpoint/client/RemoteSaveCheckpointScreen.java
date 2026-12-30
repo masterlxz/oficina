@@ -73,7 +73,21 @@ public final class RemoteSaveCheckpointScreen extends Screen {
 					.bounds(width / 2 + 4, 120, 120, 20)
 					.build());
 			setInitialFocus(nameField);
+		} else {
+			int buttonWidth = Math.min(260, width - 20);
+			String label = CheckpointText.fit("Back (the checkpoint is still being saved)",
+					Math.max(40, buttonWidth - 8), this.font::width);
+			addRenderableWidget(Button.builder(Component.literal(label), button -> closeWhileSaving())
+					.bounds(width / 2 - buttonWidth / 2, height - 34, buttonWidth, 20)
+					.build());
 		}
+	}
+
+	private void closeWhileSaving() {
+		RemoteCheckpointClient.cancel(remoteRequestId);
+		remoteRequestId = -1;
+		busy = false;
+		this.minecraft.setScreenAndShow(returnScreen);
 	}
 
 	private void submit() {

@@ -12,7 +12,8 @@ import java.util.function.LongSupplier;
 
 /** Correlates request ids and chunks with client callbacks, ignoring stale responses. */
 public final class RemoteRequestRegistry {
-	public static final long DEFAULT_TIMEOUT_NANOS = 120_000_000_000L;
+	public static final long LIST_TIMEOUT_NANOS = 30_000_000_000L;
+	public static final long SAVE_TIMEOUT_NANOS = 0L;
 	static final int MAX_PENDING = 8;
 
 	private static final class Pending {
@@ -29,34 +30,32 @@ public final class RemoteRequestRegistry {
 	}
 
 	private final LongSupplier nowNanos;
-	private final long timeoutNanos;
+	private final long listTimeoutNanos;
+	private final long saveTimeoutNanos;
 	private final RemoteResponseAssembler assembler = new RemoteResponseAssembler();
 	private final Map<Integer, Pending> pending = new LinkedHashMap<>();
 	private int nextRequestId;
 
 	public RemoteRequestRegistry() {
-		this(System::nanoTime, DEFAULT_TIMEOUT_NANOS);
+		this(System::nanoTime, LIST_TIMEOUT_NANOS, SAVE_TIMEOUT_NANOS);
 	}
 
 	RemoteRequestRegistry(LongSupplier nowNanos, long timeoutNanos) {
-		if (nowNanos == null || timeoutNanos <= 0) {
+		this(nowNanos, timeoutNanos, timeoutNanos);
+	}
+
+	RemoteRequestRegistry(LongSupplier nowNanos, long listTimeoutNanos, long saveTimeoutNanos) {
+		if (nowNanos == null || listTimeoutNanos < 0 || saveTimeoutNanos < 0) {
 			throw new IllegalArgumentException("Invalid registry clock or timeout.");
 		}
 		this.nowNanos = nowNanos;
-		this.timeoutNanos = timeoutNanos;
+		this.listTimeoutNanos = listTimeoutNanos;
+		this.saveTimeoutNanos = saveTimeoutNanos;
 	}
 
 	public int begin(RemoteProtocol.Kind kind, BiConsumer<RemoteProtocol.Response, String> callback) {
 		if (kind == null || callback == null) {
 			throw new IllegalArgumentException("Missing kind or callback.");
-		}
-		if (pending.size() >= MAX_PENDING) {
-			int oldest = pending.keySet().iterator().next();
-			Pending evicted = pending.remove(oldest);
-			assembler.cancel(oldest);
-			if (evicted != null) {
-				evicted.callback.accept(null, CheckpointText.error(null));
-			}
 		}
 		int requestId;
 		do {
@@ -67,7 +66,18 @@ public final class RemoteRequestRegistry {
 			nextRequestId = requestId;
 		} while (pending.containsKey(requestId));
 		assembler.expect(requestId);
-		pending.put(requestId, new Pending(kind, callback, nowNanos.getAsLong() + timeoutNanos));
+		long now = nowNanos.getAsLong();
+		long timeout = kind == RemoteProtocol.Kind.SAVE ? saveTimeoutNanos : listTimeoutNanos;
+		long deadline = timeout <= 0 || Long.MAX_VALUE - now < timeout ? Long.MAX_VALUE : now + timeout;
+		pending.put(requestId, new Pending(kind, callback, deadline));
+		if (pending.size() > MAX_PENDING) {
+			int oldest = pending.keySet().iterator().next();
+			Pending evicted = pending.remove(oldest);
+			assembler.cancel(oldest);
+			if (evicted != null) {
+				evicted.callback.accept(null, CheckpointText.error(null));
+			}
+		}
 		return requestId;
 	}
 
@@ -120,13 +130,23 @@ public final class RemoteRequestRegistry {
 				expired.add(entry.getKey());
 			}
 		}
+		RuntimeException failure = null;
 		for (int requestId : expired) {
 			Pending entry = pending.remove(requestId);
 			if (entry == null) {
 				continue;
 			}
 			assembler.cancel(requestId);
-			entry.callback.accept(null, CheckpointText.error(null));
+			try {
+				entry.callback.accept(null, CheckpointText.error(null));
+			} catch (RuntimeException e) {
+				if (failure == null) {
+					failure = e;
+				}
+			}
+		}
+		if (failure != null) {
+			throw failure;
 		}
 	}
 
@@ -137,5 +157,9 @@ public final class RemoteRequestRegistry {
 
 	public boolean isPending(int requestId) {
 		return pending.containsKey(requestId);
+	}
+
+	int pendingCount() {
+		return pending.size();
 	}
 }

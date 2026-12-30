@@ -6,13 +6,15 @@ import dev.masterlxz.oficina.checkpoint.remote.RemoteRequestPayload;
 import dev.masterlxz.oficina.checkpoint.remote.RemoteRequestRegistry;
 import dev.masterlxz.oficina.checkpoint.remote.RemoteResponsePayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.Minecraft;
 
+import java.util.ArrayDeque;
+import java.util.Queue;
 import java.util.function.BiConsumer;
 
 /** Client side of the remote checkpoint requests (one pending callback per request id). */
 final class RemoteCheckpointClient {
 	private static final RemoteRequestRegistry REGISTRY = new RemoteRequestRegistry();
+	private static final Queue<Runnable> DEFERRED = new ArrayDeque<>();
 
 	private RemoteCheckpointClient() {
 	}
@@ -35,7 +37,8 @@ final class RemoteCheckpointClient {
 		try {
 			data = RemoteProtocol.encodeRequest(kind, argument);
 		} catch (RuntimeException e) {
-			failLater(callback, CheckpointText.error(e));
+			String error = CheckpointText.error(e);
+			DEFERRED.add(() -> callback.accept(null, error));
 			return -1;
 		}
 		int requestId = REGISTRY.begin(kind, callback);
@@ -43,30 +46,9 @@ final class RemoteCheckpointClient {
 			ClientPlayNetworking.send(new RemoteRequestPayload(requestId, data));
 		} catch (Throwable t) {
 			String error = CheckpointText.error(t);
-			Minecraft client = Minecraft.getInstance();
-			if (client != null) {
-				try {
-					client.execute(() -> REGISTRY.fail(requestId, error));
-				} catch (Throwable e) {
-					REGISTRY.fail(requestId, error);
-				}
-			} else {
-				REGISTRY.fail(requestId, error);
-			}
+			DEFERRED.add(() -> REGISTRY.fail(requestId, error));
 		}
 		return requestId;
-	}
-
-	private static void failLater(BiConsumer<RemoteProtocol.Response, String> callback, String error) {
-		Minecraft client = Minecraft.getInstance();
-		if (client != null) {
-			try {
-				client.execute(() -> callback.accept(null, error));
-				return;
-			} catch (Throwable ignored) {
-			}
-		}
-		callback.accept(null, error);
 	}
 
 	static void onResponse(RemoteResponsePayload payload) {
@@ -74,6 +56,10 @@ final class RemoteCheckpointClient {
 	}
 
 	static void tick() {
+		Runnable task;
+		while ((task = DEFERRED.poll()) != null) {
+			task.run();
+		}
 		REGISTRY.expire();
 	}
 
@@ -84,6 +70,7 @@ final class RemoteCheckpointClient {
 	}
 
 	static void clear() {
+		DEFERRED.clear();
 		REGISTRY.clear();
 	}
 }

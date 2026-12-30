@@ -141,7 +141,7 @@ class RemoteCheckpointServiceTest {
 				CheckpointStore.validateName(bad);
 				throw new AssertionError("expected invalid name: " + bad);
 			} catch (IllegalArgumentException e) {
-				expected = CheckpointText.cleanDisplay(e.getMessage());
+				expected = CheckpointText.cleanDisplay(e.getMessage().replace("\u00a7", "section sign"));
 			}
 			AtomicInteger saves = new AtomicInteger();
 			RemoteProtocol.Response response = RemoteProtocol.decodeResponse(RemoteCheckpointService.handleRequest(
@@ -165,6 +165,16 @@ class RemoteCheckpointServiceTest {
 		assertNotNull(broken.error());
 		assertEquals(CheckpointText.error(null), broken.error());
 		assertFalse(broken.error().contains(worldDir.toString()));
+
+		AtomicInteger saves = new AtomicInteger();
+		RemoteProtocol.Response brokenSave = RemoteProtocol.decodeResponse(
+				RemoteCheckpointService.handleRequest(
+						RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE, "Before"),
+						true, true, worldDir, saves::incrementAndGet));
+		assertFalse(brokenSave.ok());
+		assertEquals(CheckpointText.error(null), brokenSave.error());
+		assertFalse(brokenSave.error().contains(worldDir.toString()));
+		assertEquals(1, saves.get());
 	}
 
 	@Test

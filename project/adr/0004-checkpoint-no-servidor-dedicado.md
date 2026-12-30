@@ -70,10 +70,12 @@ e não tem como rodar no servidor.
   4096 B). Respostas são quebradas em chunks com teto de 1 MiB (`MAX_RESPONSE_BYTES`); pedido
   limitado a 1 KiB e strings a 2 KiB; listas limitadas a 1024 timelines/8192 checkpoints. O
   cliente remonta por `requestId` (`RemoteResponseAssembler`/`RemoteRequestRegistry`), ignora
-  resposta de pedido desconhecido/antigo e limpa pendências no disconnect; cada pedido tem
-  timeout de 120 s conferido no tick do cliente, há teto de 8 pedidos pendentes (o mais antigo
-  é liberado com erro) e a tela cancela o pedido ao fechar (`removed()`). O cliente só aceita
-  resposta de `kind` igual ao pedido e saneia/trunca no decode strings de servidor hostil
+  resposta de pedido desconhecido/antigo e limpa pendências no disconnect; `LIST` tem timeout
+  de 30 s conferido no tick do cliente, `SAVE` não expira por tempo (o jogador tem o botão
+  **Back (the checkpoint is still being saved)**, que cancela a espera e volta à tela anterior;
+  o servidor pode concluir depois), há teto de 8 pedidos pendentes (o mais antigo é liberado
+  com erro) e a tela cancela o pedido ao fechar (`removed()`). O cliente só aceita resposta de
+  `kind` igual ao pedido e saneia/trunca no decode strings de servidor hostil
   (`cleanDisplay`/`truncate`: nome 200, data 64, hash 128, erro 180 code points). Resposta de
   lista grande demais vira erro `The checkpoint list is too large to show here.` (depois do
   prefixo da tela).
@@ -88,10 +90,12 @@ e não tem como rodar no servidor.
   hash ou vazio quando nada mudou. Pedido malformado é ignorado; erro de validação de nome
   devolve a mensagem fixa do store; erro do store/servidor é logado só no servidor (com stack) e
   o cliente recebe só `unknown error` (não vaza caminho absoluto nem detalhe de arquivo para
-  op). Nenhum caminho de arquivo vem do cliente; nomes de commit longos são limpos/truncados na
+  op); a mensagem fixa de nome inválido troca `§` por `section sign` antes de responder.
+  Nenhum caminho de arquivo vem do cliente; nomes de commit longos são limpos/truncados na
   resposta (200 code points). `LIST`/`SAVE` rodam sem rate limit/cooldown (op é privilegiado e o
   ADR já aceita o Save bloqueante; rajadas de op podem prender a thread do servidor — decisão de
-  produto adiada).
+  produto adiada). `SAVE` lento ou servidor que ignora o `SAVE` não prende o jogador: o botão
+  Back na tela de espera cancela só a espera local (o servidor pode commitar depois).
 - **Tela remota (4b-1 é leitura + Save):** abas/paginação/layout/`TimelineUiState`/textos
   existentes; sem miniaturas de screenshot; na `Main` só **Save checkpoint** e **Close**, nas
   laterais só **Close** (sem Go back/Switch/Delete/Rename). O Save remoto usa
@@ -154,7 +158,8 @@ e não tem como rodar no servidor.
   `LIST`/`SAVE` em repo/mundo grandes na thread do servidor, payload de 1 MiB real na rede,
   vários ops simultâneos, `ServerData.isLan()` em todos os tipos de servidor, servidor sem o mod
   e cliente com mod, e o caminho de `RemoteSaveCheckpointScreen` (nome/Salvamento) na tela.
-  Também não medidos: timeout de 120 s em save lento (o servidor pode terminar depois; o cliente
-  mostra erro e ignora a resposta tardia), rajadas de op sem rate limit, e `isLan()==false` em
-  conexão direta a mundo LAN (ponto funcional: o botão pode aparecer e a tela fica em Loading,
-  com Back, sem exposição do mundo integrado; integrado é ignorado no servidor).
+  Também não medidos: timeout de 30 s do `LIST` (e versão incompatível, que o servidor ignora e
+  o cliente só descobre pelo timeout), botão Back no `SAVE` em andamento (o servidor pode
+  terminar e commitar depois sem aviso), rajadas de op sem rate limit, e `isLan()==false` em
+  conexão direta a mundo LAN (ponto funcional: o botão pode aparecer e a tela fica em Loading
+  até 30 s/Back, sem exposição do mundo integrado; integrado é ignorado no servidor).

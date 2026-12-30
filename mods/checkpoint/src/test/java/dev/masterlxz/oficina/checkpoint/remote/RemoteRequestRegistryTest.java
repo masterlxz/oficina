@@ -162,10 +162,14 @@ class RemoteRequestRegistryTest {
 	}
 
 	@Test
-	void evictsOldestPendingWhenPendingCapIsReached() {
+	void evictsOldestPendingWhenPendingCapIsReachedAndIgnoresItsLateChunks() {
 		RemoteRequestRegistry registry = new RemoteRequestRegistry();
 		List<String> errors = new ArrayList<>();
-		int first = registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> errors.add(error));
+		List<RemoteProtocol.Response> responses = new ArrayList<>();
+		int first = registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> {
+			responses.add(response);
+			errors.add(error);
+		});
 		for (int i = 1; i < RemoteRequestRegistry.MAX_PENDING; i++) {
 			registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> {});
 		}
@@ -175,5 +179,61 @@ class RemoteRequestRegistryTest {
 		assertFalse(registry.isPending(first));
 		assertEquals(List.of(CheckpointText.error(null)), errors);
 		assertTrue(registry.isPending(newest));
+		assertEquals(RemoteRequestRegistry.MAX_PENDING, registry.pendingCount());
+		registry.accept(first, 0, 1, new byte[] {1});
+		assertTrue(responses.isEmpty());
+		assertEquals(List.of(CheckpointText.error(null)), errors);
+	}
+
+	@Test
+	void evictionCallbackCanStartAnotherRequestWithoutExceedingCap() {
+		RemoteRequestRegistry registry = new RemoteRequestRegistry();
+		List<String> errors = new ArrayList<>();
+		int[] nested = new int[] {-1};
+		int first = registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> {
+			errors.add(error);
+			nested[0] = registry.begin(RemoteProtocol.Kind.LIST, (nestedResponse, nestedError) -> {});
+		});
+		for (int i = 1; i < RemoteRequestRegistry.MAX_PENDING; i++) {
+			registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> {});
+		}
+		int newest = registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> {});
+		assertFalse(registry.isPending(first));
+		assertEquals(1, errors.size());
+		assertTrue(registry.isPending(nested[0]));
+		assertTrue(registry.isPending(newest));
+		assertEquals(RemoteRequestRegistry.MAX_PENDING, registry.pendingCount());
+	}
+
+	@Test
+	void saveRequestsDoNotExpireByDefaultButListRequestsDo() {
+		AtomicLong now = new AtomicLong(0);
+		RemoteRequestRegistry registry = new RemoteRequestRegistry(now::get, 100, 0);
+		List<String> listErrors = new ArrayList<>();
+		List<String> saveErrors = new ArrayList<>();
+		int list = registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> listErrors.add(error));
+		int save = registry.begin(RemoteProtocol.Kind.SAVE, (response, error) -> saveErrors.add(error));
+		now.set(10000);
+		registry.expire();
+		assertFalse(registry.isPending(list));
+		assertEquals(List.of(CheckpointText.error(null)), listErrors);
+		assertTrue(registry.isPending(save));
+		assertTrue(saveErrors.isEmpty());
+	}
+
+	@Test
+	void expireProcessesEveryExpiredCallbackEvenIfOneThrows() {
+		AtomicLong now = new AtomicLong(0);
+		RemoteRequestRegistry registry = new RemoteRequestRegistry(now::get, 100);
+		List<String> errors = new ArrayList<>();
+		registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> {
+			throw new IllegalStateException("boom");
+		});
+		registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> errors.add(error));
+		now.set(100);
+		IllegalStateException failure = assertThrows(IllegalStateException.class, registry::expire);
+		assertEquals("boom", failure.getMessage());
+		assertEquals(List.of(CheckpointText.error(null)), errors);
+		assertEquals(0, registry.pendingCount());
 	}
 }
