@@ -19,7 +19,7 @@ public final class JoinNotice {
 	}
 
 	public String takeFor(Path joinedWorldDir) {
-		if (message == null || joinedWorldDir == null) {
+		if (message == null) {
 			return null;
 		}
 		Path joined = joinedWorldDir.toAbsolutePath().normalize();
