@@ -4,15 +4,17 @@
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
-(`mods/checkpoint/`, renomeado e traduzido para inglês na Sessão 3) tem comando `/checkpoint
-save|list`, linha do tempo vertical nas telas (tela inicial e pausa) e restore com o mundo
-fechado, compilando e testado no CI. O dono confirmou na Sessão 4 que o `checkpoint-jar` da
-`main` funcionou no Prism 12.0.0 (sem detalhar cada passo da tela nova). Falta o primeiro uso do
-pack no Prism (P-01), as medições do mod (P-06/P-07) e a conferência do nome para publicação
-(P-09). O mod também roda em servidor dedicado Fabric (Etapa 1, Sessão 5): `/checkpoint
-save|list` e, só no dedicado, `restore` restrito a cheats/op, com pending restore aplicado no
-`ServerLifecycleEvents.SERVER_STOPPED` (mundo fechado e lock liberado; Restart do Crafty); falta
-testar no Crafty real (P-10) e a tela remota via rede é a Etapa 2. Na Sessão 7 o módulo
+(`mods/checkpoint/`, renomeado e traduzido para inglês na Sessão 3) tem linha do tempo vertical
+nas telas (tela inicial e pausa), restore com o mundo fechado e, desde a Sessão 15, o núcleo
+multiverso (ADR 0009): `Main` sempre atual, timelines laterais, excluir commits em cascata e
+comandos `/checkpoint` removidos; compilando e testado no CI. O dono confirmou na Sessão 4 que
+o `checkpoint-jar` da `main` funcionou no Prism 12.0.0 (sem detalhar cada passo da tela nova).
+Falta o primeiro uso do pack no Prism (P-01), as medições do mod (P-06/P-07) e a conferência do
+nome para publicação (P-09). O mesmo jar roda em servidor dedicado Fabric (`environment: "*"`),
+mas sem comando nem tela remota nesta fatia: `PendingRestore`/`CheckpointServer` ficam para a
+fatia do servidor (permissão de op e aplicação no `ServerLifecycleEvents.SERVER_STOPPED` com
+mundo fechado/lock liberado e Restart do Crafty; falta testar no Crafty real, P-10). Na Sessão
+7 o módulo
 `performance` ganhou FerriteCore e BadOptimizations (licenças permissivas, sem dependências
 extras); a medição em jogo e os candidatos adiados ficam no P-11. A Sessão 8 criou o mod próprio
 `simplebutbetter` (`mods/simplebutbetter/`): botão-símbolo `⇄` na tela de troca para rerolar

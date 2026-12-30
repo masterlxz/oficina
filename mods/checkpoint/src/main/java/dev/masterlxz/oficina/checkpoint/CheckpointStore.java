@@ -166,7 +166,7 @@ public final class CheckpointStore {
 		String currentHead = run("rev-parse", "HEAD").stdout().strip();
 		if (target.hash().equalsIgnoreCase(currentHead)) {
 			try {
-				run("read-tree", "--reset", "-u", target.hash());
+				applyTree(target.hash());
 			} catch (RuntimeException e) {
 				throw new GitException("Could not apply checkpoint \"" + target.message()
 						+ "\"; the world may be partially updated. Check the world folder before opening the game.", e);
@@ -185,12 +185,12 @@ public final class CheckpointStore {
 			throw e;
 		}
 		try {
-			run("read-tree", "--reset", "-u", target.hash());
+			applyTree(target.hash());
 		} catch (RuntimeException e) {
 			RuntimeException rollbackFailure = null;
 			try {
 				run("update-ref", MAIN_REF, currentHead);
-				run("read-tree", "--reset", "-u", currentHead);
+				applyTree(currentHead);
 			} catch (RuntimeException rollbackError) {
 				rollbackFailure = rollbackError;
 			}
@@ -202,9 +202,14 @@ public final class CheckpointStore {
 			}
 			cleanupSide(dotGit, preserved, originalMeta, e);
 			throw new GitException("Could not apply checkpoint \"" + target.message()
-					+ "\"; the world was returned to the previous checkpoint.", e);
+					+ "\"; the world was returned to the previous checkpoint (unsaved changes were discarded).", e);
 		}
 		return new RestoreResult(target, false, Optional.of(preserved.name()));
+	}
+
+	private void applyTree(String hash) {
+		run("read-tree", "--reset", "-u", hash);
+		run("clean", "-fdx", "-e", "session.lock");
 	}
 
 	private static Checkpoint resolve(List<Checkpoint> checkpoints, String nameOrHash) {
@@ -311,13 +316,13 @@ public final class CheckpointStore {
 					throw e;
 				}
 				try {
-					run("read-tree", "--reset", "-u", chosen.hash());
+					applyTree(chosen.hash());
 				} catch (RuntimeException e) {
 					RuntimeException rollbackFailure = null;
 					try {
 						if (oldHead.isPresent()) {
 							run("update-ref", MAIN_REF, oldHead.get());
-							run("read-tree", "--reset", "-u", oldHead.get());
+							applyTree(oldHead.get());
 						} else {
 							run("update-ref", "-d", MAIN_REF);
 						}
@@ -332,15 +337,26 @@ public final class CheckpointStore {
 					}
 					cleanupSide(dotGit, preserved, originalMeta, e);
 					throw new GitException("Could not switch timeline to \"" + chosen.name()
-							+ "\"; the world was returned to the previous checkpoint.", e);
+							+ "\"; the world was returned to the previous checkpoint (unsaved changes were discarded).", e);
+				}
+				Map<String, String> after = new LinkedHashMap<>(meta);
+				after.remove(chosen.id());
+				try {
+					writeTimelineMetadata(dotGit, after);
+				} catch (RuntimeException e) {
+					throw new GitException("Timeline switched, but the previous timeline entry could not be removed: "
+							+ String.valueOf(e.getMessage()), e);
 				}
 				try {
 					run("update-ref", "-d", TIMELINE_REF_PREFIX + chosen.id());
-					meta.remove(chosen.id());
-					writeTimelineMetadata(dotGit, meta);
 				} catch (RuntimeException e) {
+					try {
+						writeTimelineMetadata(dotGit, meta);
+					} catch (RuntimeException restoreMeta) {
+						e.addSuppressed(restoreMeta);
+					}
 					throw new GitException("Timeline switched, but the previous timeline entry could not be removed: "
-							+ e.getMessage(), e);
+							+ String.valueOf(e.getMessage()), e);
 				}
 				return new RestoreResult(checkpointAt(chosen.hash()), sameCommit,
 						preserved == null ? Optional.empty() : Optional.of(preserved.name()));
@@ -361,10 +377,7 @@ public final class CheckpointStore {
 			String cleanName = validateTimelineName(newName);
 			Path dotGit = requireRepo();
 			List<SideTimeline> sides = loadSideTimelines();
-			SideTimeline chosen = sides.stream()
-					.filter(side -> side.id().equals(query) || side.name().equalsIgnoreCase(query))
-					.findFirst()
-					.orElseThrow(() -> new IllegalArgumentException("Could not find timeline \"" + query + "\"."));
+			SideTimeline chosen = findSideTimeline(sides, query);
 			String normalized = cleanName.toLowerCase(Locale.ROOT);
 			for (SideTimeline side : sides) {
 				if (!side.id().equals(chosen.id()) && side.name().toLowerCase(Locale.ROOT).equals(normalized)) {
@@ -380,11 +393,18 @@ public final class CheckpointStore {
 		}
 	}
 
-	/** Deletes the chosen checkpoint and every newer checkpoint of the current timeline. */
+	/**
+	 * Deletes the chosen checkpoint and every newer checkpoint of the current timeline.
+	 * Only moves refs (world files on disk are untouched); it may run with the world open,
+	 * serialized by the per-world lock, unlike restore/switch that rewrite world files.
+	 */
 	public int deleteCheckpoint(String nameOrHash) {
 		lock.lock();
 		try {
-			requireRepo();
+			Path dotGit = worldDir.resolve(".git");
+			if (!Files.exists(dotGit, LinkOption.NOFOLLOW_LINKS)) {
+				throw new IllegalArgumentException("There are no checkpoints in this world yet.");
+			}
 			List<Checkpoint> checkpoints = listCheckpointsInternal();
 			Checkpoint target = resolve(checkpoints, nameOrHash);
 			int index = checkpoints.indexOf(target);
@@ -497,8 +517,17 @@ public final class CheckpointStore {
 		if (query.equalsIgnoreCase(Timeline.MAIN_ID) || query.equalsIgnoreCase(Timeline.MAIN_NAME)) {
 			throw new IllegalArgumentException("You are already on the Main timeline.");
 		}
+		return findSideTimeline(sides, query);
+	}
+
+	private static SideTimeline findSideTimeline(List<SideTimeline> sides, String query) {
 		for (SideTimeline side : sides) {
-			if (side.id().equals(query) || side.name().equalsIgnoreCase(query)) {
+			if (side.id().equals(query)) {
+				return side;
+			}
+		}
+		for (SideTimeline side : sides) {
+			if (side.name().equalsIgnoreCase(query)) {
 				return side;
 			}
 		}
@@ -509,20 +538,24 @@ public final class CheckpointStore {
 		String id = nextTimelineId(metadata.keySet());
 		String name = nextTimelineName(metadata);
 		String ref = TIMELINE_REF_PREFIX + id;
-		run("update-ref", ref, hash);
-		Map<String, String> updated = new LinkedHashMap<>(metadata);
-		updated.put(id, name);
+		metadata.put(id, name);
 		try {
-			writeTimelineMetadata(dotGit, updated);
+			writeTimelineMetadata(dotGit, metadata);
 		} catch (RuntimeException e) {
+			metadata.remove(id);
+			throw e;
+		}
+		try {
+			run("update-ref", ref, hash);
+		} catch (RuntimeException e) {
+			metadata.remove(id);
 			try {
-				run("update-ref", "-d", ref);
-			} catch (RuntimeException cleanup) {
-				e.addSuppressed(cleanup);
+				writeTimelineMetadata(dotGit, metadata);
+			} catch (RuntimeException restoreMeta) {
+				e.addSuppressed(restoreMeta);
 			}
 			throw e;
 		}
-		metadata.put(id, name);
 		return new SideTimeline(id, name, hash);
 	}
 
@@ -531,9 +564,21 @@ public final class CheckpointStore {
 			return;
 		}
 		try {
-			run("update-ref", "-d", TIMELINE_REF_PREFIX + side.id());
 			writeTimelineMetadata(dotGit, originalMeta);
 		} catch (RuntimeException cleanup) {
+			primary.addSuppressed(cleanup);
+			return;
+		}
+		try {
+			run("update-ref", "-d", TIMELINE_REF_PREFIX + side.id());
+		} catch (RuntimeException cleanup) {
+			Map<String, String> withSide = new LinkedHashMap<>(originalMeta);
+			withSide.put(side.id(), side.name());
+			try {
+				writeTimelineMetadata(dotGit, withSide);
+			} catch (RuntimeException restoreMeta) {
+				cleanup.addSuppressed(restoreMeta);
+			}
 			primary.addSuppressed(cleanup);
 		}
 	}
@@ -542,6 +587,9 @@ public final class CheckpointStore {
 		int n = 1;
 		while (ids.contains("t" + n)) {
 			n++;
+		}
+		if (n > 999_999_999) {
+			throw new IllegalArgumentException("Too many saved timelines in this world.");
 		}
 		return "t" + n;
 	}
@@ -641,6 +689,10 @@ public final class CheckpointStore {
 				throw new IllegalArgumentException(
 						"The checkpoint timeline metadata file is not a normal file; the checkpoint mod does not touch it.");
 			}
+			if (metadata.isEmpty()) {
+				Files.deleteIfExists(file);
+				return;
+			}
 			StringBuilder content = new StringBuilder();
 			for (Map.Entry<String, String> entry : metadata.entrySet()) {
 				if (!TIMELINE_ID_PATTERN.matcher(entry.getKey()).matches()) {
@@ -708,6 +760,9 @@ public final class CheckpointStore {
 		}
 		if (cleanName.equalsIgnoreCase(Timeline.MAIN_NAME)) {
 			throw new IllegalArgumentException("The timeline name \"" + Timeline.MAIN_NAME + "\" is reserved.");
+		}
+		if (TIMELINE_ID_PATTERN.matcher(cleanName.toLowerCase(Locale.ROOT)).matches()) {
+			throw new IllegalArgumentException("The timeline name cannot look like a timeline id.");
 		}
 		return cleanName;
 	}
@@ -777,6 +832,7 @@ public final class CheckpointStore {
 						StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
 						StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
 			}
+			loadSideTimelines();
 		} catch (IOException e) {
 			throw new GitException("Could not validate the world's Git repository: " + e.getMessage(), e);
 		}

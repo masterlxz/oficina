@@ -110,6 +110,7 @@ class CheckpointStoreTest {
 		String laterHash = store.saveCheckpoint("Later").orElseThrow();
 
 		write(worldDir.resolve("level.dat"), "new world with unsaved change");
+		write(worldDir.resolve("region/r.2.0.mca"), "untracked file after save");
 		RestoreResult result = store.restoreCheckpoint("Base");
 
 		assertEquals("Base", result.target().message());
@@ -120,6 +121,7 @@ class CheckpointStoreTest {
 		assertEquals("region", read(worldDir.resolve("region/r.0.0.mca")));
 		assertEquals("was there", read(worldDir.resolve("extra.txt")));
 		assertFalse(Files.exists(worldDir.resolve("region/r.1.0.mca")));
+		assertFalse(Files.exists(worldDir.resolve("region/r.2.0.mca")));
 		assertEquals("lock", read(worldDir.resolve("session.lock")));
 		assertEquals(List.of("Base"), store.listCheckpoints().stream().map(Checkpoint::message).toList());
 		assertEquals(baseHash, git("rev-parse", "HEAD").strip());
@@ -153,6 +155,7 @@ class CheckpointStoreTest {
 		CheckpointStore store = new CheckpointStore(worldDir);
 		String only = store.saveCheckpoint("Only").orElseThrow();
 		write(worldDir.resolve("level.dat"), "unsaved change");
+		write(worldDir.resolve("data/new.dat"), "untracked file after save");
 
 		RestoreResult result = store.restoreCheckpoint("Only");
 
@@ -160,6 +163,8 @@ class CheckpointStoreTest {
 		assertTrue(result.savedTimelineName().isEmpty());
 		assertEquals(1, store.listCheckpoints().size());
 		assertEquals("world", read(worldDir.resolve("level.dat")));
+		assertFalse(Files.exists(worldDir.resolve("data/new.dat")));
+		assertEquals("lock", read(worldDir.resolve("session.lock")));
 		assertEquals(only, git("rev-parse", "HEAD").strip());
 		assertEquals(List.of(new Timeline(Timeline.MAIN_ID, Timeline.MAIN_NAME, true)), store.listTimelines());
 	}
@@ -506,7 +511,7 @@ class CheckpointStoreTest {
 
 		String output = runRestoreWithFakeGit("read-tree", 1);
 
-		assertTrue(output.contains("ERR GitException: Could not apply checkpoint \"Base\"; the world was returned to the previous checkpoint."), output);
+		assertTrue(output.contains("ERR GitException: Could not apply checkpoint \"Base\"; the world was returned to the previous checkpoint (unsaved changes were discarded)."), output);
 		assertTrue(output.endsWith("\nCOUNT=2"), output);
 		assertEquals("new world", read(worldDir.resolve("level.dat")));
 		CheckpointStore after = new CheckpointStore(worldDir);

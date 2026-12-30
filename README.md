@@ -121,7 +121,8 @@ dedicado/instalação manual. Requer `git` instalado no `PATH` do Minecraft.
   aparece **Go back to this checkpoint**, que pede confirmação. Voltar para um checkpoint antigo
   **preserva o topo antigo da Main como uma timeline lateral** (`Timeline 1`, `Timeline 2`, …) e
   move a `Main` para o checkpoint escolhido; **nenhum commit é criado automaticamente** —
-  mudanças não salvas desde o último checkpoint são descartadas (a confirmação avisa). Voltar
+  mudanças não salvas e arquivos novos não rastreados desde o último checkpoint são descartados
+  (a confirmação avisa; o rollback de uma falha também descarta mudanças não salvas). Voltar
   para o próprio topo só reaplica os arquivos, sem criar timeline. Com o mundo aberto em outra
   instância (ou com o `session.lock` preso), o mod recusa a volta. O histórico pode ter várias
   timelines, mas a que está em jogo é sempre a `Main` (ADR 0009).

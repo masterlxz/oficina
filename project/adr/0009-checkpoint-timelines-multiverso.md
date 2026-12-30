@@ -20,25 +20,34 @@ comandos `/checkpoint`.
   futuros alternativos ficam em timelines laterais em
   `refs/checkpoint/timelines/t<N>` (id `t1`, `t2`, …), com nome de exibição editável em
   `.git/checkpoint-meta/timelines` (linhas `id<TAB>nome`, linha única ≤200, sem duplicado
-  case-insensitive; `Main` é reservado). A tela mostra `Main` como a atual e as laterais com
-  seus nomes. Metadado/refs são validados a cada operação (falha fechada em arquivo/symlink
-  estranho ou refs que não batem com o metadado).
+  case-insensitive; `Main` e nomes com formato de id `tN` são reservados; o arquivo é apagado
+  quando não há laterais). O store expõe `Main` como a atual e as laterais com seus nomes
+  (`listTimelines`); a tela repaginada/seletor fica para a Fatia 2. Metadado/refs são validados
+  a cada operação em `validateAndSanitizeOwnRepo` (falha fechada em arquivo/symlink estranho,
+  ids/nomes inválidos ou refs que não batem com o metadado).
 - **Voltar para checkpoint antigo** (hash diferente do topo da `main`): cria a timeline lateral
   auto-nomeada `Timeline N` apontando para o topo antigo, move `main` para o checkpoint
-  escolhido e aplica os arquivos com `read-tree --reset -u`. **Nenhum commit automático**
-  (`Before going back to`/`Back to:` não existem mais). Voltar para o próprio topo só reaplica
-  os arquivos e descarta mudanças não salvas (sem fork). O mundo fechado/lock de sessão
-  continua obrigatório para restore/troca.
+  escolhido e aplica os arquivos com `read-tree --reset -u` seguido de
+  `git clean -fdx -e session.lock` (arquivos novos/não rastreados desde o último checkpoint são
+  removidos; `session.lock` fica). **Nenhum commit automático** (`Before going back to`/`Back to:`
+  não existem mais). Voltar para o próprio topo só reaplica os arquivos e descarta mudanças não
+  salvas (sem fork). O mundo fechado/lock de sessão continua obrigatório para restore/troca.
+  Se o `read-tree`/`clean` falhar, o rollback restaura refs e arquivos ao checkpoint anterior —
+  as mudanças não salvas também são descartadas nesse caminho de erro (limite explícito), e a
+  mensagem de erro diz isso. A confirmação na tela (mesmo antes da repaginada) avisa que
+  mudanças não salvas serão descartadas e que o topo anterior vira timeline lateral.
 - **Trocar timeline:** o topo atual da `main` vira timeline lateral nova (auto-nomeada) e a
   lateral escolhida é consumida: `main` passa a apontar para o topo dela e os arquivos são
   aplicados. Sem commits. A lateral escolhida deixa de aparecer como lateral (virou `Main`).
 - **Renomear timeline:** só laterais; `Main` não renomeia. Valida nome (vazio, controle, >200,
-  `Main` reservado, duplicado) e grava o metadado atomicamente; refs/commits/arquivos intactos.
+  `Main` e formato `tN` reservados, duplicado) e grava o metadado atomicamente; refs/commits/
+  arquivos intactos. Renomear não pega `session.lock` (só mexe no metadado, não nos arquivos).
 - **Excluir commits (sem excluir timeline):** excluir um checkpoint da timeline atual move
   `main` para o pai dele, removendo ele e todos os mais novos (truncar). Excluir o primeiro
   commit esvazia a timeline (`main` fica sem commits e o próximo Save cria a raiz; lateral
   escolhida vira `Main` vazia). Arquivos do mundo no disco não mudam; objetos git só saem do
-  disco com `gc` (P-07).
+  disco com `gc` (P-07). Excluir também não pega `session.lock` (só move ref, serializado pelo
+  lock por mundo no processo); restore/troca continuam exigindo o mundo fechado.
 - **Sem comandos:** `CheckpointCommand`, `CheckpointAccess` e seus testes foram removidos;
   `/checkpoint` não é registrado. `PendingRestore`/`CheckpointServer` permanecem no código para
   a fatia do servidor dedicado (comandos não voltam; a tela remota virá depois).
@@ -68,7 +77,13 @@ comandos `/checkpoint`.
 - Operações de refs (`update-ref`) ordenadas com rollback; se o `read-tree` falhar, a `main` e
   os arquivos voltam ao checkpoint anterior e a lateral temporária é limpa; se o rollback também
   falhar, a lateral com o topo antigo é preservada e a mensagem de erro aponta o nome dela.
-- Reset/troca descartam mudanças não salvas (sem backup automático); a confirmação na UI avisa.
+- Falha de escrita do metadado ou de `update-ref` no meio de uma operação é compensada
+  (ref/metadado restaurados ou troca mantida com os dois consistentes). Se o processo morrer
+  (`kill -9`/queda de energia) exatamente entre a escrita do metadado e a do ref, refs e
+  metadado podem ficar divergentes e as operações de timeline falham fechado até remoção manual
+  da linha/ref órfã; não há perda de commits.
+- Reset/troca descartam mudanças não salvas e arquivos não rastreados (sem backup automático),
+  inclusive no rollback de uma falha; a confirmação na UI avisa.
 - Excluir commits não libera espaço em disco até `git gc`; P-07 continua valendo.
 - Testes JUnit com git real cobrem o store (fork, troca, renomear, excluir, rollback, metadata
   corrompida/symlink); a UI nova e o uso no Prism ficam para as próximas fatias (P-06).
