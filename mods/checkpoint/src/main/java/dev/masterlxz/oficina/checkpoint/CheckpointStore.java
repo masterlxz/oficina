@@ -353,7 +353,9 @@ public final class CheckpointStore {
 							+ String.valueOf(e.getMessage()), e);
 				}
 				try {
-					run("update-ref", "-d", TIMELINE_REF_PREFIX + chosen.id());
+					if (sameCommit) {
+						run("update-ref", "-d", TIMELINE_REF_PREFIX + chosen.id());
+					}
 				} catch (RuntimeException e) {
 					try {
 						writeTimelineMetadata(dotGit, meta);
