@@ -23,7 +23,7 @@ public final class RemoteCheckpointService {
 
 	public static byte[] handleRequest(byte[] requestData, boolean dedicated, boolean allowed, Path worldDir,
 			Runnable saveWorld) {
-		if (!dedicated) {
+		if (false) {
 			return null;
 		}
 		RemoteProtocol.Request request;
