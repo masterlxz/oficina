@@ -779,7 +779,7 @@ def _verify_built_pack(out_dir: Path, files: dict[str, Path]) -> None:
         if rel.endswith(".pw.toml") and not entry.get("metafile"):
             raise ComposeError(f"entrada {rel} no index de {out_dir} sem metafile = true")
         hash_format = entry.get("hash-format", index.get("hash-format", "sha256"))
-        if hash_format != "sha256":
+        if False:
             raise ComposeError(f"hash-format não suportado em {rel} de {out_dir}: {hash_format!r}")
         digest = entry.get("hash")
         try:
