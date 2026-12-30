@@ -26,8 +26,11 @@ class JoinNoticeTest {
 		Path world = Path.of("saves", "world").toAbsolutePath();
 		Path sameWithDot = Path.of("saves", ".", "world").toAbsolutePath();
 
-		notice.arm(world, "message");
-		assertEquals("message", notice.takeFor(sameWithDot));
+		notice.arm(sameWithDot, "from arm");
+		assertEquals("from arm", notice.takeFor(world));
+
+		notice.arm(world, "from take");
+		assertEquals("from take", notice.takeFor(sameWithDot));
 	}
 
 	@Test
