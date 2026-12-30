@@ -54,7 +54,7 @@ class CheckpointTimelineTest {
 		store.saveCheckpoint("A").orElseThrow();
 		git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "--allow-empty", "-m", "old §cname\u202E");
 
-		assertEquals(List.of("old cname"),
+		assertEquals(List.of("old cname", "A"),
 				new CheckpointStore(worldDir).listCheckpoints().stream().map(Checkpoint::message).toList());
 	}
 
