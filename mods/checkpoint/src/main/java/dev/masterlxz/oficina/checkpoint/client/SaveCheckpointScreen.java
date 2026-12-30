@@ -58,7 +58,7 @@ public final class SaveCheckpointScreen extends Screen {
 
 	@Override
 	public void tick() {
-		if (capturePending && ++captureTicks > 100) {
+		if (capturePending && ++captureTicks >= 100) {
 			capturePending = false;
 			CheckpointScreenshotCapture.cancel();
 			if (this.minecraft != null) {

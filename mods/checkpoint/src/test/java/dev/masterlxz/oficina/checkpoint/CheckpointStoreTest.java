@@ -17,7 +17,6 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.zip.CRC32;
 
@@ -697,9 +696,10 @@ class CheckpointStoreTest {
 		store.saveScreenshot(hash, png);
 
 		assertArrayEquals(png, store.readScreenshot(hash).orElseThrow());
-		Map<String, byte[]> batch = store.readScreenshots(List.of(hash, "f".repeat(40)));
-		assertEquals(1, batch.size());
-		assertArrayEquals(png, batch.get(hash));
+		CheckpointStore.ScreenshotBatch batch = store.readScreenshots(List.of(hash, "f".repeat(40)));
+		assertEquals(1, batch.screenshots().size());
+		assertTrue(batch.errors().isEmpty());
+		assertArrayEquals(png, batch.screenshots().get(hash));
 		Path saved = screenshotFile(hash);
 		assertTrue(Files.isRegularFile(saved));
 		assertFalse(lines(git("ls-files")).stream().anyMatch(path -> path.contains("screenshot")));
@@ -759,6 +759,27 @@ class CheckpointStoreTest {
 		assertPngRejected(store, hash, pngBytes(20000, 20000, new byte[0]), "too big");
 		assertPngRejected(store, hash, pngBytes(10000, 10000, new byte[0]), "too big");
 		assertTrue(store.readScreenshot(hash).isEmpty());
+		store.saveScreenshot(hash, pngBytes(4096, 4096, new byte[0]));
+		assertTrue(store.readScreenshot(hash).isPresent());
+	}
+
+	@Test
+	void readScreenshotsIsolatesInvalidFilesInTheBatch() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String good = store.saveCheckpoint("Good").orElseThrow();
+		store.saveScreenshot(good, pngBytes("good"));
+		write(worldDir.resolve("level.dat"), "changed world");
+		String bad = store.saveCheckpoint("Bad").orElseThrow();
+		write(screenshotFile(bad), "not a png");
+
+		CheckpointStore.ScreenshotBatch batch = store.readScreenshots(List.of(good, bad));
+
+		assertTrue(batch.screenshots().containsKey(good));
+		assertArrayEquals(pngBytes("good"), batch.screenshots().get(good));
+		assertFalse(batch.screenshots().containsKey(bad));
+		assertTrue(batch.errors().containsKey(bad));
+		assertFalse(batch.errors().containsKey(good));
 	}
 
 	@Test

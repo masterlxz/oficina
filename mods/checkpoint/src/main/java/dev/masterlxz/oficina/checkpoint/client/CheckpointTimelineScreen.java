@@ -471,9 +471,17 @@ public final class CheckpointTimelineScreen extends Screen {
 			Thread.ofVirtual().start(() -> {
 				Map<String, NativeImage> loaded = new HashMap<>();
 				try {
+					if (token != screenshotToken) {
+						return;
+					}
 					CheckpointStore store = new CheckpointStore(dir);
 					List<String> hashes = visible.stream().map(Checkpoint::hash).toList();
-					Map<String, byte[]> screenshots = store.readScreenshots(hashes);
+					CheckpointStore.ScreenshotBatch batch = store.readScreenshots(hashes);
+					for (Map.Entry<String, Throwable> error : batch.errors().entrySet()) {
+						CheckpointMod.LOGGER.warn("Could not read screenshot of checkpoint {}",
+								error.getKey(), error.getValue());
+					}
+					Map<String, byte[]> screenshots = batch.screenshots();
 					for (Checkpoint checkpoint : visible) {
 						if (token != screenshotToken) {
 							closeScreenshotThumbnails(loaded);
@@ -505,10 +513,12 @@ public final class CheckpointTimelineScreen extends Screen {
 					} catch (Throwable e) {
 						CheckpointMod.LOGGER.warn("Checkpoints screen closed before screenshots", e);
 						closeScreenshotThumbnails(loaded);
+						finishScreenshotLoadingFailure(client, token);
 					}
 				} catch (Throwable t) {
 					CheckpointMod.LOGGER.warn("Could not load checkpoint screenshots", t);
 					closeScreenshotThumbnails(loaded);
+					finishScreenshotLoadingFailure(client, token);
 				}
 			});
 		} catch (Throwable t) {
@@ -516,6 +526,20 @@ public final class CheckpointTimelineScreen extends Screen {
 			releaseScreenshotTextures();
 			screenshotsLoaded = true;
 			screenshotLoading = false;
+		}
+	}
+
+	private void finishScreenshotLoadingFailure(Minecraft client, int token) {
+		try {
+			client.execute(() -> {
+				if (client.gui.screen() == this && token == screenshotToken) {
+					releaseScreenshotTextures();
+					screenshotsLoaded = true;
+					screenshotLoading = false;
+				}
+			});
+		} catch (Throwable e) {
+			CheckpointMod.LOGGER.warn("Game closing; checkpoint screenshot state discarded", e);
 		}
 	}
 

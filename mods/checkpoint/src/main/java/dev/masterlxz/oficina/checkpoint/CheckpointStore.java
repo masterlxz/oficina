@@ -42,7 +42,7 @@ public final class CheckpointStore {
 	public static final int MAX_NAME_LENGTH = 200;
 	public static final int MAX_SCREENSHOT_BYTES = 32 * 1024 * 1024;
 	public static final int MAX_SCREENSHOT_DIMENSION = 16384;
-	public static final long MAX_SCREENSHOT_PIXELS = 33_554_432L;
+	public static final long MAX_SCREENSHOT_PIXELS = 16_777_216L;
 	static final String IDENTITY_NAME = "oficina-checkpoint";
 	static final String IDENTITY_EMAIL = "checkpoint@localhost";
 	static final String MARKER_NAME = "checkpoint-oficina";
@@ -156,18 +156,39 @@ public final class CheckpointStore {
 	}
 
 	/**
+	 * Result of reading the screenshots of a page: valid PNGs and per-file errors.
+	 */
+	public record ScreenshotBatch(Map<String, byte[]> screenshots, Map<String, Throwable> errors) {
+	}
+
+	/**
 	 * Reads the PNG screenshot of a checkpoint, if one was saved.
 	 */
 	public Optional<byte[]> readScreenshot(String fullHash) {
 		String hash = validateCommitHash(fullHash);
-		return Optional.ofNullable(readScreenshots(List.of(hash)).get(hash));
+		lock.lock();
+		try {
+			Path dotGit = worldDir.resolve(".git");
+			if (!Files.exists(dotGit, LinkOption.NOFOLLOW_LINKS)) {
+				return Optional.empty();
+			}
+			validateAndSanitizeOwnRepo(dotGit);
+			Path dir = screenshotsDir(dotGit, false);
+			if (!Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
+				return Optional.empty();
+			}
+			return Optional.ofNullable(readScreenshotFile(dir, hash));
+		} finally {
+			lock.unlock();
+		}
 	}
 
 	/**
 	 * Reads the PNG screenshots of several checkpoints, validating the repository
-	 * once for the whole page.
+	 * once for the whole page. Invalid files are reported per hash instead of
+	 * hiding the valid screenshots of the page.
 	 */
-	public Map<String, byte[]> readScreenshots(List<String> fullHashes) {
+	public ScreenshotBatch readScreenshots(List<String> fullHashes) {
 		List<String> hashes = new ArrayList<>();
 		for (String fullHash : fullHashes) {
 			hashes.add(validateCommitHash(fullHash));
@@ -176,21 +197,26 @@ public final class CheckpointStore {
 		try {
 			Path dotGit = worldDir.resolve(".git");
 			if (!Files.exists(dotGit, LinkOption.NOFOLLOW_LINKS)) {
-				return Map.of();
+				return new ScreenshotBatch(Map.of(), Map.of());
 			}
 			validateAndSanitizeOwnRepo(dotGit);
 			Path dir = screenshotsDir(dotGit, false);
 			if (!Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
-				return Map.of();
+				return new ScreenshotBatch(Map.of(), Map.of());
 			}
-			Map<String, byte[]> result = new LinkedHashMap<>();
+			Map<String, byte[]> screenshots = new LinkedHashMap<>();
+			Map<String, Throwable> errors = new LinkedHashMap<>();
 			for (String hash : hashes) {
-				byte[] bytes = readScreenshotFile(dir, hash);
-				if (bytes != null) {
-					result.put(hash, bytes);
+				try {
+					byte[] bytes = readScreenshotFile(dir, hash);
+					if (bytes != null) {
+						screenshots.put(hash, bytes);
+					}
+				} catch (RuntimeException e) {
+					errors.put(hash, e);
 				}
 			}
-			return result;
+			return new ScreenshotBatch(screenshots, errors);
 		} finally {
 			lock.unlock();
 		}

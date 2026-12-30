@@ -118,7 +118,7 @@ comandos `/checkpoint`.
   **fora do conteúdo versionado** — `git add -A` não o vê, então salvar o screenshot não cria
   commit nem muda o hash do checkpoint; a pasta viaja junto com o mundo. O `CheckpointStore`
   valida hash (40/64 hex minúsculo), assinatura PNG (`89 50 4E 47 0D 0A 1A 0A`), cabeçalho
-  IHDR (CRC, bit depth/color type, dimensões até 16 384 e até 33 554 432 pixels), tamanho até
+  IHDR (CRC, bit depth/color type, dimensões até 16 384 e até 16 777 216 pixels), tamanho até
   32 MiB e `IEND` (não valida o conteúdo dos pixels: o decode fica no cliente), recusa
   symlink/arquivo não normal e grava com temporário + `ATOMIC_MOVE` (fallback sem atomic).
   `readScreenshot` falha fechado nos mesmos casos; a proteção de symlink cobre symlink
@@ -137,7 +137,8 @@ comandos `/checkpoint`.
   de render só recebe a miniatura pronta e registra a textura via
   `TextureResources.from2dImage` + `ExternalTextureProvider` (`TextureManager.registerProvider`);
   a miniatura é desenhada com `GuiPipeline.TEXTURED`. A `CheckpointStore.readScreenshots`
-  valida o repositório uma vez para a página inteira. Trocar de página/timeline ou fechar a
+  valida o repositório uma vez para a página inteira e isola erro por arquivo (um PNG inválido
+  não derruba os válidos); falha de carregamento repõe o estado da tela. Trocar de página/timeline ou fechar a
   tela libera as texturas (`TextureManager.release(id)` e depois `TextureResources.close()`,
   porque `ExternalTextureProvider.releaseTexture` é no-op) e invalida leituras antigas por
   token (o worker confere o token antes de cada checkpoint e antes do decode).
