@@ -8,7 +8,6 @@ public final class ScreenshotCaptureState {
 
 	public void begin() {
 		pending = true;
-		ticks = 0;
 	}
 
 	public void clear() {
