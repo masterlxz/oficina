@@ -1020,8 +1020,12 @@ for rel, digest in entries:
     if MODE == "wrong_file_hash" and rel.endswith(".jar"):
         digest = "0" * 64
     lines += ["[[files]]", f'file = "{rel}"', f'hash = "{digest}"']
+    if MODE == "bad_file_format" and rel.endswith(".jar"):
+        lines.append('hash-format = "sha1"')
     if rel.endswith(".pw.toml") and MODE != "no_metafile":
         lines.append("metafile = true")
+    if MODE == "duplicate_file" and rel.endswith(".jar"):
+        lines += ["[[files]]", f'file = "{rel}"', f'hash = "{digest}"']
     lines.append("")
 if MODE == "extra_file":
     lines += ["[[files]]", 'file = "mods/extra.pw.toml"', 'hash = "' + "0" * 64 + '"', "metafile = true", ""]
@@ -1041,7 +1045,7 @@ pack_path.write_text(
 """
 
 
-class BuildTests(ComposeTestCase):
+class BuildTestBase(ComposeTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.write(self.version_dir / "core" / "config" / "base.toml", "x = 1\n")
@@ -1084,6 +1088,7 @@ class BuildTests(ComposeTestCase):
         finally:
             os.chdir(old)
 
+class BuildTests(BuildTestBase):
     def test_build_profile_accepts_relative_packwiz_path(self) -> None:
         self.make_fake_packwiz()
 
@@ -1254,7 +1259,7 @@ class BuildTests(ComposeTestCase):
         self.assertIn("_site", stdout.getvalue())
 
 
-class OwnModJarTests(BuildTests):
+class OwnModJarTests(BuildTestBase):
     def make_own_mod(
         self, mod_id: str, mc_version: str = "26.4.1", version: str = "0.1.0"
     ) -> Path:
@@ -1554,6 +1559,163 @@ class OwnModJarTests(BuildTests):
         msg = str(ctx.exception)
         self.assertIn("checkpoint-0.1.0.jar", msg)
         self.assertIn("hash", msg.lower())
+
+    def assertBuildFailsMode(self, mode: str, expected: list[str]) -> None:
+        self.make_own_mod("checkpoint")
+        jar = self.make_jar(self.root / "build-jars" / "checkpoint-0.1.0.jar")
+        fake = self.make_fake_packwiz(mode=mode)
+        with self.assertRaises(compose.ComposeError) as ctx:
+            compose.build_all(self.root, str(fake), self.root / "_site", {"checkpoint": jar})
+        msg = str(ctx.exception).lower()
+        for item in expected:
+            self.assertIn(item.lower(), msg)
+
+    def test_verify_built_pack_rejects_duplicate_file(self) -> None:
+        self.assertBuildFailsMode("duplicate_file", ["duplicada", "checkpoint-0.1.0.jar"])
+
+    def test_verify_built_pack_rejects_bad_file_format(self) -> None:
+        self.assertBuildFailsMode("bad_file_format", ["hash-format", "checkpoint-0.1.0.jar"])
+
+    def test_own_mod_mods_dir_symlink_broken_fails(self) -> None:
+        os.symlink(self.root / "alvo-inexistente", self.root / "mods")
+        fake = self.make_fake_packwiz()
+        with self.assertRaises(compose.ComposeError) as ctx:
+            compose.build_all(self.root, str(fake), self.root / "_site")
+        self.assertIn("symlink", str(ctx.exception).lower())
+        self.assertFalse((self.root / "_site").exists())
+
+    def test_own_mod_gradle_properties_invalid_fails(self) -> None:
+        mod_dir = self.root / "mods" / "checkpoint"
+        mod_dir.mkdir(parents=True)
+        target = self.root / "fora.properties"
+        self.write(target, "minecraft_version=26.4.1\nmod_version=0.1.0\n")
+        os.symlink(target, mod_dir / "gradle.properties")
+        jar = self.make_jar(self.root / "build-jars" / "checkpoint-0.1.0.jar")
+        fake = self.make_fake_packwiz()
+        with self.assertRaises(compose.ComposeError) as ctx:
+            compose.build_all(
+                self.root, str(fake), self.root / "_site", {"checkpoint": jar}
+            )
+        msg = str(ctx.exception)
+        self.assertIn("symlink", msg.lower())
+        self.assertIn("gradle.properties", msg)
+        (mod_dir / "gradle.properties").unlink()
+        (mod_dir / "gradle.properties").mkdir()
+        with self.assertRaises(compose.ComposeError) as ctx:
+            compose.build_all(
+                self.root, str(fake), self.root / "_site", {"checkpoint": jar}
+            )
+        self.assertIn("regular", str(ctx.exception).lower())
+        (mod_dir / "gradle.properties").rmdir()
+        cases = [
+            ("ausente", "minecraft_version=26.4.1\n", "mod_version"),
+            ("duplicado", "minecraft_version=26.4.1\nmod_version=0.1.0\nmod_version=0.2.0\n", "duplicado"),
+            ("vazio", "minecraft_version=26.4.1\nmod_version=\n", "mod_version"),
+            ("alvo-ausente", "mod_version=0.1.0\n", "minecraft_version"),
+        ]
+        errors: list[str] = []
+        for label, text, expected in cases:
+            with self.subTest(caso=label):
+                (mod_dir / "gradle.properties").write_text(text, encoding="utf-8")
+                try:
+                    compose.build_all(
+                        self.root, str(fake), self.root / "_site", {"checkpoint": jar}
+                    )
+                except compose.ComposeError as exc:
+                    if expected not in str(exc):
+                        errors.append(f"{label}: mensagem sem {expected!r}: {exc}")
+                else:
+                    errors.append(f"{label}: aceitou")
+        self.assertEqual(errors, [])
+
+    def test_own_mod_jar_version_must_match_gradle_properties(self) -> None:
+        self.make_own_mod("checkpoint", version="0.2.0")
+        jar = self.make_jar(self.root / "build-jars" / "checkpoint-0.1.0.jar")
+        fake = self.make_fake_packwiz()
+        with self.assertRaises(compose.ComposeError) as ctx:
+            compose.build_all(
+                self.root, str(fake), self.root / "_site", {"checkpoint": jar}
+            )
+        msg = str(ctx.exception)
+        self.assertIn("versão", msg)
+        self.assertIn("mod_version", msg)
+        self.assertFalse((self.root / "_site").exists())
+
+    def test_own_mod_jars_colliding_destination_fails(self) -> None:
+        self.make_own_mod("a", version="b-1.0.0")
+        self.make_own_mod("a-b", version="1.0.0")
+        jar_a = self.make_jar(
+            self.root / "build-jars" / "a" / "a-b-1.0.0.jar",
+            mod_id="a",
+            version="b-1.0.0",
+        )
+        jar_ab = self.make_jar(
+            self.root / "build-jars" / "a-b" / "a-b-1.0.0.jar",
+            mod_id="a-b",
+            version="1.0.0",
+        )
+        fake = self.make_fake_packwiz()
+        with self.assertRaises(compose.ComposeError) as ctx:
+            compose.build_all(
+                self.root,
+                str(fake),
+                self.root / "_site",
+                {"a": jar_a, "a-b": jar_ab},
+            )
+        msg = str(ctx.exception)
+        self.assertIn("colis", msg.lower())
+        self.assertIn("a-b-1.0.0.jar", msg)
+
+    def test_own_mod_jar_rejects_duplicate_metadata_and_limits(self) -> None:
+        jars = self.root / "jars"
+        payload = json.dumps({"id": "checkpoint", "version": "0.1.0"})
+        errors: list[str] = []
+        duplicate = jars / "dup" / "checkpoint-0.1.0.jar"
+        duplicate.parent.mkdir(parents=True)
+        with zipfile.ZipFile(duplicate, "w") as zf:
+            zf.writestr("fabric.mod.json", payload)
+            zf.writestr("fabric.mod.json", payload)
+        try:
+            compose.validate_own_mod_jar("checkpoint", duplicate)
+        except compose.ComposeError as exc:
+            if "exatamente um" not in str(exc):
+                errors.append(f"duplicado: mensagem: {exc}")
+        else:
+            errors.append("duplicado: aceitou")
+        big = jars / "grande" / "checkpoint-0.1.0.jar"
+        big.parent.mkdir(parents=True)
+        with big.open("wb") as fh:
+            fh.truncate(compose.MAX_MOD_JAR_BYTES + 1)
+        try:
+            compose.validate_own_mod_jar("checkpoint", big)
+        except compose.ComposeError as exc:
+            if "grande" not in str(exc):
+                errors.append(f"grande: mensagem: {exc}")
+        else:
+            errors.append("grande: aceitou")
+        many = jars / "muitas" / "checkpoint-0.1.0.jar"
+        many.parent.mkdir(parents=True)
+        with zipfile.ZipFile(many, "w") as zf:
+            zf.writestr("fabric.mod.json", payload)
+            for index in range(compose.MAX_MOD_JAR_ENTRIES):
+                zf.writestr(f"f{index}.txt", b"")
+        try:
+            compose.validate_own_mod_jar("checkpoint", many)
+        except compose.ComposeError as exc:
+            if "entradas demais" not in str(exc):
+                errors.append(f"muitas: mensagem: {exc}")
+        else:
+            errors.append("muitas: aceitou")
+        self.assertEqual(errors, [])
+
+    def test_validate_all_with_mod_jars_checks_and_requires(self) -> None:
+        self.make_own_mod("checkpoint")
+        jar = self.make_jar(self.root / "build-jars" / "checkpoint-0.1.0.jar")
+        checks = compose.validate_all(self.root, {"checkpoint": jar})
+        self.assertIn("26.4.1/profile:padrao", checks)
+        with self.assertRaises(compose.ComposeError) as ctx:
+            compose.validate_all(self.root)
+        self.assertIn("checkpoint", str(ctx.exception))
 
 
 if __name__ == "__main__":

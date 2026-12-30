@@ -42,6 +42,7 @@ jobs:
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           gradle-version: '9.9.4'
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - name: Test and build the mod
         working-directory: mods/${{ matrix.mod }}
@@ -103,20 +104,34 @@ jobs:
       - name: Montar site (1)
         run: |
           set -euo pipefail
-          checkpoint_jar="$(ls _jars/checkpoint/checkpoint-*.jar)"
-          simplebutbetter_jar="$(ls _jars/simplebutbetter/simplebutbetter-*.jar)"
+          shopt -s nullglob
+          checkpoint_jars=(_jars/checkpoint/checkpoint-*.jar)
+          simplebutbetter_jars=(_jars/simplebutbetter/simplebutbetter-*.jar)
+          if [ "${#checkpoint_jars[@]}" -ne 1 ] || [ "${#simplebutbetter_jars[@]}" -ne 1 ]; then
+            echo "::error::esperado exatamente um jar por mod em _jars"
+            printf 'checkpoint: %s\n' "${checkpoint_jars[@]}"
+            printf 'simplebutbetter: %s\n' "${simplebutbetter_jars[@]}"
+            exit 1
+          fi
           python3 tools/compose.py build-all --packwiz "$(go env GOPATH)/bin/packwiz" --out _site \
-            --mod-jar "checkpoint=$checkpoint_jar" \
-            --mod-jar "simplebutbetter=$simplebutbetter_jar"
+            --mod-jar "checkpoint=${checkpoint_jars[0]}" \
+            --mod-jar "simplebutbetter=${simplebutbetter_jars[0]}"
 
       - name: Montar site (2) para conferir determinismo
         run: |
           set -euo pipefail
-          checkpoint_jar="$(ls _jars/checkpoint/checkpoint-*.jar)"
-          simplebutbetter_jar="$(ls _jars/simplebutbetter/simplebutbetter-*.jar)"
+          shopt -s nullglob
+          checkpoint_jars=(_jars/checkpoint/checkpoint-*.jar)
+          simplebutbetter_jars=(_jars/simplebutbetter/simplebutbetter-*.jar)
+          if [ "${#checkpoint_jars[@]}" -ne 1 ] || [ "${#simplebutbetter_jars[@]}" -ne 1 ]; then
+            echo "::error::esperado exatamente um jar por mod em _jars"
+            printf 'checkpoint: %s\n' "${checkpoint_jars[@]}"
+            printf 'simplebutbetter: %s\n' "${simplebutbetter_jars[@]}"
+            exit 1
+          fi
           python3 tools/compose.py build-all --packwiz "$(go env GOPATH)/bin/packwiz" --out _site2 \
-            --mod-jar "checkpoint=$checkpoint_jar" \
-            --mod-jar "simplebutbetter=$simplebutbetter_jar"
+            --mod-jar "checkpoint=${checkpoint_jars[0]}" \
+            --mod-jar "simplebutbetter=${simplebutbetter_jars[0]}"
 
       - name: Conferir determinismo
         run: diff -ru _site _site2

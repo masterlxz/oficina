@@ -220,7 +220,8 @@ Regras de módulo:
   resource pack e escolher o shader no Iris é manual no jogo. Deixe todos os packs de ajuste
   (Fancy Items+, Fancy Glint+, Isometric Cubic Sun & Moon, Low Fire, Low Shield) acima do
   Faithful, com Fancy Items+ acima de Fancy Glint+.
-- **Montar localmente:** compile os mods próprios (`cd mods/<id> && gradle build`) e rode
+- **Montar localmente:** na raiz do repo, compile os mods próprios (`(cd mods/<id> && gradle build)`)
+  e rode
   `python3 tools/compose.py build-all --packwiz <caminho-do-packwiz> --out _site --mod-jar checkpoint=mods/checkpoint/build/libs/checkpoint-<versao>.jar --mod-jar simplebutbetter=mods/simplebutbetter/build/libs/simplebutbetter-<versao>.jar`
   (Python 3.11+; o CI constrói o packwiz num commit fixado e passa os jars que ele compilou).
 - **Testes:** rodam no CI (`Pack`, job `test`) e localmente com

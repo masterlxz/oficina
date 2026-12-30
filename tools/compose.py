@@ -1,7 +1,9 @@
 """Monta o pack do oficina a partir dos módulos e roda `packwiz refresh`.
 
-Uso (da raiz do repo):
-    python3 tools/compose.py build-all --packwiz <binario> --out _site
+Uso (da raiz do repo, passando um `--mod-jar` para cada pasta `mods/<id>/`):
+    python3 tools/compose.py build-all --packwiz <binario> --out _site \\
+        --mod-jar checkpoint=mods/checkpoint/build/libs/checkpoint-<versao>.jar \\
+        --mod-jar simplebutbetter=mods/simplebutbetter/build/libs/simplebutbetter-<versao>.jar
 
 Regras de módulo (ver project/SPEC.md e project/adr/0001):
 - `versions/<mc>/core/` é sempre incluído; `modules/<id>/` só com `mods/`, `config/`,
@@ -53,6 +55,8 @@ ALLOWED_UPDATE_KEYS = frozenset({"modrinth"})
 ALLOWED_MODRINTH_KEYS = frozenset({"mod-id", "version"})
 OUT_MARKER = ".oficina-site"
 MOD_VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")
+MAX_MOD_JAR_BYTES = 4 * 1024 * 1024
+MAX_MOD_JAR_ENTRIES = 4096
 MAX_MOD_METADATA_BYTES = 1024 * 1024
 
 
@@ -525,10 +529,10 @@ def _discover_profiles(version_dir: Path) -> list[Path]:
 
 def _discover_own_mods(repo_root: Path) -> dict[str, Path]:
     mods_dir = repo_root / "mods"
-    if not mods_dir.exists():
-        return {}
     if mods_dir.is_symlink():
         raise ComposeError(f"symlink não permitido em {mods_dir}")
+    if not mods_dir.exists():
+        return {}
     if not mods_dir.is_dir():
         raise ComposeError(f"mods não é diretório: {mods_dir}")
     own_dirs: dict[str, Path] = {}
@@ -544,6 +548,14 @@ def _discover_own_mods(repo_root: Path) -> dict[str, Path]:
 
 
 def _read_gradle_property(path: Path, key: str) -> str:
+    try:
+        st_mode = path.lstat().st_mode
+    except OSError as exc:
+        raise ComposeError(f"não consegui ler {path}: {exc}") from exc
+    if stat.S_ISLNK(st_mode):
+        raise ComposeError(f"symlink não permitido em {path}")
+    if not stat.S_ISREG(st_mode):
+        raise ComposeError(f"{path} não é arquivo regular")
     try:
         text = path.read_text(encoding="utf-8")
     except UnicodeDecodeError as exc:
@@ -565,19 +577,25 @@ def _read_gradle_property(path: Path, key: str) -> str:
     return values[0]
 
 
-def validate_own_mod_jar(mod_id: str, jar_path: Path) -> str:
+def validate_own_mod_jar(
+    mod_id: str,
+    jar_path: Path,
+    expected_version: str | None = None,
+) -> str:
     """Valida o jar próprio e devolve o filename dele no pack."""
     if not MODULE_ID_RE.fullmatch(mod_id):
         raise ComposeError(f"id de mod inválido: {mod_id!r}")
     path = Path(jar_path)
     try:
-        mode = path.lstat().st_mode
+        st = path.lstat()
     except OSError as exc:
         raise ComposeError(f"jar próprio não encontrado: {path}") from exc
-    if stat.S_ISLNK(mode):
+    if stat.S_ISLNK(st.st_mode):
         raise ComposeError(f"symlink não permitido como jar próprio: {path}")
-    if not stat.S_ISREG(mode):
+    if not stat.S_ISREG(st.st_mode):
         raise ComposeError(f"jar próprio não é arquivo regular: {path}")
+    if st.st_size > MAX_MOD_JAR_BYTES:
+        raise ComposeError(f"jar próprio grande demais em {path}")
     name = path.name
     if "/" in name or "\\" in name or _has_space_or_control(name):
         raise ComposeError(f"nome de jar próprio inválido: {path}")
@@ -585,10 +603,15 @@ def validate_own_mod_jar(mod_id: str, jar_path: Path) -> str:
         raise ComposeError(f"jar próprio precisa terminar em .jar: {path}")
     try:
         with zipfile.ZipFile(path) as zf:
-            try:
-                info = zf.getinfo("fabric.mod.json")
-            except KeyError as exc:
-                raise ComposeError(f"jar próprio sem fabric.mod.json: {path}") from exc
+            infos = zf.infolist()
+            if len(infos) > MAX_MOD_JAR_ENTRIES:
+                raise ComposeError(f"jar próprio tem entradas demais em {path}")
+            meta_infos = [info for info in infos if info.filename == "fabric.mod.json"]
+            if len(meta_infos) != 1:
+                raise ComposeError(
+                    f"jar próprio precisa ter exatamente um fabric.mod.json: {path}"
+                )
+            info = meta_infos[0]
             if info.file_size > MAX_MOD_METADATA_BYTES:
                 raise ComposeError(f"fabric.mod.json grande demais em {path}")
             with zf.open(info) as fh:
@@ -597,7 +620,14 @@ def validate_own_mod_jar(mod_id: str, jar_path: Path) -> str:
                 raise ComposeError(f"fabric.mod.json grande demais em {path}")
     except ComposeError:
         raise
-    except (zipfile.BadZipFile, OSError, RuntimeError, EOFError) as exc:
+    except (
+        zipfile.BadZipFile,
+        OSError,
+        RuntimeError,
+        EOFError,
+        NotImplementedError,
+        ValueError,
+    ) as exc:
         raise ComposeError(f"jar próprio não é um zip válido: {path}") from exc
     try:
         metadata = json.loads(raw.decode("utf-8"))
@@ -614,6 +644,11 @@ def validate_own_mod_jar(mod_id: str, jar_path: Path) -> str:
     version = metadata.get("version")
     if not isinstance(version, str) or not MOD_VERSION_RE.fullmatch(version):
         raise ComposeError(f"versão inválida em fabric.mod.json de {path}: {version!r}")
+    if expected_version is not None and version != expected_version:
+        raise ComposeError(
+            f"versão do fabric.mod.json ({version!r}) não bate com mod_version "
+            f"({expected_version!r}) em {path}"
+        )
     expected = f"{mod_id}-{version}.jar"
     if name != expected:
         raise ComposeError(f"nome do jar próprio precisa ser {expected}: {path}")
@@ -653,7 +688,8 @@ def _validated_own_mods(
     for mod_id in sorted(own_dirs):
         gradle = own_dirs[mod_id] / "gradle.properties"
         mc_version = _read_gradle_property(gradle, "minecraft_version")
-        filename = validate_own_mod_jar(mod_id, provided[mod_id])
+        mod_version = _read_gradle_property(gradle, "mod_version")
+        filename = validate_own_mod_jar(mod_id, provided[mod_id], expected_version=mod_version)
         if mc_version not in version_names:
             raise ComposeError(
                 f"mod {mod_id} tem alvo {mc_version} e não existe versions/{mc_version}"
@@ -709,6 +745,14 @@ def check_out_dir(repo_root: Path, out_root: Path) -> Path:
     return resolved
 
 
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _verify_built_pack(out_dir: Path, files: dict[str, Path]) -> None:
     index_path = out_dir / "index.toml"
     pack_path = out_dir / "pack.toml"
@@ -720,6 +764,8 @@ def _verify_built_pack(out_dir: Path, files: dict[str, Path]) -> None:
     for entry in entries:
         if not isinstance(entry, dict) or not isinstance(entry.get("file"), str):
             raise ComposeError(f"entrada inválida em index.toml de {out_dir}")
+        if entry["file"] in indexed:
+            raise ComposeError(f"entrada duplicada {entry['file']} em index.toml de {out_dir}")
         indexed[entry["file"]] = entry
     expected = set(files)
     if set(indexed) != expected:
@@ -737,7 +783,7 @@ def _verify_built_pack(out_dir: Path, files: dict[str, Path]) -> None:
             raise ComposeError(f"hash-format não suportado em {rel} de {out_dir}: {hash_format!r}")
         digest = entry.get("hash")
         try:
-            file_digest = hashlib.sha256((out_dir / rel).read_bytes()).hexdigest()
+            file_digest = _sha256_file(out_dir / rel)
         except OSError as exc:
             raise ComposeError(f"não consegui ler {rel} gerado em {out_dir}: {exc}") from exc
         if not isinstance(digest, str) or digest.lower() != file_digest:

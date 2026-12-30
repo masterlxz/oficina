@@ -40,8 +40,9 @@ abertura; pedidos de mudança são feitos pelo chat e viram edições no reposit
    0006; sem quebrar bancada, some quando travado, tooltips literais em inglês, sem keybind/
    config/mensagens). O workflow `Pack` compila os dois mods, publica os artefatos
    (`checkpoint-jar`, `simplebutbetter-jar`) e passa `--mod-jar <id>=<caminho>` ao compositor,
-   que valida o jar (`zip`, `fabric.mod.json` com `id` igual à pasta, nome
-   `<id>-<versao>.jar`, hash conferido) e o inclui como arquivo solto `mods/<id>-<versao>.jar`
+   que valida o jar (`zip`, `fabric.mod.json` com `id` igual à pasta e `version` igual a
+   `mod_version` de `gradle.properties`, nome `<id>-<versao>.jar`, teto de tamanho/entradas,
+   hash conferido) e o inclui como arquivo solto `mods/<id>-<versao>.jar`
    no pack, só na versão cujo `minecraft_version` de `mods/<id>/gradle.properties` casa. O jar
    não é rastreado no repo; o Prism o baixa junto dos mods de terceiros, e o jar do servidor
    dedicado continua disponível no Pages/artefato.

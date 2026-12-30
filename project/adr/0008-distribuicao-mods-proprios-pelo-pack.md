@@ -24,12 +24,16 @@ relativo ao `index.toml` (`metadata/IndexFile.kt:35-60`, `target/path/HttpUrlPat
 
 - `tools/compose.py` aceita `--mod-jar <id>=<caminho>` (repetível). Cada pasta `mods/<id>/` do
   repositório exige seu jar em `build-all` (id desconhecido, repetido ou jar faltando falha).
-- O jar é validado: arquivo regular (não symlink), lido com `zipfile` só para
-  `fabric.mod.json` (teto de 1 MiB), `id` igual à pasta, `version` sem espaço/controle/
-  separador, nome exatamente `<id>-<version>.jar`; nenhuma entrada do zip vira caminho de
-  destino. O alvo é o `minecraft_version` de `mods/<id>/gradle.properties`; o jar só entra em
-  `versions/<mc>` que casa, e alvo sem `versions/<mc>` falha (outra versão publicada fica sem o
-  jar; portar o mod para outra versão continua exigindo projeto/pasta por versão).
+- O jar é validado: arquivo regular (não symlink), no máximo 4 MiB e 4096 entradas (jars
+  medidos no CI: `checkpoint-0.1.0.jar` 63.816 bytes/31 entradas e `simplebutbetter-0.1.0.jar`
+  22.738 bytes/24 entradas), lido com `zipfile` só para `fabric.mod.json` (exatamente uma
+  entrada, teto de 1 MiB), `id` igual à pasta, `version` sem espaço/controle/separador e igual
+  a `mod_version` de `mods/<id>/gradle.properties`, nome exatamente `<id>-<version>.jar`;
+  nenhuma entrada do zip vira caminho de destino. `gradle.properties` também precisa ser
+  arquivo regular (não symlink). O alvo é o `minecraft_version` de
+  `mods/<id>/gradle.properties`; o jar só entra em `versions/<mc>` que casa, e alvo sem
+  `versions/<mc>` falha (outra versão publicada fica sem o jar; portar o mod para outra versão
+  continua exigindo projeto/pasta por versão).
 - O jar entra no pack gerado como arquivo solto `mods/<id>-<versão>.jar`, sem `.pw.toml`;
   `packwiz refresh` o indexa com sha256 sem `metafile` e o Pages o serve junto do `pack.toml`.
   Colisões de destino entram na mesma checagem normalizada (NFC/casefold) contra metadados,
@@ -40,9 +44,12 @@ relativo ao `index.toml` (`metadata/IndexFile.kt:35-60`, `target/path/HttpUrlPat
   `rules/branches/main`/`protection` 404). Os artefatos `checkpoint-jar` e
   `simplebutbetter-jar` continuam publicados pelo `Pack` para o servidor/instalação manual.
   Permissões por job continuam só leitura no build/teste; `pages: write`/`id-token: write`
-  ficam só no job `deploy`, que só roda na `main` fora de PR.
+  ficam só no job `deploy`, que só roda na `main` fora de PR. O cache do Gradle fica
+  `cache-read-only` em PR (defesa em profundidade para build não confiável) e os passos de
+  montagem exigem exatamente um jar por mod em `_jars/`.
 - `_verify_built_pack` também confere o hash sha256 de cada arquivo do `index.toml` contra o
-  arquivo gerado; nenhum `.jar` é rastreado no repositório (o check do `Pack` permanece).
+  arquivo gerado (em blocos), rejeita entrada duplicada e `hash-format` diferente de sha256;
+  nenhum `.jar` é rastreado no repositório (o check do `Pack` permanece).
 
 ## Alternativas descartadas
 
