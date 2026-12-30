@@ -48,7 +48,7 @@ public final class TimelineUiState {
 		page = TimelineLayout.clampPage(page, checkpointCount);
 		if (selected >= checkpointCount) {
 			selected = -1;
-			if (confirm == Confirm.RESTORE || confirm == Confirm.DELETE) {
+			if (confirm == Confirm.RESTORE) {
 				confirm = Confirm.NONE;
 			}
 		}
