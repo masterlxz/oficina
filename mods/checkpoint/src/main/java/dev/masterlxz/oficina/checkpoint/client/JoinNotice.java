@@ -9,7 +9,7 @@ public final class JoinNotice {
 	private String message;
 
 	public void arm(Path worldDir, String message) {
-		this.worldDir = worldDir == null ? null : worldDir.toAbsolutePath().normalize();
+		this.worldDir = worldDir == null ? null : worldDir.toAbsolutePath();
 		this.message = message;
 	}
 
