@@ -127,7 +127,7 @@ public final class TimelineUiState {
 	}
 
 	public boolean canSwitch() {
-		return !viewingMain() && confirm == Confirm.NONE;
+		return !viewingMain();
 	}
 
 	public boolean canRename() {
