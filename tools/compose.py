@@ -12,7 +12,9 @@ Regras de módulo (ver project/SPEC.md e project/adr/0001):
   para `.jar`; `resourcepacks`/`shaderpacks` para `.zip`); `shaderpacks/` só aceita metadados.
   `[option]` é proibido; URL só `https` em `cdn.modrinth.com`; hash sha1/sha256/sha512 válido;
   `update.modrinth` obrigatório e nada de CurseForge.
-- .pw.toml fora dessas pastas e .jar fora de metadado são recusados.
+- .pw.toml fora dessas pastas e .jar fora de metadado são recusados. A URL precisa terminar
+  na extensão da pasta (.jar em mods/, .zip em resourcepacks/shaderpacks) e o destino
+  (pasta/filename) não pode colidir, ignorando caixa/Unicode, com arquivo ou pasta solta.
 - Depois do `packwiz refresh`, o pack gerado é conferido contra o composto (índice e hash).
 """
 
@@ -28,6 +30,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+import unicodedata
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -111,6 +114,10 @@ def load_profile(profile_path: Path, available_modules: set[str]) -> list[str]:
     return selected
 
 
+def _fold_path(text: str) -> str:
+    return unicodedata.normalize("NFC", text).casefold()
+
+
 def validate_mod_toml(meta_path: Path, folder: str = "mods") -> tuple[str, str]:
     """Valida um .pw.toml de mods/, resourcepacks/ ou shaderpacks/ e devolve (filename, mod-id)."""
     if folder not in METADATA_EXTENSIONS:
@@ -176,7 +183,7 @@ def validate_mod_toml(meta_path: Path, folder: str = "mods") -> tuple[str, str]:
         raise ComposeError(f"download.url sem caminho em {meta_path}")
     if parts.query or parts.fragment:
         raise ComposeError(f"download.url com query/fragment em {meta_path}")
-    if not parts.path.endswith(expected_ext):
+    if not parts.path.lower().endswith(expected_ext):
         raise ComposeError(
             f"download.url precisa terminar em {expected_ext} em {meta_path}: {url!r}"
         )
@@ -324,6 +331,16 @@ def _compose_selection(version_dir: Path, selected: list[str]) -> dict[str, Path
             raise ComposeError(f"módulo sem diretório: modules/{module_id}")
         add_tree(module_dir, f"modules/{module_id}")
 
+    mapping_norm: dict[str, tuple[str, str]] = {}
+    for rel in sorted(mapping):
+        key = _fold_path(rel)
+        if key in mapping_norm:
+            _, other_origin = mapping_norm[key]
+            raise ComposeError(
+                f"colisão de caminho (caixa/Unicode) {rel}: {other_origin} x {origins[rel]}"
+            )
+        mapping_norm[key] = (rel, origins[rel])
+
     dest_origins: dict[str, str] = {}
     mod_origins: dict[str, str] = {}
     for rel in sorted(mapping):
@@ -347,21 +364,24 @@ def _compose_selection(version_dir: Path, selected: list[str]) -> dict[str, Path
                 )
             mod_origins[mod_id] = origin
             target = f"{folder}/{filename}"
-            if target in dest_origins:
+            target_norm = _fold_path(target)
+            if target_norm in dest_origins:
                 raise ComposeError(
-                    f"arquivo {target} repetido: {dest_origins[target]} x {origin}"
+                    f"arquivo {target} repetido: {dest_origins[target_norm]} x {origin}"
                 )
-            if target in mapping:
+            if target_norm in mapping_norm:
+                _, other_origin = mapping_norm[target_norm]
                 raise ComposeError(
-                    f"colisão de destino {target}: {origins[target]} x {origin}"
+                    f"colisão de destino {target}: {other_origin} x {origin}"
                 )
-            prefix = target + "/"
-            for other_rel in sorted(mapping):
-                if other_rel.startswith(prefix):
+            prefix = target_norm + "/"
+            for other_key in sorted(mapping_norm):
+                if other_key.startswith(prefix):
+                    _, other_origin = mapping_norm[other_key]
                     raise ComposeError(
-                        f"colisão de destino {target}: {origins[other_rel]} x {origin}"
+                        f"colisão de destino {target}: {other_origin} x {origin}"
                     )
-            dest_origins[target] = origin
+            dest_origins[target_norm] = origin
         elif folder in {"mods", "shaderpacks"}:
             raise ComposeError(f"arquivo em {folder}/ precisa ser .pw.toml: {origin}")
         elif name.endswith(".jar"):

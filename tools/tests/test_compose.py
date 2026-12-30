@@ -665,6 +665,92 @@ class ModuleTreeExtraTests(ComposeTestCase):
             compose.validate_mod_toml(meta, "config")
         self.assertIn("config", str(ctx.exception))
 
+    def test_resourcepack_url_extension_is_case_insensitive(self) -> None:
+        self.make_module(
+            "visual",
+            {
+                "resourcepacks/pack.pw.toml": mod_toml(
+                    filename="pack.zip",
+                    mod_id="pack",
+                    url="https://cdn.modrinth.com/data/abc/versions/xyz/Pack.ZIP",
+                )
+            },
+        )
+        self.write_profile(["visual"])
+        files = compose.compose_files(self.version_dir, "padrao")
+        self.assertIn("resourcepacks/pack.pw.toml", files)
+
+    def test_shaderpack_url_extension_must_match_folder(self) -> None:
+        self.make_module(
+            "visual",
+            {
+                "shaderpacks/shader.pw.toml": mod_toml(
+                    filename="shader.zip",
+                    url="https://cdn.modrinth.com/data/abc/versions/xyz/mod.jar",
+                )
+            },
+        )
+        self.write_profile(["visual"])
+        msg = self.assertComposeError()
+        self.assertIn(".zip", msg)
+        self.assertIn("download.url", msg)
+
+    def test_resourcepack_metadata_cannot_shadow_loose_file_other_module(self) -> None:
+        self.write(self.version_dir / "core" / "resourcepacks" / "pack.zip", "local")
+        self.make_module(
+            "visual",
+            {
+                "resourcepacks/pack.pw.toml": mod_toml(
+                    name="Pack",
+                    filename="pack.zip",
+                    mod_id="pack",
+                    url="https://cdn.modrinth.com/data/abc/versions/xyz/pack.zip",
+                )
+            },
+        )
+        self.write_profile(["visual"])
+        msg = self.assertComposeError()
+        self.assertIn("resourcepacks/pack.zip", msg)
+
+    def test_resourcepack_metadata_cannot_shadow_loose_file_different_case(self) -> None:
+        self.make_module(
+            "visual",
+            {
+                "resourcepacks/Pack.zip": "local",
+                "resourcepacks/pack.pw.toml": mod_toml(
+                    name="Pack",
+                    filename="pack.zip",
+                    mod_id="pack",
+                    url="https://cdn.modrinth.com/data/abc/versions/xyz/pack.zip",
+                ),
+            },
+        )
+        self.write_profile(["visual"])
+        msg = self.assertComposeError()
+        self.assertIn("pack.zip", msg)
+
+    def test_same_filename_different_case_in_same_folder_fails(self) -> None:
+        self.make_module(
+            "visual",
+            {
+                "resourcepacks/a.pw.toml": mod_toml(
+                    name="A",
+                    filename="Pack.zip",
+                    mod_id="a",
+                    url="https://cdn.modrinth.com/data/abc/versions/xyz/a.zip",
+                ),
+                "resourcepacks/b.pw.toml": mod_toml(
+                    name="B",
+                    filename="pack.zip",
+                    mod_id="b",
+                    url="https://cdn.modrinth.com/data/abc/versions/xyz/b.zip",
+                ),
+            },
+        )
+        self.write_profile(["visual"])
+        msg = self.assertComposeError()
+        self.assertIn("pack.zip", msg.lower())
+
     def test_jar_in_config_fails(self) -> None:
         self.make_module("performance", {"config/foo.jar": "fake"})
         self.write_profile(["performance"])

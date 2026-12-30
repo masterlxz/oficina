@@ -19,10 +19,12 @@ arquivos nas pastas do jogo — ele não ativa resource packs nem escolhe shader
 - `tools/compose.py` aceita `shaderpacks/` como pasta de módulo; `.pw.toml` é permitido no
   nível raiz de `mods/`, `resourcepacks/` e `shaderpacks/`.
 - A extensão do binário depende da pasta: `mods` → `.jar`; `resourcepacks`/`shaderpacks` →
-  `.zip`. Continuam as validações: https em `cdn.modrinth.com`, hash sha1/sha256/sha512,
-  `update.modrinth`, sem `[option]`, sem colisão de id nem de arquivo. `shaderpacks/` só aceita
-  metadados (`.pw.toml`); `resourcepacks/` continua aceitando arquivos soltos (resource pack
-  nosso como pasta, P-04).
+  `.zip`, e a URL também precisa terminar nessa extensão (caixa indiferente na URL).
+  Continuam as validações: https em `cdn.modrinth.com`, hash sha1/sha256/sha512,
+  `update.modrinth`, sem `[option]`, sem colisão de id. O destino `pasta/filename` do metadado
+  não pode coincidir (ignorando caixa/Unicode NFC) com outro metadado da pasta nem com arquivo
+  ou pasta solta do mesmo módulo/core. `shaderpacks/` só aceita metadados (`.pw.toml`);
+  `resourcepacks/` continua aceitando arquivos soltos (resource pack nosso como pasta, P-04).
 - `versions/26.4.1/modules/visual/`: `mods/` Iris e LambDynamicLights; `resourcepacks/`
   Faithful 64x, Isometric Cubic Sun & Moon, Low Fire, Low Shield, Fancy Items+ e Fancy Glint+;
   `shaderpacks/` TrueLightFX Lite. Os nomes locais foram sanitizados (sem espaço) mantendo
