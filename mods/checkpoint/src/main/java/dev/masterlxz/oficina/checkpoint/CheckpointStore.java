@@ -57,7 +57,7 @@ public final class CheckpointStore {
 	private static final String META_DIR_NAME = "checkpoint-meta";
 	private static final String TIMELINE_META_FILE = "timelines";
 	private static final String SCREENSHOTS_DIR_NAME = "screenshots";
-	private static final Pattern COMMIT_HASH_PATTERN = Pattern.compile("[0-9a-f]{40}|[0-9a-f]{64}");
+	private static final Pattern COMMIT_HASH_PATTERN = Pattern.compile("[0-9a-fA-F]{40}|[0-9a-fA-F]{64}");
 	private static final byte[] PNG_SIGNATURE = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
 	private static final int MAX_TIMELINE_META_BYTES = 1_048_576;
 	private static final Pattern TIMELINE_ID_PATTERN = Pattern.compile("t[1-9][0-9]{0,8}");
