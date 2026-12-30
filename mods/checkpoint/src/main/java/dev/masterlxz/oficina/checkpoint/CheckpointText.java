@@ -204,7 +204,7 @@ public final class CheckpointText {
 	}
 
 	public static String restoreResult(String checkpointName, RestoreResult restored) {
-		String shownName = truncate(checkpointName == null ? "" : checkpointName, 60);
+		String shownName = truncate(checkpointName == null ? "" : checkpointName, 61);
 		if (restored.alreadyAtTarget()) {
 			return "The world is at checkpoint \"" + shownName + "\".";
 		}
