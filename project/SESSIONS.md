@@ -2,6 +2,64 @@
 
 > Mais recente no topo.
 
+### 2026-12-29 — Sessão 12 (módulo `visual`: texturas, resource packs e shader leve; metadados de resourcepack/shaderpack)
+
+- **Pedido**: o dono quis o lado visual do pack para o notebook (que roda ~120 fps, pode baixar
+  um pouco): Faithful 64x, sol e lua 3D quadrados, encantamentos mais visíveis (contorno/ícone no
+  nome), fogo e escudo mais baixos, shader leve só para iluminar um pouco mais e tocha brilhando
+  na mão. Escolheu um shader só e o mais leve; "os dois" era sobre contorno/nome (ícone), não os
+  dois shaders.
+- **Decisão (ADR 0007)**: `tools/compose.py` aceita `shaderpacks/` como pasta de módulo e
+  `.pw.toml` no nível raiz de `mods/`, `resourcepacks/` e `shaderpacks/` (`mods` → `.jar`;
+  `resourcepacks`/`shaderpacks` → `.zip`; `shaderpacks/` só metadados; `resourcepacks/` aceita
+  arquivos soltos). A URL precisa terminar na extensão da pasta (caixa indiferente na URL);
+  qualquer colisão de caminho (inclusive destino de metadado), ignorando caixa/Unicode NFC
+  (NFC + casefold), contra metadado/arquivo/pasta solta ou arquivo x pasta falha. Módulo
+  `versions/26.4.1/modules/visual/`: mods **Iris** `1.12.5+26.4.1-fabric` e
+  **LambDynamicLights** `4.14.1+26.4`; resource packs **Faithful 64x**, **Isometric Cubic Sun &
+  Moon**, **Low Fire**, **Low Shield**, **Fancy Items+** e **Fancy Glint+**; shader pack
+  **TrueLightFX Lite** `v5.7`. Não achei pack 26.4.1 com ícone no nome do item; ficou o contorno
+  dos Fancy. Like/sem cópia de terceiros: tudo referenciado no Modrinth; nomes locais sanitizados
+  sem espaço. O Iris exige Sodium (`sodium >=0.9.3-`), então `sodium.pw.toml` subiu de
+  `modules/performance/` para `core/` (regra de independência entre módulos). Perfil `padrao` =
+  `performance` + `qol` + `visual`. Sem configs automáticas: ativação e ordem dos resource packs
+  (Fancy Items+ > Fancy Glint+ > Isometric Cubic Sun & Moon > Low Fire > Low Shield > Faithful
+  64x) e seleção do shader no Iris são manuais no jogo (README).
+- **Feito**: `tools/compose.py` (metadados por pasta, extensão de URL, colisão normalizada por
+  NFC/casefold e ancestral de diretório), `tools/tests/test_compose.py` (97 testes no `Pack`,
+  cobrindo resourcepacks/shaderpacks, URL/extensão, colisões de caixa/Unicode, destino/solto/
+  pasta, cross-módulo/core e caso negativo de irmão), 9 `.pw.toml` do módulo `visual`, perfil
+  `padrao`, ADR 0007, ADR 0001 (`shaderpacks/`), README, SPEC, OVERVIEW, INDEX e PENDING (P-14
+  novo; P-04 ajustado para o módulo visual só referenciar terceiros).
+- **Testes/CI**: `db85e5d` (runs `Pack` 52656691821, `Mod` 52656691674, `CI Private Files`
+  52656691648), `671a60a` (52657629529/52657629528/52657629580), `0aeb7af`
+  (52658267013/52658266984/52658266863), `689460f` (52658735129/52658735124/52658735168),
+  `51795dc` (52659174862/52659174935/52659174923) e `8c7a59a`
+  (52659684857/52659685014/52659684850) verdes. Os 3 testes do compositor novos nasceram
+  caracterização/verdes; a prova de que fixam o comportamento são as mutações abaixo.
+- **Revisões**: `adversarial-reviewer` em `db85e5d` (`/tmp/opencode/oficina-visual/relatorio-adversarial.md`)
+  apontou 2 importantes (Sodium em `performance` quebrando independência do `visual`; ordem dos
+  packs incompleta) e sugestões (ADR/metafile, registro P-14/OVERVIEW/INDEX/P-04, créditos de
+  licença, colisão por pasta/mensagens, testes); `security-auditor` em `db85e5d`
+  (`/tmp/opencode/oficina-visual/relatorio-security.md`) apontou 2 baixos (colisão de `filename`
+  com solto em `resourcepacks/`; URL sem extensão da pasta). Deltas revisados e fechados:
+  `relatorio-adversarial-delta.md`/`relatorio-security-delta.md` (671a60a), `-delta2`/`-delta3`
+  (0aeb7af: OVERVIEW, casefold/NFC, URL maiúscula, docs), `-delta3`/`-delta4` (689460f: NFC/NFD
+  e arquivo x pasta), `-delta4`/`-delta5` (51795dc: prefixo por ancestral em vez de adjacência e
+  mensagem/docstring) e `-delta5` (51795dc, sem achado; sugestão de asserção de caixa/irmão
+  aplicada em `8c7a59a`). Sem crítico/alto/médio/baixo aberto.
+- **Mutações**: 3 em 3 PRs rascunho `mut/12-m01`..`mut/12-m03` (#108-#110, base
+  `feat/visual-texturas`, derrubadas com os nomes previstos): `12-m01` (`_fold_path` vira
+  identidade) derrubou 6 testes de caixa/Unicode (`run` 52659749682); `12-m02` (desliga a
+  extensão da URL) derrubou 3 testes de URL (`52659772039`); `12-m03` (desliga a checagem de
+  ancestral) derrubou 4 testes arquivo x pasta (`52659791113`). O `ci-falhas.sh` não reconhece o
+  formato `unittest` (saiu 3): nomes lidos do log do job `Testes do compositor`. PRs fechados e
+  branches apagadas por `fechar-mutacoes.sh`.
+- **Não verificado**: P-14 no Prism 26.4.1 (baixar os zips pelo `packwiz-installer`, ativar e
+  ordenar os resource packs, selecionar TrueLightFX Lite no Iris, FPS com 64x/shader, luz da
+  tocha na mão, se o Faithful sobrescreve algum ajuste); P-04 (resource pack nosso como pasta);
+  ícone no nome do item (nenhum pack 26.4.1 encontrado).
+
 ### 2026-12-29 — Sessão 11 (estrutura multi-versão: teste de coexistência, receita no README e alvo dos mods em `gradle.properties`)
 
 - **Pedido**: o dono quer o repo estruturalmente pronto para receber outras versões do Minecraft
