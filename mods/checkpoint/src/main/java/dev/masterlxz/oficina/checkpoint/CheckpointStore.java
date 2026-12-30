@@ -385,7 +385,7 @@ public final class CheckpointStore {
 			SideTimeline chosen = findSideTimeline(sides, query);
 			String normalized = cleanName.toLowerCase(Locale.ROOT);
 			for (SideTimeline side : sides) {
-				if (!side.id().equals(chosen.id()) && side.name().toLowerCase(Locale.ROOT).equals(normalized)) {
+				if (!side.id().equals(chosen.id()) && side.name().equals(cleanName)) {
 					throw new IllegalArgumentException("There is already a timeline named \"" + side.name() + "\".");
 				}
 			}
