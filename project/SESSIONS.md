@@ -18,17 +18,42 @@
   em `simplebutbetter.mixins.json`), `SimpleButBetterClient` com estado por tela
   (`WeakHashMap`), três botões em coluna `left+250` y 6/28/50, ciclo de modo, tooltips literais
   em inglês, `ScreenEvents.afterTick`/`remove`, `updateButtons`/`cycleMode`/`toggleAuto`/`tick`
-  package-private testáveis; testes novos `TradeTargetTest` (12), `AutoRerollTest` (8),
-  `SimpleButBetterClientTest` ampliado, `MixinTargetsTest` + `selectedOfferIndex`/
-  `hasSelectedTrade`.
+  package-private testáveis; testes novos `TradeTargetTest` (13), `AutoRerollTest` (9),
+  `SimpleButBetterClientTest` (22), `MixinTargetsTest` +1 (3) — 84 testes no job
+  `simplebutbetter`. ADR 0006, README, INDEX, SPEC, OVERVIEW, P-13.
 - **Testes/CI**: rodada vermelha em `b3d4932` (run `Mod` `52638237279`): 78 testes, 18 falhas de
   asserção — 11 diretas de `TradeTargetTest` (4) e `AutoRerollTest` (7), mais 7 de
   `SimpleButBetterClientTest` que falharam **indiretamente** porque o cliente já tinha o código
   final e chamava o esqueleto de `AutoReroll`/`TradeTarget` (não provam o cliente pela rodada
-  vermelha; a prova do cliente é a tabela de mutações). `eab4d96` implementou
-  `TradeTarget`/`AutoReroll` (run `Mod` `52638457573` verde), `4f1079a` ampliou casos e tooltips
-  (run `Mod` `52638652998` verde), `f836b5d` atualizou ADR 0006/registros (run `Mod`
-  `52638852695` verde, 80 testes) e depois vieram reforços de teste/docs da revisão.
+  vermelha; a prova do cliente é a tabela de mutações e a leitura). `eab4d96` implementou
+  `TradeTarget`/`AutoReroll` (run `Mod` `52638457573` verde), `4f1079a` ampliou casos/tooltip
+  (52638652998 verde), `f836b5d` atualizou ADR/registros (52638852695 verde, 80 testes),
+  `10d53e0` aplicou reforços de teste/docs da revisão (run `Mod` `52640778226` verde, 84 testes).
+- **Revisões**: `adversarial-reviewer` do delta (`f836b5d`;
+  `/tmp/opencode/oficina-sbb-tests/relatorio-adversarial-auto.md`) apontou 3 importantes: teste
+  de alvo selecionado era falso verde (corrigido em `26fd697`, ofertas distintas e `matches`
+  por oferta, prova que pega `offers.get(0)`); rodada vermelha não cobre cliente/mixin (escopo
+  corrigido aqui; cliente provado por mutações, entrypoints/eventos só por leitura/Prism); docs
+  defasados/ADR adiantando mutações (README/INDEX/SPEC/OVERVIEW/ADR 0006 corrigidos em
+  `10d53e0`). Sugestões aplicadas: tooltip exato capturado por botão com `MockedStatic`
+  (`Tooltip.create`), `matches(null)`/campos não-estáticos no `MixinTargetsTest`, teste de
+  `tick(null)`; `AutoReroll.start` com estado anterior e a string das anotações `@Accessor`
+  ficam como limite declarado (`MixinTargetsTest` só confere campos reais). `security-auditor` do
+  delta (`/tmp/opencode/oficina-sbb-tests/relatorio-security-auto.md`): sem crítico/alto/médio;
+  observação de listeners no resize foi conferida na fonte da Fabric API (`ScreenMixin.java`
+  `beforeInit` recria todos os eventos, `resize` inclusive — não acumula; falso positivo);
+  recusa silenciosa do servidor documentada em ADR 0006/P-13; frase de mutações fechada aqui.
+- **Mutações**: 35 em 35 PRs rascunho `mut/10-m01`..`mut/10-m35` (#68–#102, base
+  `feat/simplebutbetter-auto-reroll`), todas derrubadas; 34 bateram a previsão por nome e a
+  `10-m01` (`<=` → `<` na comparação de custo) derrubou também
+  `toggleAutoStartsWithSelectedOfferSnapshotAndCurrentMode` (o teste de auto usa custo 0 vs 0),
+  além de `maxPriceMatchesEqualBaseCost`. PRs/branches fechados por `fechar-mutacoes.sh`; nenhum
+  sobrevivente.
+- **Não verificado**: execução real no Prism 26.4.1 (três botões/posição/glifos/tooltips,
+  seleção de oferta, loop nos três modos, paradas, resize, servidor dedicado) — P-13; entrypoints
+  `onInitializeClient`, handlers de `remove`/`afterTick` e aplicação do mixin client só por
+  leitura.
+
 ### 2026-12-29 — Sessão 9 (testes automatizados do `simplebutbetter`: RerollServer, botão, payload e alvos dos mixins)
 
 - **Pedido**: fechar a lacuna de testes da P-12 apontada na Sessão 8, com Mockito 5.18.0 só em

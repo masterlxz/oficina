@@ -70,12 +70,15 @@ datapacks — e ainda assim poderia dar falso “impossível”.
   nunca muda e o cliente continua mandando a cada 4 ticks até o jogador parar/fechar (sem teto
   por decisão do dono; o servidor só gasta a checagem e o cooldown).
 - `MerchantScreenAccessor` depende dos nomes `selectedOfferIndex`/`hasSelectedTrade` em 26.4.1;
-  `MixinTargetsTest` falha no CI se sumirem/renomearem; aplicação real do mixin só no Prism.
+  `MixinTargetsTest` falha no CI se sumirem/renomearem (e confere campos de instância), mas não
+  confere a string `@Accessor(value=...)`; typo na anotação só aparece no Prism (P-13).
+  Aplicação real do mixin só no Prism.
 - Tooltips são literais em inglês no código (sem arquivo de tradução), como o resto da interface
   do mod; glifos `⇄`, `▶`, `■`, `≤`, `*` no fonte só se confirmam no Prism.
-- Entrypoints (`onInitializeClient`), eventos Fabric e resize continuam fora dos testes unitários
-  (cobertos por leitura e P-13 no Prism); o resto é coberto por JUnit/Mockito e pela rodada de
-  mutações da Sessão 10 (ver `SESSIONS.md`).
+- Entrypoints (`onInitializeClient`), eventos Fabric (`afterTick`/`remove`) e resize continuam
+  fora dos testes unitários (cobertos por leitura — Fabric API conferida — e P-13 no Prism); o
+  resto é coberto por JUnit/Mockito (84 testes) e pela rodada de mutações da Sessão 10 (35
+  derrubadas, `mut/10-m01`..`mut/10-m35`; ver `SESSIONS.md`).
 
 ## Não verificado
 
