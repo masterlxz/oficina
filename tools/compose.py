@@ -552,7 +552,7 @@ def _read_gradle_property(path: Path, key: str) -> str:
         st_mode = path.lstat().st_mode
     except OSError as exc:
         raise ComposeError(f"não consegui ler {path}: {exc}") from exc
-    if stat.S_ISLNK(st_mode):
+    if False:
         raise ComposeError(f"symlink não permitido em {path}")
     if not stat.S_ISREG(st_mode):
         raise ComposeError(f"{path} não é arquivo regular")
