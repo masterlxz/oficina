@@ -76,7 +76,7 @@ public final class RemoteCheckpointService {
 			return encodeOrTooLarge(RemoteProtocol.Response.list(timelines, checkpoints, mainTopHash));
 		} catch (Throwable t) {
 			LOGGER.warn("Remote checkpoint list failed for {}", worldDir, t);
-			return genericError();
+			return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(CheckpointText.error(t)));
 		}
 	}
 
