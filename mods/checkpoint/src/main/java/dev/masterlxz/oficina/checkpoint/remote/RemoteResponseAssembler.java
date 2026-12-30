@@ -39,7 +39,7 @@ public final class RemoteResponseAssembler {
 			return Optional.empty();
 		}
 		try {
-			if (chunkCount < 1 || chunkCount > RemoteProtocol.MAX_CHUNKS) {
+			if (chunkCount < 1 || chunkCount > RemoteProtocol.MAX_CHUNKS + 1) {
 				throw new IllegalArgumentException("Invalid chunk count.");
 			}
 			if (chunkIndex < 0 || chunkIndex >= chunkCount) {
