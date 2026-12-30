@@ -2,6 +2,54 @@
 
 > Mais recente no topo.
 
+### 2026-12-29 — Sessão 11 (estrutura multi-versão: teste de coexistência, receita no README e alvo dos mods em `gradle.properties`)
+
+- **Pedido**: o dono quer o repo estruturalmente pronto para receber outras versões do Minecraft
+  (mais antiga ou mais nova) sem redesenhar a estrutura; escolheu a opção B ("b") para os mods
+  próprios (parametrizar o alvo em `gradle.properties`, em vez de dividir fonte por versão) e
+  perguntou se a estrutura de pastas está pronta e organizada.
+- **Feito**: `tools/tests/test_compose.py` ganhou `make_version` e 3 testes (`validate_all`
+  cobre todas as versões, pega módulo quebrado numa versão posterior `26.5.0` e `build_all`
+  publica `1.21.11`/`26.4.1` em pastas separadas com o mesmo id de módulo `performance` e
+  configs distintas); README com "Criar o pack para outra versão do Minecraft" e "Mods próprios
+  (`mods/<id>/`)"; SPEC registra o alvo. `mods/checkpoint` e `mods/simplebutbetter`:
+  `java_version=25` em `gradle.properties`, `build.gradle` expande `fabric.mod.json` e
+  `*.mixins.json` com `minecraft_version`/`loader_version`/`java_version` e usa `java_version`
+  em `options.release`/`JavaVersion.toVersion`; testes JUnit `ModResourcesTest` em cada mod
+  conferem os valores expandidos contra `gradle.properties`. Estrutura de pastas mantida
+  (`versions/<mc>/` e `mods/<id>/`).
+- **Testes/CI**: `f271534` verde (runs `Pack` 52647468379, `Mod` 52647468455, `CI Private
+  Files` 52647468521); `88f2809` verde (runs 52648198822, 52648198965, 52648199033). Os testes
+  JUnit novos conferem `fabric.mod.json` (e `simplebutbetter.mixins.json`) processados sem `${`
+  e com os valores de `gradle.properties`; não houve rodada vermelha (testes de caracterização/
+  reforço e mudança sem alterar comportamento; os testes novos do compositor passam sobre o
+  código que já suportava múltiplas versões).
+- **Revisões**: `adversarial-reviewer` do diff
+  (`/tmp/opencode/oficina-multiversao/relatorio-adversarial.md`) apontou 2 importantes (README
+  prometia que só `gradle.properties` bastava, mas o workflow `Mod` fixa JDK 25/Gradle 9.9.4;
+  registro do projeto não atualizado) e 3 sugestões (faltava teste dos JSONs expandidos; teste
+  de versão quebrada usava `1.21.11`, que ordena antes de `26.4.1`; teste de `build_all` usava
+  ids de módulo diferentes entre versões); todas aplicadas em `88f2809` (README/comentários,
+  `ModResourcesTest` e `test_compose.py`), `92f4acd` (registro) e `f32313f` (mutações). O
+  revisor conferiu os jars do run `Mod` 52647468455: `fabric.mod.json` de ambos com
+  `>=0.20.1`/`~26.4.1`/`>=25` e mixin com `JAVA_25`.
+- **Mutações**: 3 em 3 PRs rascunho `mut/11-m01`..`mut/11-m03` (#104-#106, base
+  `feat/estrutura-multi-versao`), todas derrubadas: `11-m01` (tirar `*.mixins.json` do
+  `filesMatching` do `simplebutbetter`; run `Mod` 52648722975) caiu em
+  `mixinsUseTheTargetJavaLevelFromGradleProperties` (`ModResourcesTest.java:33`, `assertFalse`
+  de `${`); `11-m02` (`java_version: '24'` no `expand` do `checkpoint`; run 52648772828) caiu em
+  `fabricModJsonUsesTheTargetFromGradleProperties` (`:25`, `assertTrue` do `>=25`); `11-m03`
+  (`minecraft_version: '26.4.0'` no `expand` do `simplebutbetter`; run 52648797637) caiu em
+  `fabricModJsonUsesTheTargetFromGradleProperties` (`:24`, `assertTrue` de `~26.4.1`). O
+  `ci-falhas.sh` não reconhece o formato Gradle (saiu 3): os nomes vieram do log do job `Test
+  and build the mod`. PRs fechados e branches apagadas por `fechar-mutacoes.sh`. Os 3 testes de
+  `test_compose.py` são caracterização de `compose.py` (linhas não tocadas pelo PR); mutação
+  nas linhas de `_discover_versions`/`build_all` fica como não verificada nesta fatia.
+- **Não verificado**: criar uma segunda versão real em `versions/` (migração segue não
+  exercitada, P-05); portar mod próprio para outra versão do Minecraft/Java (JDK/Gradle do
+  workflow continuam fixos); suporte simultâneo a duas versões do mesmo mod (fora de escopo;
+  exigiria projeto/pasta por versão).
+
 ### 2026-12-29 — Sessão 10 (mod `simplebutbetter`: auto-reroll com alvo na oferta selecionada)
 
 - **Pedido**: continuar o mod depois da primeira fatia (PR #27 mesclado em `0724f93`); o dono

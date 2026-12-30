@@ -1,6 +1,6 @@
 # Pendências do projeto
 
-> Última atualização: 2026-12-29 (Sessão 10)
+> Última atualização: 2026-12-29 (Sessão 11)
 
 | ID | Item | Origem | Status |
 |---|---|---|---|
@@ -8,7 +8,7 @@
 | P-02 | Nome `oficina` não foi conferido em registro de marca, npm, PyPI ou crates.io; só `masterlxz/oficina` no GitHub (404 antes de criar). | Sessão 1 | Aberta |
 | P-03 | Comportamento do `packwiz-installer-bootstrap` ao migrar Minecraft/loader no `mmc-pack.json` (diálogo de confirmação do Prism) não foi medido nesta instalação; a leitura da v0.5.14 mostra o diálogo e a escrita após confirmação. | Sessão 1 | Aberta |
 | P-04 | Resource pack nosso como pasta (sem zip) é indexado pelo packwiz e carregado pelo Minecraft: não medido ainda; entra quando existir o primeiro módulo `visual`. | Sessão 1 | Aberta |
-| P-05 | Migração para uma versão futura do Minecraft (`versions/<nova>/`) ainda não exercitada; o build já publica todas as versões encontradas. | Sessão 1 | Aberta |
+| P-05 | Migração para uma versão futura do Minecraft (`versions/<nova>/`) ainda não exercitada; o build já publica todas as versões encontradas. Na Sessão 11, a coexistência de duas versões no compositor passou a ser coberta por testes de `validate_all`/`build_all` e o passo a passo ficou no README ("Criar o pack para outra versão do Minecraft"); a migração real (repinar `.pw.toml` no Modrinth, baixar e rodar no Prism) segue não exercitada. | Sessão 1 | Aberta |
 | P-06 | Mod `checkpoint` (`mods/checkpoint/`, antes `versoes`) teve o fluxo básico da versão anterior testado pelo dono no Prism 12.0.0 (2026-12-29) e funcionou; na Sessão 4 (2026-12-29) o dono baixou o `checkpoint-jar` do run 52578248782 da `main` (merge do PR #5) e confirmou que funcionou no Prism, sem detalhar por escrito quais passos da tela nova exercitou. Ainda faltam medir/verificar: cada passo da tela nova individualmente (desenho, seleção por clique no ponto/cartão, paginação, confirmação e restore — só o layout/hit-test foram testados em JUnit), consistência dos arquivos e tempo em mundo real grande, o fluxo pausa → `WaitingScreen` → `server.execute`, sair da espera antes de a tarefa do servidor rodar, e pausa de saves automáticos via mixin (não necessária até aqui). | Sessão 2 | Aberta |
 | P-07 | Tamanho do `.git`, coleta de lixo e recuperação de lock não medidos no mod `checkpoint`: o benchmark do mcgit (40 MB, 7 snapshots) cresceu ~5,3 MB/snapshot sem gc e voltou ao tamanho de ~1 com `git gc --aggressive`; falta medir em mundo real, decidir se o mod roda gc e o que fazer com `.git/index.lock` antigo após interrupção (o timeout agora mostra o caminho do lock na mensagem). | Sessão 2 | Aberta |
 | P-08 | ~~Passar o `versoes` para inglês (decisão do dono em 2026-12-29, adiada para depois da Sessão 2): código (classes, métodos, variáveis e comentários), mensagens, comandos (`/versoes` → `/versions` e subcomandos), telas (títulos, botões, dicas e erros) e o `README.md`/registros que descrevem a interface. Fazer numa sessão própria, incluindo o que já foi feito nesta sessão.~~ **Resolvida na Sessão 3 (PR #5):** o mod virou `checkpoint`, com código/interface em inglês, comando `/checkpoint` (`save`/`list`/`help`), telas traduzidas e linha do tempo vertical; README e registros atualizados em português com os nomes/comandos novos em inglês. | Sessão 2 | Resolvida |
