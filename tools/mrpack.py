@@ -23,7 +23,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-from modrinth_url import build_api_opener, is_api_url
+from modrinth_url import API_BASE, ApiRedirectHandler, is_api_url
 
 KIND_DIRS = ("mods", "resourcepacks", "shaderpacks")
 KIND_EXT = {"mods": ".jar", "resourcepacks": ".zip", "shaderpacks": ".zip"}
@@ -37,7 +37,6 @@ WINDOWS_RESERVED_NAMES = frozenset(
     + [f"LPT{i}" for i in range(1, 10)]
 )
 ZIP_DATE = (1980, 1, 1, 0, 0, 0)
-API_BASE = "https://api.modrinth.com/v2"
 USER_AGENT = "masterlxz-oficina-mrpack/1.0"
 NAME_RE = re.compile(r"^[A-Za-z0-9._+-]+$")
 
@@ -108,7 +107,7 @@ class _CdnRedirectHandler(urllib.request.HTTPRedirectHandler):
 _DOWNLOAD_OPENER = urllib.request.build_opener(_CdnRedirectHandler())
 
 
-_API_OPENER = build_api_opener(MrpackError)
+_API_OPENER = urllib.request.build_opener(ApiRedirectHandler(MrpackError))
 
 
 def _require(data: dict, key: str, where: str) -> str:

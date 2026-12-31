@@ -17,9 +17,8 @@ import zipfile
 import zlib
 from pathlib import Path
 
-from modrinth_url import build_api_opener, is_api_url
+from modrinth_url import API_BASE, ApiRedirectHandler, is_api_url
 
-API_BASE = "https://api.modrinth.com/v2"
 MAX_API_BYTES = 4 * 1024 * 1024  # teto da resposta JSON da API; mesmo valor em mrpack.py
 USER_AGENT = "masterlxz-oficina-modrinth-publish/1.0"
 FILE_RE = re.compile(r"^[A-Za-z0-9._+-]+$")
@@ -38,7 +37,7 @@ class _HttpStatusError(PublishError):
         super().__init__(f"Modrinth respondeu {status} em {method} {path}: {detail}")
 
 
-_API_OPENER = build_api_opener(PublishError)
+_API_OPENER = urllib.request.build_opener(ApiRedirectHandler(PublishError))
 
 
 def _decode_json(payload: bytes, where: str):
@@ -86,7 +85,7 @@ class ModrinthApi:
             raise PublishError("token do Modrinth ausente (secret MODRINTH_TOKEN)")
         self.token = token
         self.base_url = base_url.rstrip("/")
-        if not is_api_url(self.base_url + "/"):
+        if not is_api_url(self.base_url):
             raise PublishError(f"base_url do Modrinth inválida: {base_url!r}")
         self._transport = request or self._urllib_request
 

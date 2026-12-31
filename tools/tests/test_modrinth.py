@@ -776,7 +776,7 @@ class MrpackDownloadTest(unittest.TestCase):
 
     def test_fetch_api_opener_uses_redirect_handler_and_is_api_url(self) -> None:
         handlers = mrpack._API_OPENER.handlers
-        self.assertTrue(any(isinstance(handler, modrinth_url.ApiRedirectHandler) for handler in handlers))
+        handler = next(h for h in handlers if isinstance(h, modrinth_url.ApiRedirectHandler))
         self.assertTrue(modrinth_url.is_api_url("https://api.modrinth.com/v2/version/v1"))
         for url in (
             "http://api.modrinth.com/v2/version/v1",
@@ -790,13 +790,19 @@ class MrpackDownloadTest(unittest.TestCase):
             "https://api.modrinth.com/v2evil/version/v1",
             "https://api.modrinth.com/v2/../v1/version/v1",
             "https://api.modrinth.com/v2/%2e%2e/v1/version/v1",
+            "https://api.modrinth.com/v2/%252e%252e/v1/version/v1",
+            "https://api.modrinth.com/v2/..%5c/v1/version/v1",
+            "https://api.modrinth.com/v2/..\\v1/version/v1",
             "https://api.modrinth.com/v2/version/v1?x=1",
+            "https://api.modrinth.com/v2/version/v1?",
             "https://api.modrinth.com/v2/version/v1#x",
+            "https://api.modrinth.com/v2/version/v1#",
+            "https://api.modrinth.com/v2/version/v1 ",
+            "https://api.modrinth.com/v2/version/v1\x00",
             "not-a-url",
         ):
             with self.subTest(url=url):
                 self.assertFalse(modrinth_url.is_api_url(url))
-        handler = modrinth_url.ApiRedirectHandler(mrpack.MrpackError)
         request = urllib.request.Request("https://api.modrinth.com/v2/version/v1")
         with self.assertRaises(mrpack.MrpackError) as ctx:
             handler.redirect_request(request, None, 302, "Found", {}, "https://evil.test/v2/version/v1")
@@ -959,8 +965,7 @@ class PublishTest(unittest.TestCase):
 
     def test_api_opener_uses_redirect_handler_and_rejects_other_hosts(self) -> None:
         handlers = modrinth_publish._API_OPENER.handlers
-        self.assertTrue(any(isinstance(handler, modrinth_url.ApiRedirectHandler) for handler in handlers))
-        handler = modrinth_url.ApiRedirectHandler(modrinth_publish.PublishError)
+        handler = next(h for h in handlers if isinstance(h, modrinth_url.ApiRedirectHandler))
         request = urllib.request.Request("https://api.modrinth.com/v2/project/oficina")
         for target in (
             "https://evil.test/steal",
@@ -994,7 +999,9 @@ class PublishTest(unittest.TestCase):
             "https://api.modrinth.com/v2/../v2",
             "https://api.modrinth.com/v2/%2e%2e",
             "https://api.modrinth.com/v2?x=1",
+            "https://api.modrinth.com/v2?",
             "https://api.modrinth.com/v2#frag",
+            "https://api.modrinth.com/v2#",
         ):
             with self.subTest(base_url=base_url):
                 with self.assertRaises(modrinth_publish.PublishError) as ctx:
@@ -1026,8 +1033,15 @@ class PublishTest(unittest.TestCase):
             "https://api.modrinth.com/v2evil/x",
             "https://api.modrinth.com/v2/../x",
             "https://api.modrinth.com/v2/project/./oficina",
+            "https://api.modrinth.com/v2/project/%252e%252e/oficina",
+            "https://api.modrinth.com/v2/project/..%5c/oficina",
+            "https://api.modrinth.com/v2/project/..\\oficina",
             "https://api.modrinth.com/v2/project/oficina?x=1",
+            "https://api.modrinth.com/v2/project/oficina?",
             "https://api.modrinth.com/v2/project/oficina#x",
+            "https://api.modrinth.com/v2/project/oficina#",
+            "https://api.modrinth.com/v2/project/ofi cina",
+            "https://api.modrinth.com/v2/project/oficina\x7f",
             "not-a-url",
         ):
             with self.subTest(url=url):
