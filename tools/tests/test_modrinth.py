@@ -550,6 +550,25 @@ fabric = "0.20.1"
         self.assertIn("mrpack.py:", err.getvalue())
 
 
+class RepoNamingTest(unittest.TestCase):
+    def test_real_pack_and_modrinth_slug_stay_in_sync(self) -> None:
+        repo = TOOLS_DIR.parent
+        pack = tomllib.loads((repo / "versions" / MC / "pack.toml").read_text(encoding="utf-8"))
+        self.assertEqual("Vanilla But Better", pack["name"])
+        slug = mrpack._pack_slug(pack["name"])
+        self.assertEqual("vanilla-but-better", slug)
+        config = tomllib.loads((repo / "site" / "config.toml").read_text(encoding="utf-8"))
+        self.assertEqual(slug, config["modrinth_modpack"])
+        modrinth = tomllib.loads((repo / "project" / "modrinth.toml").read_text(encoding="utf-8"))
+        self.assertEqual(slug, modrinth["projects"]["modpack"])
+        self.assertTrue((repo / "modrinth" / "descriptions" / f"{slug}.md").is_file())
+        self.assertTrue((repo / "modrinth" / "icons" / f"{slug}.png").is_file())
+        self.assertTrue((repo / "modrinth" / "icons" / f"{slug}.svg").is_file())
+        workflow = (repo / ".github" / "workflows" / "pack.yml").read_text(encoding="utf-8")
+        self.assertIn(f"mrpack/{slug}-*.mrpack", workflow)
+        self.assertNotIn("mrpack/oficina-*.mrpack", workflow)
+
+
 class ValidFilenameTest(unittest.TestCase):
     def test_rejects_reserved_windows_names_and_characters(self) -> None:
         for name in (
