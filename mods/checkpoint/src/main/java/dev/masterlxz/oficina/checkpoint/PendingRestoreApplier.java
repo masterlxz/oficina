@@ -24,7 +24,9 @@ public final class PendingRestoreApplier {
 			case SWITCH -> store.switchTimeline(action.target());
 		};
 		try {
-			PendingRestore.delete(pendingFile);
+			if (action.action() == PendingRestore.Action.RESTORE) {
+				PendingRestore.delete(pendingFile);
+			}
 		} catch (IOException | RuntimeException e) {
 			String label = action.action() == PendingRestore.Action.SWITCH ? "Switch" : "Restore";
 			throw new IOException(label + " applied, but could not delete pending action file "
