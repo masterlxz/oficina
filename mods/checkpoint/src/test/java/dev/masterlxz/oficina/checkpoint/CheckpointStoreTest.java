@@ -590,6 +590,55 @@ class CheckpointStoreTest {
 				after.listTimelines().stream().filter(timeline -> !timeline.current()).map(Timeline::name).toList());
 	}
 
+	private String runDeleteWithFailingRevList(String target) throws Exception {
+		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "fake git shell is POSIX only");
+		assumeTrue(Files.isExecutable(Path.of("/bin/bash")), "/bin/bash needed for fake git");
+		String realGit = realGitExecutable();
+		assumeFalse(realGit.isEmpty(), "git not found");
+		assumeTrue(Files.isExecutable(Path.of(realGit)), "git is not executable: " + realGit);
+		Path fakeDir = Files.createDirectories(root.resolve("fake-delete-bin-" + System.nanoTime()));
+		Path fakeGit = fakeDir.resolve("git");
+		Path countFile = root.resolve("fake-delete-count-" + System.nanoTime());
+		String script = "#!/bin/bash\n"
+				+ "args=(\"$@\")\n"
+				+ "i=0\n"
+				+ "while [ \"$i\" -lt \"${#args[@]}\" ]; do\n"
+				+ "  if [ \"${args[$i]}\" = \"-c\" ]; then i=$((i+2)); else break; fi\n"
+				+ "done\n"
+				+ "cmd=\"${args[$i]:-}\"\n"
+				+ "if [ \"$cmd\" = \"rev-list\" ]; then\n"
+				+ "  n=0; if [ -f \"$FAKE_COUNT_FILE\" ]; then n=$(cat \"$FAKE_COUNT_FILE\"); fi\n"
+				+ "  n=$((n+1)); echo \"$n\" > \"$FAKE_COUNT_FILE\"\n"
+				+ "  echo \"fake rev-list failure $n\" >&2; exit 1\n"
+				+ "fi\n"
+				+ "exec \"" + realGit + "\" \"${args[@]}\"\n";
+		Files.writeString(fakeGit, script, StandardCharsets.UTF_8);
+		Files.setPosixFilePermissions(fakeGit, PosixFilePermissions.fromString("rwxr-xr-x"));
+		String javaBinary = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+		Path outputFile = root.resolve("delete-output-" + System.nanoTime() + ".txt");
+		ProcessBuilder builder = new ProcessBuilder(javaBinary, "-cp", System.getProperty("java.class.path"),
+				DeleteRunner.class.getName(), worldDir.toString(), target);
+		builder.redirectErrorStream(true);
+		builder.redirectOutput(outputFile.toFile());
+		String oldPath = builder.environment().getOrDefault("PATH", "");
+		builder.environment().put("PATH", fakeDir + java.io.File.pathSeparator + oldPath);
+		builder.environment().put("FAKE_COUNT_FILE", countFile.toString());
+		Process child = builder.start();
+		try {
+			boolean finished = child.waitFor(60, java.util.concurrent.TimeUnit.SECONDS);
+			String output = Files.exists(outputFile) ? Files.readString(outputFile, StandardCharsets.UTF_8) : "";
+			assertTrue(finished, "delete runner timed out; output=" + output);
+			assertEquals(0, child.exitValue(), "runner failed: " + output);
+			String count = Files.exists(countFile) ? Files.readString(countFile, StandardCharsets.UTF_8).strip() : "0";
+			return output.strip() + "\nREVLIST=" + count;
+		} finally {
+			if (child.isAlive()) {
+				child.destroyForcibly();
+				child.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+			}
+		}
+	}
+
 	private String runRestoreWithFakeGit(String mode, int failTimes) throws Exception {
 		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "fake git shell is POSIX only");
 		assumeTrue(Files.isExecutable(Path.of("/bin/bash")), "/bin/bash needed for fake git");
@@ -678,6 +727,19 @@ class CheckpointStoreTest {
 			try {
 				RestoreResult result = new CheckpointStore(Path.of(args[0])).restoreCheckpoint(args[1]);
 				System.out.println("OK " + result.target().message());
+			} catch (Throwable t) {
+				System.out.println("ERR " + t.getClass().getSimpleName() + ": "
+						+ String.valueOf(t.getMessage()).replace('\n', ' '));
+			}
+			System.out.flush();
+		}
+	}
+
+	public static final class DeleteRunner {
+		public static void main(String[] args) {
+			try {
+				int removed = new CheckpointStore(Path.of(args[0])).deleteCheckpoint(args[1]);
+				System.out.println("OK " + removed);
 			} catch (Throwable t) {
 				System.out.println("ERR " + t.getClass().getSimpleName() + ": "
 						+ String.valueOf(t.getMessage()).replace('\n', ' '));
@@ -965,6 +1027,61 @@ class CheckpointStoreTest {
 		assertTrue(Files.exists(notesTemp));
 		assertTrue(Files.exists(upperTemp));
 		assertTrue(Files.isDirectory(directoryTemp));
+	}
+
+	@Test
+	void deleteCheckpointKeepsPngAndRemovesTempsWhenRevListFails() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hashA = store.saveCheckpoint("A").orElseThrow();
+		write(worldDir.resolve("level.dat"), "second");
+		String hashB = store.saveCheckpoint("B").orElseThrow();
+		store.saveScreenshot(hashA, pngBytes("A"));
+		store.saveScreenshot(hashB, pngBytes("B"));
+		Path dir = screenshotFile(hashA).getParent();
+		Path tempA = dir.resolve(hashA + ".png.tmp");
+		Path tempB = dir.resolve(hashB + ".png.tmp");
+		Path orphanPng = dir.resolve("d".repeat(40) + ".png");
+		Path orphanTemp = dir.resolve("e".repeat(40) + ".png.tmp");
+		Files.write(tempA, pngBytes("tmpA"));
+		Files.write(tempB, pngBytes("tmpB"));
+		Files.write(orphanPng, pngBytes("orphan"));
+		Files.write(orphanTemp, pngBytes("orphanTmp"));
+
+		String output = runDeleteWithFailingRevList("B");
+
+		assertEquals("OK 1\nREVLIST=1", output);
+		assertTrue(Files.exists(screenshotFile(hashA)));
+		assertTrue(Files.exists(screenshotFile(hashB)));
+		assertTrue(Files.exists(orphanPng));
+		assertFalse(Files.exists(tempA));
+		assertFalse(Files.exists(tempB));
+		assertFalse(Files.exists(orphanTemp));
+		assertEquals(List.of("A"),
+				new CheckpointStore(worldDir).listCheckpoints().stream().map(Checkpoint::message).toList());
+	}
+
+	@Test
+	void deleteCheckpointSkipsRevListWhenOnlyTempsExist() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hashA = store.saveCheckpoint("A").orElseThrow();
+		write(worldDir.resolve("level.dat"), "second");
+		String hashB = store.saveCheckpoint("B").orElseThrow();
+		Path dir = worldDir.resolve(".git").resolve("checkpoint-meta").resolve("screenshots");
+		Files.createDirectories(dir);
+		Path tempA = dir.resolve(hashA + ".png.tmp");
+		Path tempB = dir.resolve(hashB + ".png.tmp");
+		Files.write(tempA, pngBytes("tmpA"));
+		Files.write(tempB, pngBytes("tmpB"));
+
+		String output = runDeleteWithFailingRevList("B");
+
+		assertEquals("OK 1\nREVLIST=0", output);
+		assertFalse(Files.exists(tempA));
+		assertFalse(Files.exists(tempB));
+		assertEquals(List.of("A"),
+				new CheckpointStore(worldDir).listCheckpoints().stream().map(Checkpoint::message).toList());
 	}
 
 	@Test

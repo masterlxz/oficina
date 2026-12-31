@@ -61,8 +61,8 @@ comandos `/checkpoint`.
   commit esvazia a timeline (`main` fica sem commits e o próximo Save cria a raiz; lateral
   escolhida vira `Main` vazia). Arquivos do mundo no disco não mudam; objetos git só saem do
   disco com `gc` (P-07). Excluir também não pega `session.lock` (só mexe em refs e apaga PNGs
-  órfãos, serializado pelo lock por mundo no processo); restore/troca continuam exigindo o
-  mundo fechado.
+  órfãos e temporários `.png.tmp`, serializado pelo lock por mundo no processo); restore/troca
+  continuam exigindo o mundo fechado.
 - **Sem comandos:** `CheckpointCommand`, `CheckpointAccess` e seus testes foram removidos;
   `/checkpoint` não é registrado. `PendingRestore`/`CheckpointServer` permanecem no código para
   a fatia do servidor dedicado (comandos não voltam; a tela remota virá depois).
