@@ -1,5 +1,6 @@
 package dev.masterlxz.oficina.simplebutbetter;
 
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.npc.villager.AbstractVillager;
@@ -33,6 +34,15 @@ class MixinTargetsTest {
 	void abstractVillagerHasUpdateTradesMethodUsedByInvoker() throws Exception {
 		Method updateTrades = AbstractVillager.class.getDeclaredMethod("updateTrades", ServerLevel.class);
 		assertEquals(void.class, updateTrades.getReturnType());
+	}
+
+	@Test
+	void abstractContainerScreenHasLayoutFieldsUsedByClientAccessor() throws Exception {
+		for (String name : new String[] {"leftPos", "topPos", "imageWidth"}) {
+			Field field = AbstractContainerScreen.class.getDeclaredField(name);
+			assertEquals(int.class, field.getType(), name);
+			assertFalse(Modifier.isStatic(field.getModifiers()), name);
+		}
 	}
 
 	@Test
