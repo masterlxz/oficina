@@ -1,6 +1,7 @@
 package dev.masterlxz.oficina.checkpoint.remote;
 
 import dev.masterlxz.oficina.checkpoint.Checkpoint;
+import dev.masterlxz.oficina.checkpoint.RemoteScreenshot;
 import dev.masterlxz.oficina.checkpoint.Timeline;
 import org.junit.jupiter.api.Test;
 
@@ -33,7 +34,7 @@ class RemoteProtocolTest {
 
 		assertEquals(RemoteProtocol.Kind.LIST, RemoteProtocol.Kind.fromId((byte) 1));
 		assertEquals(RemoteProtocol.Kind.SAVE, RemoteProtocol.Kind.fromId((byte) 2));
-		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.Kind.fromId((byte) 9));
+		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.Kind.fromId((byte) 10));
 		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.encodeRequest(null, "main"));
 		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE, null));
 		assertThrows(IllegalArgumentException.class,
@@ -395,5 +396,141 @@ class RemoteProtocolTest {
 				() -> RemoteProtocol.encodeResponse(RemoteProtocol.Response.list(
 						List.of(new Timeline("main", "Main", true)),
 						java.util.Collections.nCopies(RemoteProtocol.MAX_CHECKPOINTS + 1, CHECKPOINT), null)));
+	}
+
+	@Test
+	void saveScreenshotAndThumbnailsRequestsRoundTrip() {
+		byte[] screenshot = {1, 2, 3, 4, 5};
+		RemoteProtocol.Request save = RemoteProtocol.decodeRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE_SCREENSHOT, "Before", null, screenshot));
+		assertEquals(RemoteProtocol.Kind.SAVE_SCREENSHOT, save.kind());
+		assertEquals("Before", save.argument());
+		assertNull(save.secondArgument());
+		assertArrayEquals(screenshot, save.screenshot());
+		assertEquals(RemoteProtocol.Kind.SAVE_SCREENSHOT, RemoteProtocol.Kind.fromId((byte) 8));
+
+		RemoteProtocol.Request thumbnails = RemoteProtocol.decodeRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.THUMBNAILS, CHECKPOINT.hash() + ",abc"));
+		assertEquals(RemoteProtocol.Kind.THUMBNAILS, thumbnails.kind());
+		assertEquals(CHECKPOINT.hash() + ",abc", thumbnails.argument());
+		assertNull(thumbnails.screenshot());
+		assertEquals(RemoteProtocol.Kind.THUMBNAILS, RemoteProtocol.Kind.fromId((byte) 9));
+
+		byte[] atLimit = new byte[RemoteScreenshot.MAX_BYTES];
+		RemoteProtocol.Request maxSave = RemoteProtocol.decodeRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE_SCREENSHOT, "Max", null, atLimit));
+		assertEquals(RemoteScreenshot.MAX_BYTES, maxSave.screenshot().length);
+
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE_SCREENSHOT, "A", null, null));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE_SCREENSHOT, "A", null, new byte[0]));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE_SCREENSHOT, "A", null,
+						new byte[RemoteScreenshot.MAX_BYTES + 1]));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE, "A", null, screenshot));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.THUMBNAILS, "a", "b"));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.THUMBNAILS, "a", null, screenshot));
+
+		byte[] encoded = RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE_SCREENSHOT, "Before", null, screenshot);
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(Arrays.copyOf(encoded, encoded.length - 1)));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(Arrays.copyOf(encoded, encoded.length + 1)));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(new byte[] {1, 8, 0, 0, 0, 0}));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(new byte[] {1, 8, 0, 0, 0, 0, 0, 0, 0, 0}));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(new byte[] {1, 8, 0, 0, 0, 0, 0, 4, 0, 1, 1}));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(new byte[] {1, 9, 0, 0, 0, 0, 0}));
+	}
+
+	@Test
+	void saveScreenshotAndThumbnailsResponsesRoundTrip() {
+		RemoteProtocol.Response saved = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.saveWithScreenshot(CHECKPOINT.hash(), null)));
+		assertTrue(saved.ok());
+		assertEquals(RemoteProtocol.Kind.SAVE_SCREENSHOT, saved.kind());
+		assertEquals(CHECKPOINT.hash(), saved.saveHash());
+		assertNull(saved.screenshotError());
+
+		RemoteProtocol.Response failedShot = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.saveWithScreenshot(CHECKPOINT.hash(), "The checkpoint screenshot is too big.")));
+		assertTrue(failedShot.ok());
+		assertEquals("The checkpoint screenshot is too big.", failedShot.screenshotError());
+		assertEquals(CHECKPOINT.hash(), failedShot.saveHash());
+
+		String longError = "E".repeat(2048);
+		RemoteProtocol.Response truncated = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.saveWithScreenshot(null, longError)));
+		assertNull(truncated.saveHash());
+		assertEquals("E".repeat(179) + "…", truncated.screenshotError());
+
+		RemoteProtocol.Thumbnail first = new RemoteProtocol.Thumbnail(CHECKPOINT.hash(), new byte[] {1, 2, 3});
+		RemoteProtocol.Thumbnail second = new RemoteProtocol.Thumbnail("f".repeat(40), new byte[] {4, 5});
+		RemoteProtocol.Response thumbs = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.thumbnails(List.of(first, second))));
+		assertTrue(thumbs.ok());
+		assertEquals(RemoteProtocol.Kind.THUMBNAILS, thumbs.kind());
+		assertEquals(2, thumbs.thumbnails().size());
+		assertEquals(CHECKPOINT.hash(), thumbs.thumbnails().get(0).hash());
+		assertArrayEquals(new byte[] {1, 2, 3}, thumbs.thumbnails().get(0).png());
+		assertEquals("f".repeat(40), thumbs.thumbnails().get(1).hash());
+		assertArrayEquals(new byte[] {4, 5}, thumbs.thumbnails().get(1).png());
+
+		RemoteProtocol.Response emptyThumbs = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.thumbnails(List.of())));
+		assertEquals(0, emptyThumbs.thumbnails().size());
+
+		byte[] thumbEncoded = RemoteProtocol.encodeResponse(RemoteProtocol.Response.thumbnails(List.of(first)));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeResponse(Arrays.copyOf(thumbEncoded, thumbEncoded.length - 1)));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeResponse(Arrays.copyOf(thumbEncoded, thumbEncoded.length + 1)));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeResponse(new byte[] {1, 1, 9, 0, 0, 0, 4}));
+		byte[] badLength = RemoteProtocol.encodeResponse(RemoteProtocol.Response.thumbnails(List.of(first)));
+		badLength[badLength.length - 7] = 0x7F;
+		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.decodeResponse(badLength));
+
+		assertThrows(RemoteProtocol.ResponseTooLargeException.class,
+				() -> RemoteProtocol.encodeResponse(RemoteProtocol.Response.thumbnails(List.of(first, second, first, second))));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeResponse(RemoteProtocol.Response.thumbnails(
+						List.of(new RemoteProtocol.Thumbnail("h", new byte[RemoteScreenshot.MAX_BYTES + 1])))));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeResponse(RemoteProtocol.Response.thumbnails(
+						List.of(new RemoteProtocol.Thumbnail("h", new byte[0])))));
+
+		byte[] saveEncoded = RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.saveWithScreenshot(CHECKPOINT.hash(), null));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeResponse(Arrays.copyOf(saveEncoded, saveEncoded.length - 1)));
+	}
+
+	@Test
+	void uploadChunksSplitAndCheckLimits() {
+		byte[] small = new byte[10];
+		List<byte[]> smallChunks = RemoteProtocol.splitUploadChunks(small);
+		assertEquals(1, smallChunks.size());
+		assertArrayEquals(small, smallChunks.get(0));
+
+		byte[] exact = new byte[RemoteProtocol.MAX_UPLOAD_REQUEST_BYTES];
+		Arrays.fill(exact, (byte) 3);
+		List<byte[]> chunks = RemoteProtocol.splitUploadChunks(exact);
+		assertEquals(RemoteProtocol.MAX_UPLOAD_CHUNKS, chunks.size());
+		for (byte[] chunk : chunks) {
+			assertTrue(chunk.length <= RemoteProtocol.MAX_CHUNK_BYTES);
+		}
+		assertEquals(exact.length, chunks.stream().mapToInt(c -> c.length).sum());
+		assertEquals(3, chunks.get(chunks.size() - 1)[0]);
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.splitUploadChunks(new byte[RemoteProtocol.MAX_UPLOAD_REQUEST_BYTES + 1]));
+		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.splitUploadChunks(null));
 	}
 }

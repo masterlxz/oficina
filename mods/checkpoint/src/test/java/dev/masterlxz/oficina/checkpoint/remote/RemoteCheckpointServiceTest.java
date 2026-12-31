@@ -5,6 +5,7 @@ import dev.masterlxz.oficina.checkpoint.CheckpointStore;
 import dev.masterlxz.oficina.checkpoint.CheckpointText;
 import dev.masterlxz.oficina.checkpoint.PendingRestore;
 import dev.masterlxz.oficina.checkpoint.PendingRestoreApplier;
+import dev.masterlxz.oficina.checkpoint.RemoteScreenshot;
 import dev.masterlxz.oficina.checkpoint.Timeline;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,7 +19,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.zip.CRC32;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -133,6 +136,9 @@ class RemoteCheckpointServiceTest {
 		assertEquals(RemoteProtocol.Kind.CAPABILITY, op.kind());
 		assertTrue(op.allowed());
 		assertEquals(RemoteCheckpointService.FEATURES, op.features());
+		assertEquals(3, RemoteCheckpointService.FEATURES);
+		assertEquals(1, RemoteProtocol.FEATURE_THUMBNAILS);
+		assertEquals(2, RemoteProtocol.FEATURE_SCREENSHOT);
 
 		RemoteProtocol.Response nonOp = RemoteProtocol.decodeResponse(
 				RemoteCheckpointService.handleRequest(
@@ -403,6 +409,14 @@ class RemoteCheckpointServiceTest {
 					true, true, worldDir, pendingFile, saves::incrementAndGet));
 			assertFalse(response.ok(), bad);
 			assertEquals(expected, response.error(), bad);
+			assertEquals(0, saves.get(), bad);
+			RemoteProtocol.Response screenshotSave = RemoteProtocol.decodeResponse(
+					RemoteCheckpointService.handleRequest(
+							RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE_SCREENSHOT, bad, null,
+									png(RemoteScreenshot.WIDTH, RemoteScreenshot.HEIGHT, "x")),
+							true, true, worldDir, pendingFile, saves::incrementAndGet));
+			assertFalse(screenshotSave.ok(), bad);
+			assertEquals(expected, screenshotSave.error(), bad);
 			assertEquals(0, saves.get(), bad);
 		}
 		assertFalse(Files.exists(worldDir.resolve(".git")));
@@ -760,10 +774,12 @@ class RemoteCheckpointServiceTest {
 				new byte[] {1, 6, 0, 0, 0, 1, 'a'},
 				new byte[] {1, 6, 0, 0, 0, 1, 'a', 0},
 				new byte[] {1, 6, 0, 0, 0, 1, 'a', 0, 0, 0, 1, 'b', 0},
-				new byte[] {1, 9, 0, 0, 0, 0},
+				new byte[] {1, 10, 0, 0, 0, 0},
 				new byte[] {1, 7, 0, 0, 0, 1, 'x'},
 				new byte[] {1, 7, 0, 0, 0, 0, 0},
 				new byte[] {1, 8, 0, 0, 0, 0},
+				new byte[] {1, 8, 0, 0, 0, 1, 'a', 0, 0, 0, 0},
+				new byte[] {1, 9, 0, 0, 0, 0, 0},
 				new byte[] {2, 3, 0, 0, 0, 0});
 		for (byte[] data : malformed) {
 			assertNull(RemoteCheckpointService.handleRequest(data, true, true, worldDir, pendingFile, () -> {}));
@@ -784,6 +800,215 @@ class RemoteCheckpointServiceTest {
 				RemoteCheckpointService.encodeOrTooLarge(huge));
 		assertFalse(error.ok());
 		assertEquals(RemoteCheckpointService.TOO_LARGE, error.error());
+	}
+
+	@Test
+	void opSaveWithScreenshotStoresCheckpointAndPng() throws Exception {
+		write(worldDir.resolve("level.dat"), "with-shot");
+		byte[] shot = png(RemoteScreenshot.WIDTH, RemoteScreenshot.HEIGHT, "shot-data");
+
+		RemoteProtocol.Response saved = requestSaveScreenshot("With shot", shot, true);
+
+		assertTrue(saved.ok());
+		assertEquals(RemoteProtocol.Kind.SAVE_SCREENSHOT, saved.kind());
+		assertNotNull(saved.saveHash());
+		assertNull(saved.screenshotError());
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertEquals(saved.saveHash(), store.listCheckpoints().get(0).hash());
+		assertEquals("With shot", store.listCheckpoints().get(0).message());
+		Optional<byte[]> stored = store.readScreenshot(saved.saveHash());
+		assertTrue(stored.isPresent());
+		assertArrayEquals(shot, stored.get());
+	}
+
+	@Test
+	void saveWithScreenshotFailureKeepsCheckpointAndReportsError() throws Exception {
+		write(worldDir.resolve("level.dat"), "one");
+		RemoteProtocol.Response badPng = requestSaveScreenshot("Invalid", new byte[] {1, 2, 3}, true);
+		assertTrue(badPng.ok());
+		assertEquals(RemoteProtocol.Kind.SAVE_SCREENSHOT, badPng.kind());
+		assertNotNull(badPng.saveHash());
+		assertEquals("The checkpoint screenshot is not a valid PNG image.", badPng.screenshotError());
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertEquals(Optional.empty(), store.readScreenshot(badPng.saveHash()));
+		assertEquals(List.of("Invalid"), store.listCheckpoints().stream().map(Checkpoint::message).toList());
+
+		write(worldDir.resolve("level.dat"), "two");
+		RemoteProtocol.Response wrongSize = requestSaveScreenshot("Small", png(160, 90, "x"), true);
+		assertTrue(wrongSize.ok());
+		assertNotNull(wrongSize.saveHash());
+		assertEquals("The checkpoint screenshot is too big.", wrongSize.screenshotError());
+		assertEquals(Optional.empty(), store.readScreenshot(wrongSize.saveHash()));
+
+		write(worldDir.resolve("level.dat"), "three");
+		RemoteProtocol.Response tooBig = requestSaveScreenshot("Big",
+				new byte[RemoteScreenshot.MAX_BYTES + 1], true);
+		assertTrue(tooBig.ok());
+		assertNotNull(tooBig.saveHash());
+		assertEquals("The checkpoint screenshot is too big.", tooBig.screenshotError());
+		assertEquals(Optional.empty(), store.readScreenshot(tooBig.saveHash()));
+		assertEquals(3, store.listCheckpoints().size());
+	}
+
+	@Test
+	void saveWithScreenshotWithoutChangesSkipsPngAndReportsNothingChanged() throws Exception {
+		write(worldDir.resolve("level.dat"), "one");
+		byte[] firstShot = png(RemoteScreenshot.WIDTH, RemoteScreenshot.HEIGHT, "first");
+		RemoteProtocol.Response first = requestSaveScreenshot("Base", firstShot, true);
+		assertTrue(first.ok());
+		String hash = first.saveHash();
+		assertNotNull(hash);
+
+		RemoteProtocol.Response again = requestSaveScreenshot("Again",
+				png(RemoteScreenshot.WIDTH, RemoteScreenshot.HEIGHT, "second"), true);
+		assertTrue(again.ok());
+		assertNull(again.saveHash());
+		assertNull(again.screenshotError());
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertEquals(1, store.listCheckpoints().size());
+		assertArrayEquals(firstShot, store.readScreenshot(hash).orElseThrow());
+	}
+
+	@Test
+	void nonOpSaveWithScreenshotAndThumbnailsAreDeniedWithoutSideEffects() throws Exception {
+		AtomicInteger saves = new AtomicInteger();
+		byte[] shot = png(RemoteScreenshot.WIDTH, RemoteScreenshot.HEIGHT, "x");
+		RemoteProtocol.Response save = RemoteProtocol.decodeResponse(RemoteCheckpointService.handleRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE_SCREENSHOT, "Before", null, shot),
+				true, false, worldDir, pendingFile, saves::incrementAndGet));
+		assertFalse(save.ok());
+		assertEquals(RemoteCheckpointService.NEED_CHEATS, save.error());
+		RemoteProtocol.Response thumbs = RemoteProtocol.decodeResponse(RemoteCheckpointService.handleRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.THUMBNAILS, "0".repeat(40)),
+				true, false, worldDir, pendingFile, saves::incrementAndGet));
+		assertFalse(thumbs.ok());
+		assertEquals(RemoteCheckpointService.NEED_CHEATS, thumbs.error());
+		assertEquals(0, saves.get());
+		assertFalse(Files.exists(worldDir.resolve(".git")));
+		assertFalse(Files.exists(pendingFile));
+	}
+
+	@Test
+	void integratedServerIgnoresSaveWithScreenshotAndThumbnails() {
+		byte[] shot = png(RemoteScreenshot.WIDTH, RemoteScreenshot.HEIGHT, "x");
+		assertNull(RemoteCheckpointService.handleRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE_SCREENSHOT, "A", null, shot),
+				false, true, worldDir, pendingFile, () -> {}));
+		assertNull(RemoteCheckpointService.handleRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.THUMBNAILS, "0".repeat(40)),
+				false, true, worldDir, pendingFile, () -> {}));
+	}
+
+	@Test
+	void opThumbnailsReturnsStoredPngsInRequestedOrderAndSkipsUnknownHashes() throws Exception {
+		byte[] shotA = png(RemoteScreenshot.WIDTH, RemoteScreenshot.HEIGHT, "shot-a");
+		byte[] shotB = png(RemoteScreenshot.WIDTH, RemoteScreenshot.HEIGHT, "shot-b");
+		write(worldDir.resolve("level.dat"), "a");
+		String hashA = requestSaveScreenshot("A", shotA, true).saveHash();
+		write(worldDir.resolve("level.dat"), "b");
+		String hashB = requestSaveScreenshot("B", shotB, true).saveHash();
+
+		RemoteProtocol.Response response = requestThumbnails(hashB + "," + hashA);
+		assertTrue(response.ok());
+		assertEquals(RemoteProtocol.Kind.THUMBNAILS, response.kind());
+		assertEquals(2, response.thumbnails().size());
+		assertEquals(hashB, response.thumbnails().get(0).hash());
+		assertArrayEquals(shotB, response.thumbnails().get(0).png());
+		assertEquals(hashA, response.thumbnails().get(1).hash());
+		assertArrayEquals(shotA, response.thumbnails().get(1).png());
+
+		RemoteProtocol.Response skipped = requestThumbnails("not-a-hash," + hashA + "," + "f".repeat(40));
+		assertTrue(skipped.ok());
+		assertEquals(1, skipped.thumbnails().size());
+		assertEquals(hashA, skipped.thumbnails().get(0).hash());
+
+		RemoteProtocol.Response duplicated = requestThumbnails(hashA + "," + hashA);
+		assertTrue(duplicated.ok());
+		assertEquals(1, duplicated.thumbnails().size());
+		assertEquals(hashA, duplicated.thumbnails().get(0).hash());
+
+		RemoteProtocol.Response empty = requestThumbnails("");
+		assertTrue(empty.ok());
+		assertEquals(List.of(), empty.thumbnails());
+
+		RemoteProtocol.Response tooMany = requestThumbnails(
+				"a".repeat(40) + "," + "b".repeat(40) + "," + "c".repeat(40) + "," + "d".repeat(40));
+		assertFalse(tooMany.ok());
+		assertEquals(CheckpointText.error(null), tooMany.error());
+	}
+
+	@Test
+	void opThumbnailsSkipsInvalidOrOversizedStoredFiles() throws Exception {
+		write(worldDir.resolve("level.dat"), "a");
+		byte[] good = png(RemoteScreenshot.WIDTH, RemoteScreenshot.HEIGHT, "good");
+		String goodHash = requestSaveScreenshot("Good", good, true).saveHash();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		write(worldDir.resolve("level.dat"), "b");
+		String wrongSizeHash = store.saveCheckpoint("WrongSize").orElseThrow();
+		write(worldDir.resolve("level.dat"), "c");
+		String tooBigHash = store.saveCheckpoint("TooBig").orElseThrow();
+		Path shots = worldDir.resolve(".git").resolve("checkpoint-meta").resolve("screenshots");
+		Files.createDirectories(shots);
+		Files.write(shots.resolve(wrongSizeHash + ".png"), png(160, 90, "small"));
+		Files.write(shots.resolve(tooBigHash + ".png"),
+				png(RemoteScreenshot.WIDTH, RemoteScreenshot.HEIGHT, "x".repeat(RemoteScreenshot.MAX_BYTES)));
+
+		RemoteProtocol.Response response = requestThumbnails(goodHash + "," + wrongSizeHash + "," + tooBigHash);
+
+		assertTrue(response.ok());
+		assertEquals(1, response.thumbnails().size());
+		assertEquals(goodHash, response.thumbnails().get(0).hash());
+		assertArrayEquals(good, response.thumbnails().get(0).png());
+	}
+
+	private RemoteProtocol.Response requestSaveScreenshot(String name, byte[] png, boolean allowed) {
+		byte[] response = RemoteCheckpointService.handleRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE_SCREENSHOT, name, null, png),
+				true, allowed, worldDir, pendingFile, () -> {});
+		assertNotNull(response);
+		return RemoteProtocol.decodeResponse(response);
+	}
+
+	private RemoteProtocol.Response requestThumbnails(String hashes) {
+		byte[] response = RemoteCheckpointService.handleRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.THUMBNAILS, hashes),
+				true, true, worldDir, pendingFile, () -> {});
+		assertNotNull(response);
+		return RemoteProtocol.decodeResponse(response);
+	}
+
+	private static byte[] png(int width, int height, String payload) {
+		byte[] data = payload.getBytes(StandardCharsets.UTF_8);
+		byte[] signature = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+		byte[] png = new byte[signature.length + 25 + data.length + 12];
+		System.arraycopy(signature, 0, png, 0, signature.length);
+		writeInt(png, 8, 13);
+		png[12] = 'I';
+		png[13] = 'H';
+		png[14] = 'D';
+		png[15] = 'R';
+		writeInt(png, 16, width);
+		writeInt(png, 20, height);
+		png[24] = 8;
+		png[25] = 2;
+		CRC32 crc = new CRC32();
+		crc.update(png, 12, 17);
+		writeInt(png, 29, (int) crc.getValue());
+		System.arraycopy(data, 0, png, 33, data.length);
+		int iend = 33 + data.length;
+		png[iend + 4] = 'I';
+		png[iend + 5] = 'E';
+		png[iend + 6] = 'N';
+		png[iend + 7] = 'D';
+		writeInt(png, iend + 8, 0xAE426082);
+		return png;
+	}
+
+	private static void writeInt(byte[] data, int offset, int value) {
+		data[offset] = (byte) (value >>> 24);
+		data[offset + 1] = (byte) (value >>> 16);
+		data[offset + 2] = (byte) (value >>> 8);
+		data[offset + 3] = (byte) value;
 	}
 
 	private RemoteProtocol.Response requestRename(Path worldDir, String timelineId, String name, boolean allowed) {

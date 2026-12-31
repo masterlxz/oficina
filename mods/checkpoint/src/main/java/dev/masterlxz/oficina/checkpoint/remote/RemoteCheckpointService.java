@@ -20,7 +20,7 @@ public final class RemoteCheckpointService {
 	public static final String CHECKPOINT_NOT_FOUND = "Could not find that checkpoint.";
 	public static final String TIMELINE_NOT_FOUND = "Could not find that timeline.";
 	public static final String LIST_CHANGED = "The checkpoint list changed. Reopen Checkpoints and try again.";
-	public static final int FEATURES = 0;
+	public static final int FEATURES = RemoteProtocol.FEATURE_THUMBNAILS | RemoteProtocol.FEATURE_SCREENSHOT;
 	private static final Logger LOGGER = LoggerFactory.getLogger(RemoteCheckpointService.class);
 
 	private RemoteCheckpointService() {
@@ -48,7 +48,12 @@ public final class RemoteCheckpointService {
 			case RENAME -> handleRename(request.argument(), request.secondArgument(), worldDir);
 			case DELETE -> handleDelete(request.argument(), request.secondArgument(), worldDir);
 			case CAPABILITY -> handleCapability(allowed);
+			case SAVE_SCREENSHOT, THUMBNAILS -> notImplemented();
 		};
+	}
+
+	private static byte[] notImplemented() {
+		return genericError();
 	}
 
 	private static byte[] handleCapability(boolean allowed) {

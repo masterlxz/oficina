@@ -249,7 +249,7 @@ public final class CheckpointStore {
 		return fullHash;
 	}
 
-	private static void validatePng(byte[] png) {
+	static void validatePng(byte[] png) {
 		if (png == null || png.length < PNG_SIGNATURE.length) {
 			throw new IllegalArgumentException("The checkpoint screenshot is not a valid PNG image.");
 		}

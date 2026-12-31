@@ -2,6 +2,7 @@ package dev.masterlxz.oficina.checkpoint.remote;
 
 import dev.masterlxz.oficina.checkpoint.Checkpoint;
 import dev.masterlxz.oficina.checkpoint.CheckpointText;
+import dev.masterlxz.oficina.checkpoint.RemoteScreenshot;
 import dev.masterlxz.oficina.checkpoint.Timeline;
 
 import java.io.ByteArrayOutputStream;
@@ -20,6 +21,11 @@ public final class RemoteProtocol {
 	public static final int MAX_STRING_BYTES = 2048;
 	public static final int MAX_TIMELINES = 1024;
 	public static final int MAX_CHECKPOINTS = 8192;
+	public static final int MAX_THUMBNAILS = 3;
+	public static final int MAX_UPLOAD_CHUNKS = 72;
+	public static final int MAX_UPLOAD_REQUEST_BYTES = MAX_UPLOAD_CHUNKS * MAX_CHUNK_BYTES;
+	public static final int FEATURE_THUMBNAILS = 1;
+	public static final int FEATURE_SCREENSHOT = 2;
 
 	public enum Kind {
 		LIST((byte) 1),
@@ -28,7 +34,9 @@ public final class RemoteProtocol {
 		SWITCH((byte) 4),
 		RENAME((byte) 5),
 		DELETE((byte) 6),
-		CAPABILITY((byte) 7);
+		CAPABILITY((byte) 7),
+		SAVE_SCREENSHOT((byte) 8),
+		THUMBNAILS((byte) 9);
 
 		private final byte id;
 
@@ -50,34 +58,37 @@ public final class RemoteProtocol {
 		}
 	}
 
-	public record Request(Kind kind, String argument, String secondArgument) {
+	public record Request(Kind kind, String argument, String secondArgument, byte[] screenshot) {
+	}
+
+	public record Thumbnail(String hash, byte[] png) {
 	}
 
 	public record Response(boolean ok, String error, Kind kind, List<Timeline> timelines,
 			List<Checkpoint> checkpoints, String mainTopHash, String saveHash, int deletedCount, boolean emptied,
-			boolean allowed, int features) {
+			boolean allowed, int features, String screenshotError, List<Thumbnail> thumbnails) {
 		public static Response error(String error) {
-			return new Response(false, error, null, List.of(), List.of(), null, null, 0, false, false, 0);
+			return new Response(false, error, null, List.of(), List.of(), null, null, 0, false, false, 0, null, List.of());
 		}
 
 		public static Response list(List<Timeline> timelines, List<Checkpoint> checkpoints, String mainTopHash) {
 			return new Response(true, null, Kind.LIST, List.copyOf(timelines), List.copyOf(checkpoints),
-					mainTopHash, null, 0, false, false, 0);
+					mainTopHash, null, 0, false, false, 0, null, List.of());
 		}
 
 		public static Response save(String saveHash) {
-			return new Response(true, null, Kind.SAVE, List.of(), List.of(), null, saveHash, 0, false, false, 0);
+			return new Response(true, null, Kind.SAVE, List.of(), List.of(), null, saveHash, 0, false, false, 0, null, List.of());
 		}
 
 		public static Response scheduled(Kind kind) {
 			if (kind != Kind.GO_BACK && kind != Kind.SWITCH) {
 				throw new IllegalArgumentException("Not a scheduled action kind.");
 			}
-			return new Response(true, null, kind, List.of(), List.of(), null, null, 0, false, false, 0);
+			return new Response(true, null, kind, List.of(), List.of(), null, null, 0, false, false, 0, null, List.of());
 		}
 
 		public static Response renamed() {
-			return new Response(true, null, Kind.RENAME, List.of(), List.of(), null, null, 0, false, false, 0);
+			return new Response(true, null, Kind.RENAME, List.of(), List.of(), null, null, 0, false, false, 0, null, List.of());
 		}
 
 		public static Response deleted(int count, boolean emptied) {
@@ -85,7 +96,7 @@ public final class RemoteProtocol {
 				throw new IllegalArgumentException("Invalid delete count.");
 			}
 			return new Response(true, null, Kind.DELETE, List.of(), List.of(), null, null, count, emptied,
-					false, 0);
+					false, 0, null, List.of());
 		}
 
 		public static Response capability(boolean allowed, int features) {
@@ -93,7 +104,17 @@ public final class RemoteProtocol {
 				throw new IllegalArgumentException("Invalid capability features.");
 			}
 			return new Response(true, null, Kind.CAPABILITY, List.of(), List.of(), null, null, 0, false,
-					allowed, features);
+					allowed, features, null, List.of());
+		}
+
+		public static Response saveWithScreenshot(String saveHash, String screenshotError) {
+			return new Response(true, null, Kind.SAVE_SCREENSHOT, List.of(), List.of(), null, saveHash,
+					0, false, false, 0, screenshotError, List.of());
+		}
+
+		public static Response thumbnails(List<Thumbnail> thumbnails) {
+			return new Response(true, null, Kind.THUMBNAILS, List.of(), List.of(), null, null,
+					0, false, false, 0, null, List.copyOf(thumbnails));
 		}
 	}
 
@@ -107,10 +128,14 @@ public final class RemoteProtocol {
 	}
 
 	public static byte[] encodeRequest(Kind kind, String argument) {
-		return encodeRequest(kind, argument, null);
+		return encodeRequest(kind, argument, null, null);
 	}
 
 	public static byte[] encodeRequest(Kind kind, String argument, String secondArgument) {
+		return encodeRequest(kind, argument, secondArgument, null);
+	}
+
+	public static byte[] encodeRequest(Kind kind, String argument, String secondArgument, byte[] screenshot) {
 		if (kind == null) {
 			throw new IllegalArgumentException("Missing request kind.");
 		}
@@ -118,6 +143,7 @@ public final class RemoteProtocol {
 			throw new IllegalArgumentException("Missing request argument.");
 		}
 		boolean twoArguments = kind == Kind.RENAME || kind == Kind.DELETE;
+		boolean hasScreenshot = kind == Kind.SAVE_SCREENSHOT;
 		if (twoArguments && secondArgument == null) {
 			throw new IllegalArgumentException("Missing request argument.");
 		}
@@ -127,6 +153,15 @@ public final class RemoteProtocol {
 		if (kind == Kind.CAPABILITY && !argument.isEmpty()) {
 			throw new IllegalArgumentException("Unexpected request argument.");
 		}
+		if (hasScreenshot && (screenshot == null || screenshot.length == 0)) {
+			throw new IllegalArgumentException("Missing request argument.");
+		}
+		if (!hasScreenshot && screenshot != null) {
+			throw new IllegalArgumentException("Unexpected request argument.");
+		}
+		if (hasScreenshot && screenshot.length > RemoteScreenshot.MAX_BYTES) {
+			throw new IllegalArgumentException("Screenshot is too large.");
+		}
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
 		out.write(VERSION & 0xFF);
 		out.write(kind.id() & 0xFF);
@@ -134,8 +169,12 @@ public final class RemoteProtocol {
 		if (twoArguments) {
 			writeString(out, secondArgument, MAX_STRING_BYTES);
 		}
+		if (hasScreenshot) {
+			writeBytes(out, screenshot);
+		}
 		byte[] bytes = out.toByteArray();
-		if (bytes.length > MAX_REQUEST_BYTES) {
+		int maxBytes = hasScreenshot ? MAX_UPLOAD_REQUEST_BYTES : MAX_REQUEST_BYTES;
+		if (bytes.length > maxBytes) {
 			throw new IllegalArgumentException("Request is too large.");
 		}
 		return bytes;
@@ -145,7 +184,7 @@ public final class RemoteProtocol {
 		if (data == null) {
 			throw new IllegalArgumentException("Missing request data.");
 		}
-		if (data.length > MAX_REQUEST_BYTES) {
+		if (data.length > MAX_UPLOAD_REQUEST_BYTES) {
 			throw new IllegalArgumentException("Request is too large.");
 		}
 		Reader in = new Reader(data);
@@ -154,14 +193,25 @@ public final class RemoteProtocol {
 			throw new IllegalArgumentException("Unsupported protocol version.");
 		}
 		Kind kind = Kind.fromId((byte) in.readByte());
+		if (kind != Kind.SAVE_SCREENSHOT && data.length > MAX_REQUEST_BYTES) {
+			throw new IllegalArgumentException("Request is too large.");
+		}
 		String argument = in.readString(MAX_STRING_BYTES);
 		if (kind == Kind.CAPABILITY && !argument.isEmpty()) {
 			throw new IllegalArgumentException("Unexpected request argument.");
 		}
 		String secondArgument = (kind == Kind.RENAME || kind == Kind.DELETE)
 				? in.readString(MAX_STRING_BYTES) : null;
+		byte[] screenshot = null;
+		if (kind == Kind.SAVE_SCREENSHOT) {
+			int length = in.readInt();
+			if (length < 1 || length > RemoteScreenshot.MAX_BYTES) {
+				throw new IllegalArgumentException("Invalid screenshot length.");
+			}
+			screenshot = in.readBytes(length);
+		}
 		in.requireEnd();
-		return new Request(kind, argument, secondArgument);
+		return new Request(kind, argument, secondArgument, screenshot);
 	}
 
 	public static byte[] encodeResponse(Response response) {
@@ -215,6 +265,24 @@ public final class RemoteProtocol {
 				}
 				out.write(response.allowed() ? 1 : 0);
 				writeInt(out, response.features());
+			} else if (response.kind() == Kind.SAVE_SCREENSHOT) {
+				writeString(out, response.saveHash() == null ? "" : response.saveHash(), MAX_STRING_BYTES);
+				writeString(out, response.screenshotError() == null ? "" : response.screenshotError(),
+						MAX_STRING_BYTES);
+			} else if (response.kind() == Kind.THUMBNAILS) {
+				List<Thumbnail> thumbnails = response.thumbnails() == null ? List.of() : response.thumbnails();
+				if (thumbnails.size() > MAX_THUMBNAILS) {
+					throw new ResponseTooLargeException("Too many thumbnails in the response.");
+				}
+				writeInt(out, thumbnails.size());
+				for (Thumbnail thumbnail : thumbnails) {
+					if (thumbnail == null || thumbnail.png() == null
+							|| thumbnail.png().length < 1 || thumbnail.png().length > RemoteScreenshot.MAX_BYTES) {
+						throw new IllegalArgumentException("Invalid thumbnail.");
+					}
+					writeString(out, thumbnail.hash() == null ? "" : thumbnail.hash(), MAX_STRING_BYTES);
+					writeBytes(out, thumbnail.png());
+				}
 			} else if (response.kind() != Kind.GO_BACK && response.kind() != Kind.SWITCH
 					&& response.kind() != Kind.RENAME) {
 				throw new IllegalArgumentException("Unknown response kind.");
@@ -275,7 +343,7 @@ public final class RemoteProtocol {
 			}
 			in.requireEnd();
 			return new Response(true, null, Kind.LIST, List.copyOf(timelines), List.copyOf(checkpoints),
-					mainTopHash, null, 0, false, false, 0);
+					mainTopHash, null, 0, false, false, 0, null, List.of());
 		}
 		if (kind == Kind.SAVE) {
 			String saveHash = sanitize(in.readString(MAX_STRING_BYTES), 128);
@@ -283,7 +351,7 @@ public final class RemoteProtocol {
 				saveHash = null;
 			}
 			in.requireEnd();
-			return new Response(true, null, Kind.SAVE, List.of(), List.of(), null, saveHash, 0, false, false, 0);
+			return new Response(true, null, Kind.SAVE, List.of(), List.of(), null, saveHash, 0, false, false, 0, null, List.of());
 		}
 		if (kind == Kind.DELETE) {
 			int deletedCount = in.readInt();
@@ -303,11 +371,37 @@ public final class RemoteProtocol {
 			}
 			in.requireEnd();
 			return new Response(true, null, Kind.CAPABILITY, List.of(), List.of(), null, null, 0, false,
-					allowed, features);
+					allowed, features, null, List.of());
+		}
+		if (kind == Kind.SAVE_SCREENSHOT) {
+			String saveHash = sanitize(in.readString(MAX_STRING_BYTES), 128);
+			if (saveHash.isEmpty()) {
+				saveHash = null;
+			}
+			String screenshotError = sanitize(in.readString(MAX_STRING_BYTES), 180);
+			if (screenshotError.isEmpty()) {
+				screenshotError = null;
+			}
+			in.requireEnd();
+			return Response.saveWithScreenshot(saveHash, screenshotError);
+		}
+		if (kind == Kind.THUMBNAILS) {
+			int count = in.readCount(MAX_THUMBNAILS);
+			List<Thumbnail> thumbnails = new ArrayList<>(count);
+			for (int i = 0; i < count; i++) {
+				String hash = sanitize(in.readString(MAX_STRING_BYTES), 128);
+				int length = in.readInt();
+				if (length < 1 || length > RemoteScreenshot.MAX_BYTES) {
+					throw new IllegalArgumentException("Invalid thumbnail length.");
+				}
+				thumbnails.add(new Thumbnail(hash, in.readBytes(length)));
+			}
+			in.requireEnd();
+			return Response.thumbnails(thumbnails);
 		}
 		if (kind == Kind.GO_BACK || kind == Kind.SWITCH || kind == Kind.RENAME) {
 			in.requireEnd();
-			return new Response(true, null, kind, List.of(), List.of(), null, null, 0, false, false, 0);
+			return new Response(true, null, kind, List.of(), List.of(), null, null, 0, false, false, 0, null, List.of());
 		}
 		throw new IllegalArgumentException("Unknown response kind.");
 	}
@@ -317,6 +411,23 @@ public final class RemoteProtocol {
 			return "";
 		}
 		return CheckpointText.truncate(CheckpointText.cleanDisplay(value), maxCodePoints);
+	}
+
+	public static List<byte[]> splitUploadChunks(byte[] request) {
+		if (request == null) {
+			throw new IllegalArgumentException("Missing request data.");
+		}
+		if (request.length > MAX_UPLOAD_REQUEST_BYTES) {
+			throw new IllegalArgumentException("Request is too large.");
+		}
+		int chunkCount = Math.max(1, (request.length + MAX_CHUNK_BYTES - 1) / MAX_CHUNK_BYTES);
+		List<byte[]> chunks = new ArrayList<>(chunkCount);
+		for (int i = 0; i < chunkCount; i++) {
+			int start = i * MAX_CHUNK_BYTES;
+			int end = Math.min(request.length, start + MAX_CHUNK_BYTES);
+			chunks.add(Arrays.copyOfRange(request, start, end));
+		}
+		return List.copyOf(chunks);
 	}
 
 	public static List<byte[]> splitChunks(byte[] response) {
@@ -341,6 +452,11 @@ public final class RemoteProtocol {
 		out.write((value >>> 16) & 0xFF);
 		out.write((value >>> 8) & 0xFF);
 		out.write(value & 0xFF);
+	}
+
+	private static void writeBytes(ByteArrayOutputStream out, byte[] value) {
+		writeInt(out, value.length);
+		out.writeBytes(value);
 	}
 
 	private static void writeString(ByteArrayOutputStream out, String value, int maxBytes) {

@@ -202,6 +202,20 @@ class CheckpointTextTest {
 	}
 
 	@Test
+	void screenshotFailedStringUsesMessageAndCleansFormatting() {
+		assertEquals("Checkpoint saved, but the screenshot could not be saved: The checkpoint screenshot is too big.",
+				CheckpointText.screenshotFailed("The checkpoint screenshot is too big."));
+		assertEquals("Checkpoint saved, but the screenshot could not be saved: disk full.",
+				CheckpointText.screenshotFailed("disk full"));
+		assertEquals("Checkpoint saved, but the screenshot could not be saved: unknown error.",
+				CheckpointText.screenshotFailed((String) null));
+		assertEquals("Checkpoint saved, but the screenshot could not be saved: unknown error.",
+				CheckpointText.screenshotFailed("   "));
+		assertEquals("Checkpoint saved, but the screenshot could not be saved: badname.",
+				CheckpointText.screenshotFailed("bad\u00a7name"));
+	}
+
+	@Test
 	void confirmationsAndResultsTruncateLongNamesAndHandleNull() {
 		String longName = "A".repeat(60);
 		String shown = "A".repeat(49) + "…";

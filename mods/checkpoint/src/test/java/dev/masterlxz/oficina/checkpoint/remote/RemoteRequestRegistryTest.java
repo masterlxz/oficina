@@ -474,4 +474,66 @@ class RemoteRequestRegistryTest {
 		assertEquals(List.of(CheckpointText.error(null)), errors);
 		assertEquals(0, registry.pendingCount());
 	}
+
+	@Test
+	void saveScreenshotAndThumbnailsDeliverAndHaveExpectedTimeouts() {
+		AtomicLong now = new AtomicLong(0);
+		RemoteRequestRegistry registry = new RemoteRequestRegistry(now::get, 100, 0);
+		List<String> errors = new ArrayList<>();
+		int saveScreenshot = registry.begin(RemoteProtocol.Kind.SAVE_SCREENSHOT,
+				(response, error) -> errors.add(error));
+		int thumbnails = registry.begin(RemoteProtocol.Kind.THUMBNAILS,
+				(response, error) -> errors.add(error));
+		now.set(100);
+		registry.expire();
+		assertTrue(registry.isPending(saveScreenshot));
+		assertFalse(registry.isPending(thumbnails));
+		assertEquals(List.of(CheckpointText.error(null)), errors);
+		registry.cancel(saveScreenshot);
+	}
+
+	@Test
+	void deliversSaveScreenshotAndThumbnailsResponsesAndRejectsWrongKind() {
+		RemoteRequestRegistry registry = new RemoteRequestRegistry();
+		List<RemoteProtocol.Response> saveResponses = new ArrayList<>();
+		List<String> saveErrors = new ArrayList<>();
+		int save = registry.begin(RemoteProtocol.Kind.SAVE_SCREENSHOT, (response, error) -> {
+			saveResponses.add(response);
+			saveErrors.add(error);
+		});
+		List<byte[]> saveChunks = RemoteProtocol.splitChunks(RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.saveWithScreenshot("abc", "The checkpoint screenshot is too big.")));
+		for (int i = 0; i < saveChunks.size(); i++) {
+			registry.accept(save, i, saveChunks.size(), saveChunks.get(i));
+		}
+		assertEquals(1, saveResponses.size());
+		assertTrue(saveResponses.get(0).ok());
+		assertEquals(RemoteProtocol.Kind.SAVE_SCREENSHOT, saveResponses.get(0).kind());
+		assertEquals("abc", saveResponses.get(0).saveHash());
+		assertEquals("The checkpoint screenshot is too big.", saveResponses.get(0).screenshotError());
+		assertNull(saveErrors.get(0));
+
+		List<RemoteProtocol.Response> thumbResponses = new ArrayList<>();
+		int thumbs = registry.begin(RemoteProtocol.Kind.THUMBNAILS,
+				(response, error) -> thumbResponses.add(response));
+		List<byte[]> thumbChunks = RemoteProtocol.splitChunks(RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.thumbnails(
+						List.of(new RemoteProtocol.Thumbnail("abc", new byte[] {1, 2})))));
+		for (int i = 0; i < thumbChunks.size(); i++) {
+			registry.accept(thumbs, i, thumbChunks.size(), thumbChunks.get(i));
+		}
+		assertEquals(1, thumbResponses.size());
+		assertEquals(RemoteProtocol.Kind.THUMBNAILS, thumbResponses.get(0).kind());
+		assertEquals(1, thumbResponses.get(0).thumbnails().size());
+
+		List<String> mismatchErrors = new ArrayList<>();
+		int mismatch = registry.begin(RemoteProtocol.Kind.THUMBNAILS,
+				(response, error) -> mismatchErrors.add(error));
+		List<byte[]> mismatchChunks = RemoteProtocol.splitChunks(RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.saveWithScreenshot("abc", null)));
+		for (int i = 0; i < mismatchChunks.size(); i++) {
+			registry.accept(mismatch, i, mismatchChunks.size(), mismatchChunks.get(i));
+		}
+		assertEquals(List.of(CheckpointText.error(null)), mismatchErrors);
+	}
 }
