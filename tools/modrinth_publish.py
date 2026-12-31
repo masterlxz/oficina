@@ -133,7 +133,7 @@ class ModrinthApi:
         except urllib.error.HTTPError as exc:
             try:
                 return exc.code, exc.read(MAX_API_BYTES)
-            except (OSError, ValueError, http.client.HTTPException):
+            except ValueError:
                 return exc.code, b""
         except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
             raise PublishError(f"falha de rede falando com o Modrinth: {exc}") from exc
