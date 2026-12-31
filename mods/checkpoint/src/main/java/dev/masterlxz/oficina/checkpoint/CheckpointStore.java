@@ -911,7 +911,7 @@ public final class CheckpointStore {
 
 	private static String nextTimelineId(Set<String> ids) {
 		int n = 1;
-		while (ids.contains("t" + n)) {
+		while (ids.contains("t" + n) || ids.contains("t" + (n + 1))) {
 			n++;
 		}
 		if (n > 999_999_999) {
