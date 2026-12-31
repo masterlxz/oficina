@@ -8,6 +8,7 @@ arquivos locais (jars próprios e configs) entram em `overrides/`.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import re
@@ -40,6 +41,12 @@ def _read_toml(path: Path) -> dict:
         raise MrpackError(f"não consegui ler {path}: {exc}") from exc
 
 
+def _valid_filename(name: str) -> bool:
+    if not name or name in {".", ".."} or name != name.strip():
+        return False
+    return not any(ch in "/\\" or ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in name)
+
+
 def _require(data: dict, key: str, where: str) -> str:
     value = data.get(key)
     if not isinstance(value, str) or not value.strip():
@@ -53,6 +60,15 @@ def _env_for_side(side: str) -> dict[str, str]:
     if side == "server":
         return {"client": "unsupported", "server": "required"}
     return {"client": "required", "server": "required"}
+
+
+def _download_bytes(url: str) -> bytes:
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return response.read()
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise MrpackError(f"não consegui baixar {url}: {exc}") from exc
 
 
 def _fetch_version(version_id: str) -> dict:
@@ -81,6 +97,7 @@ def build_mrpack(
     fetch_version,
     default_version: str,
     default_profile: str,
+    download=None,
 ) -> Path:
     profile_dir = Path(site_root) / "v" / default_version / default_profile
     pack_path = profile_dir / "pack.toml"
@@ -111,8 +128,10 @@ def build_mrpack(
             rel_meta = meta_path.relative_to(profile_dir).as_posix()
             data = _read_toml(meta_path)
             filename = _require(data, "filename", rel_meta)
-            if not FILE_RE.fullmatch(filename) or filename in {".", ".."}:
+            if not _valid_filename(filename):
                 raise MrpackError(f"{rel_meta}: filename inválido: {filename!r}")
+            if not filename.endswith((".jar", ".zip")):
+                raise MrpackError(f"{rel_meta}: filename sem extensão esperada: {filename!r}")
             side = data.get("side", "both")
             if not isinstance(side, str):
                 side = "both"
@@ -124,7 +143,7 @@ def build_mrpack(
             hash_format = _require(download, "hash-format", f"{rel_meta} [download]")
             expected_hash = _require(download, "hash", f"{rel_meta} [download]")
             version_id = _require(modrinth, "version", f"{rel_meta} [update.modrinth]")
-            if hash_format not in {"sha1", "sha512"}:
+            if hash_format not in {"sha1", "sha256", "sha512"}:
                 raise MrpackError(f"{rel_meta}: hash-format não suportado para conferir: {hash_format}")
             api_version = fetch_version(version_id)
             candidates = api_version.get("files") if isinstance(api_version, dict) else None
@@ -135,6 +154,9 @@ def build_mrpack(
                 if not isinstance(item, dict):
                     continue
                 hashes = item.get("hashes")
+                if hash_format == "sha256":
+                    chosen = item
+                    break
                 if isinstance(hashes, dict) and hashes.get(hash_format) == expected_hash:
                     chosen = item
                     break
@@ -153,6 +175,12 @@ def build_mrpack(
                 raise MrpackError(f"{rel_meta}: API sem url/tamanho para {version_id}")
             if not url.startswith("https://cdn.modrinth.com/"):
                 raise MrpackError(f"{rel_meta}: URL fora do CDN do Modrinth: {url!r}")
+            if hash_format == "sha256":
+                content = (download or _download_bytes)(url)
+                if hashlib.sha256(content).hexdigest() != expected_hash:
+                    raise MrpackError(
+                        f"{rel_meta}: nenhum arquivo da versão {version_id} bate com o hash do .pw.toml"
+                    )
             path = f"{kind_dir}/{filename}"
             if path in seen_paths:
                 raise MrpackError(f"caminho repetido no pack: {path}")

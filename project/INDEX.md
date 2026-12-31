@@ -75,6 +75,7 @@
   sync real no Prism em P-15.
 - ADR 0010: site oficial estático no Pages gerado por `tools/site.py` (stdlib) a partir do
   `_site` composto, assets/config em `site/`, chamado no `pack.yml` antes do `diff -ru` de
-  determinismo; publicação no Modrinth (modpack + `checkpoint` + `simplebutbetter`) projetada
-  para a fatia seguinte via job no `pack.yml` com `MODRINTH_TOKEN` em environment restrito à
-  `main`; UI in-game restilizada na fatia seguinte.
+  determinismo; publicação no Modrinth (modpack + `checkpoint` + `simplebutbetter`) via job `publish` no
+  `pack.yml` com `MODRINTH_TOKEN` em environment restrito à `main` (`tools/mrpack.py` +
+  `tools/modrinth_publish.py`; P-20 registra o que falta do lado do Modrinth); UI in-game na
+  fatia seguinte.

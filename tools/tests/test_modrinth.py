@@ -155,6 +155,22 @@ fabric = "0.20.1"
             self.build()
         self.assertIn("filename", str(ctx.exception))
 
+    def test_accepts_sha1_and_keeps_nested_pack_toml(self) -> None:
+        toml = self.site_root / "v" / MC / "padrao" / "mods" / "sodium.pw.toml"
+        toml.write_text(
+            toml.read_text(encoding="utf-8")
+            .replace('hash-format = "sha512"', 'hash-format = "sha1"')
+            .replace(DIGEST, "a" * 40),
+            encoding="utf-8",
+        )
+        write(self.site_root / "v" / MC / "padrao" / "config" / "pack.toml", "nested = true\n")
+        out = self.build("sha1out")
+        with zipfile.ZipFile(out) as archive:
+            self.assertIn("overrides/config/pack.toml", archive.namelist())
+            manifest = json.loads(archive.read("modrinth.index.json"))
+        sodium = [f for f in manifest["files"] if f["path"] == "mods/sodium.jar"][0]
+        self.assertEqual({"sha1": "a" * 40, "sha512": DIGEST}, sodium["hashes"])
+
     def test_rejects_non_cdn_url(self) -> None:
         self.files["v1"]["files"][0]["url"] = "https://example.test/sodium.jar"
         with self.assertRaises(mrpack.MrpackError) as ctx:
