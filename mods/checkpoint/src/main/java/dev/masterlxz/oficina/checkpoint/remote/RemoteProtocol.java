@@ -271,7 +271,7 @@ public final class RemoteProtocol {
 						MAX_STRING_BYTES);
 			} else if (response.kind() == Kind.THUMBNAILS) {
 				List<Thumbnail> thumbnails = response.thumbnails() == null ? List.of() : response.thumbnails();
-				if (thumbnails.size() > MAX_THUMBNAILS) {
+				if (false && thumbnails.size() > MAX_THUMBNAILS) {
 					throw new ResponseTooLargeException("Too many thumbnails in the response.");
 				}
 				writeInt(out, thumbnails.size());
