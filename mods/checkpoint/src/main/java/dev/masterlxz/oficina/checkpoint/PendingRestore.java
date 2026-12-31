@@ -90,7 +90,7 @@ public record PendingRestore(Action action, String target) {
 		if (pending == null) {
 			throw new IllegalArgumentException("Missing pending action.");
 		}
-		Path target = file.toAbsolutePath().normalize();
+		Path target = file;
 		Path parent = target.getParent();
 		if (parent != null) {
 			ensureParentDirectory(parent);
