@@ -22,7 +22,7 @@ public final class CheckpointColors {
 	public static final int TIMELINE_LINE = 0xFF303B44; // --line
 	public static final int NODE = 0xFFD7A95A; // --brass
 	public static final int NODE_CURRENT = 0xFF78DD8F; // --current
-	public static final int NODE_SELECTED = 0xFFE6D475; // --node
+	public static final int NODE_SELECTED = 0xFF78DD8F; // --node
 
 	private CheckpointColors() {
 	}
