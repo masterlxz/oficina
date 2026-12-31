@@ -49,7 +49,7 @@ public final class RemoteCapability {
 	}
 
 	public boolean visible() {
-		return access == Access.ALLOWED || access == Access.LEGACY;
+		return access == Access.ALLOWED || access == Access.LEGACY || access == Access.DENIED;
 	}
 
 	public boolean hasFeature(int feature) {
