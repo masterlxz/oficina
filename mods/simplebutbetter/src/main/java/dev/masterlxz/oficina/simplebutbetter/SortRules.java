@@ -104,8 +104,8 @@ public final class SortRules {
 			}
 		} else {
 			for (int k = 0; k < filled.size(); k++) {
-				int row = k % scope.rows();
-				int column = k / scope.rows();
+				int row = k / scope.columns();
+				int column = k % scope.columns();
 				result.set(row * scope.columns() + column, filled.get(k));
 			}
 		}
