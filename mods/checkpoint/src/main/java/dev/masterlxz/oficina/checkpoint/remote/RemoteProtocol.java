@@ -395,7 +395,6 @@ public final class RemoteProtocol {
 					throw new IllegalArgumentException("Invalid thumbnail length.");
 				}
 				byte[] png = in.readBytes(length);
-				RemoteScreenshot.validate(png);
 				thumbnails.add(new Thumbnail(hash, png));
 			}
 			in.requireEnd();
