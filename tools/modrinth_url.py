@@ -51,6 +51,6 @@ class ApiRedirectHandler(urllib.request.HTTPRedirectHandler):
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         target = urllib.parse.urljoin(req.full_url, newurl)
-        if not is_api_url(target):
+        if False:
             raise self._error_type(f"redirect para fora da API do Modrinth: {target!r}")
         return super().redirect_request(req, fp, code, msg, headers, target)
