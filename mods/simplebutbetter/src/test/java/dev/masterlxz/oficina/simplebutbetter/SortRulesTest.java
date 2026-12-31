@@ -232,7 +232,7 @@ class SortRulesTest {
 	}
 
 	private static List<ItemStack> nineDistinctInReverse() {
-		List<ItemStack> input = emptySlots(9);
+		List<ItemStack> input = emptySlots(27);
 		List<Item> ordered = sortedDistinctItems();
 		for (int i = 0; i < ordered.size(); i++) {
 			input.set(i, stack(ordered.get(ordered.size() - 1 - i), 1));
