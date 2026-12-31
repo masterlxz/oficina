@@ -23,9 +23,6 @@ public final class SortServer {
 		if (scope == null) {
 			return;
 		}
-		if (!menu.stillValid(player)) {
-			return;
-		}
 		List<ItemStack> stacks = new ArrayList<>(scope.slots());
 		for (int i = 0; i < scope.slots(); i++) {
 			stacks.add(menu.getSlot(i).getItem().copy());
