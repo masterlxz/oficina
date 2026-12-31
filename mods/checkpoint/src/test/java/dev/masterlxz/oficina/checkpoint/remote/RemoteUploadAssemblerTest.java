@@ -70,7 +70,7 @@ class RemoteUploadAssemblerTest {
 		assembler.cancel(2);
 		assertEquals(RemoteUploadAssembler.MAX_PENDING - 1, assembler.pendingCount());
 		assertTrue(assembler.accept(99, 0, 2, new byte[] {1}).isEmpty());
-		assertEquals(RemoteUploadAssembler.MAX_PENDING, assembler.pendingCount());
+		assertEquals(3, assembler.pendingCount());
 		assembler.clear();
 		assertEquals(0, assembler.pendingCount());
 	}

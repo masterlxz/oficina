@@ -13,6 +13,7 @@ public final class CheckpointNetwork {
 
 	public static void registerPayloadTypes() {
 		PayloadTypeRegistry.serverboundPlay().register(RemoteRequestPayload.TYPE, RemoteRequestPayload.STREAM_CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(RemoteUploadPayload.TYPE, RemoteUploadPayload.STREAM_CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(RemoteResponsePayload.TYPE, RemoteResponsePayload.STREAM_CODEC);
 	}
 
