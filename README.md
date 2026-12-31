@@ -169,8 +169,8 @@ dedicado/instalação manual. Requer `git` instalado no `PATH` do Minecraft.
 - **O que é guardado:** a pasta `saves/<mundo>/` inteira, num repositório Git dentro dela
   (`saves/<mundo>/.git`). `session.lock` fica fora do histórico. O screenshot opcional fica em
   `.git/checkpoint-meta/screenshots/<hash>.png`, dentro do `.git` do mundo e fora dos commits
-  (não altera o hash do checkpoint); excluir commits não apaga PNGs órfãos nesta fatia (o
-  tamanho/limpeza do `.git` segue em P-07). O primeiro salvamento cria o
+  (não altera o hash do checkpoint); excluir commits apaga os PNGs de hashes que não sobraram
+  em nenhuma timeline (o tamanho/medição do `.git` segue em P-07). O primeiro salvamento cria o
   repositório; os seguintes são incrementais. O mod só usa um `.git` criado por ele (se a pasta
   já tiver um `.git` de outra ferramenta ou for symlink, ele recusa e explica na tela); mundos
   em pasta symlink também não aparecem na lista. Mundos já versionados pela versão anterior

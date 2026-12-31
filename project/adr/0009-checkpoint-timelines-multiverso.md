@@ -138,8 +138,10 @@ comandos `/checkpoint`.
   continua devolvendo `Nothing changed since the last checkpoint.` e o screenshot é descartado
   (não anexa ao topo existente). Se a captura ou a gravação do PNG falhar depois de criar o
   checkpoint, o checkpoint **continua salvo** e a mensagem é `Checkpoint saved, but the
-  screenshot could not be saved: <erro>.`. Excluir commits não apaga PNGs órfãos nesta fatia
-  (limpeza junto do `gc`, P-07).
+  screenshot could not be saved: <erro>.`. Excluir commits apaga os PNGs de hashes que não
+  ficaram alcançáveis por nenhuma ref (`rev-list --all`: Main e laterais; P-07, fatia de
+  limpeza); só arquivo regular `<40|64 hex>.png` é apagado, `checkpoint-meta`/`screenshots`
+  não-normais são ignorados (não seguidos) e falha de limpeza só loga, sem desfazer o delete.
 - **Miniatura na timeline:** o cartão que tem screenshot mostra um PNG 32×18 à direita
   (`TimelineLayout.thumbnailX/thumbnailY`, texto com `textMaxWidth` menor) e o cartão sem
   screenshot fica igual. O cliente lê, decodifica (`NativeImage.read`) e faz o crop central
@@ -265,10 +267,11 @@ comandos `/checkpoint`.
 - Fatia 3: nada da captura/miniatura/checkbox no Prism 26.4.1; o mixin `GameRenderer` (alvo
   `render()V` antes de `GuiRenderer.render()`) e o carregamento das texturas só têm a prova do
   compilador/CI; o store (`saveScreenshot`/`readScreenshot`: hash, PNG, tamanho, symlink, não
-  entrar no commit), o layout da miniatura e o cálculo de crop têm JUnit; PNGs órfãos após
-  excluir commits, o limite de 32 MiB/pixels, o custo real do decode em mundo grande e a troca
-  concorrente (TOCTOU) de `checkpoint-meta`/`screenshots` por outro processo local não são
-  medidos em mundo real.
+  entrar no commit), o layout da miniatura e o cálculo de crop têm JUnit; a limpeza de PNGs
+  órfãos ao excluir commits tem JUnit (Sessão 24, PR #348), mas o tamanho real da pasta, o
+  limite de 32 MiB/pixels, o custo real do decode em mundo grande e a troca concorrente
+  (TOCTOU) de `checkpoint-meta`/`screenshots` por outro processo local não são medidos em mundo
+  real.
 - Fatia 4b-2: nada do Go back/Switch remotos no Crafty/Prism real (agendamento, restart e
   aplicação no stop; ver ADR 0004 e P-10); protocolo/applier/pendente têm JUnit.
 - Fatia 4a: nada do fluxo no Prism 26.4.1 (sair, aplicar, reabrir e mensagem no chat; tela de

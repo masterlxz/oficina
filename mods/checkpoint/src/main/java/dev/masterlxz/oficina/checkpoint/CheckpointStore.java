@@ -363,10 +363,11 @@ public final class CheckpointStore {
 		Path dir;
 		try {
 			dir = screenshotsDir(dotGit, false);
-		} catch (IllegalArgumentException e) {
-			return;
-		}
-		if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
+			if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
+				return;
+			}
+		} catch (RuntimeException e) {
+			LOGGER.warn("Could not inspect checkpoint screenshots in {}", dotGit, e);
 			return;
 		}
 		Set<String> reachable;
