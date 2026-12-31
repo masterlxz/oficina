@@ -37,10 +37,7 @@ public final class RemoteCheckpointService {
 		} catch (RuntimeException e) {
 			return null;
 		}
-		if (request.kind() == RemoteProtocol.Kind.CAPABILITY) {
-			return handleCapability(allowed);
-		}
-		if (!allowed) {
+		if (request.kind() != RemoteProtocol.Kind.CAPABILITY && !allowed) {
 			return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(NEED_CHEATS));
 		}
 		return switch (request.kind()) {

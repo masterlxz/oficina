@@ -228,6 +228,7 @@ class RemoteRequestRegistryTest {
 
 	@Test
 	void capabilityRequestsExpireAtShortTimeoutQuickly() {
+		assertEquals(5_000_000_000L, RemoteRequestRegistry.CAPABILITY_TIMEOUT_NANOS);
 		AtomicLong now = new AtomicLong(0);
 		RemoteRequestRegistry registry = new RemoteRequestRegistry(now::get,
 				RemoteRequestRegistry.LIST_TIMEOUT_NANOS, 0);

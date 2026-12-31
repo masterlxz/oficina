@@ -22,6 +22,7 @@ import java.nio.file.Path;
 /** "Checkpoints" buttons on the title screen and in the singleplayer pause menu. */
 public final class CheckpointClient implements ClientModInitializer {
 	private static final JoinNotice NOTICE = new JoinNotice();
+	private static Screen capabilityScreen;
 
 	static JoinNotice notice() {
 		return NOTICE;
@@ -35,8 +36,10 @@ public final class CheckpointClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		ClientPlayNetworking.registerGlobalReceiver(RemoteResponsePayload.TYPE,
 				(payload, context) -> RemoteCheckpointClient.onResponse(payload));
-		ClientPlayConnectionEvents.DISCONNECT.register(
-				(handler, client) -> RemoteCheckpointClient.requestClear());
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+			RemoteCheckpointClient.requestClear();
+			capabilityScreen = null;
+		});
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			RemoteCheckpointClient.tick();
 			if (client.player == null || client.getSingleplayerServer() == null) {
@@ -70,15 +73,22 @@ public final class CheckpointClient implements ClientModInitializer {
 					String rawName = client.getCurrentServer().name;
 					String cleanedName = rawName == null ? "" : CheckpointText.cleanDisplay(rawName);
 					String titleName = cleanedName.isBlank() ? "Server" : cleanedName;
-					RemoteCheckpointClient.requestCapability((response, error) -> {
-						if (client.gui.screen() != screen || !RemoteCheckpointClient.capabilityVisible()) {
-							return;
-						}
-						addRemoteCheckpointsButton(client, screen, titleName);
-					});
-					if (RemoteCheckpointClient.capabilityVisible()) {
+					boolean sameScreen = screen == capabilityScreen;
+					if (sameScreen ? RemoteCheckpointClient.capabilityVisible()
+							: RemoteCheckpointClient.capabilityLegacy()) {
 						addRemoteCheckpointsButton(client, screen, titleName);
 					}
+					capabilityScreen = screen;
+					RemoteCheckpointClient.requestCapability((response, error) -> {
+						if (client.gui.screen() != screen) {
+							return;
+						}
+						if (RemoteCheckpointClient.capabilityVisible()) {
+							addRemoteCheckpointsButton(client, screen, titleName);
+						} else {
+							removeRemoteCheckpointsButton(screen);
+						}
+					});
 				}
 			}
 		});
@@ -97,5 +107,10 @@ public final class CheckpointClient implements ClientModInitializer {
 				.bounds(4, 4, 90, 20)
 				.build();
 		Screens.getWidgets(screen).add(checkpoints);
+	}
+
+	private static void removeRemoteCheckpointsButton(Screen screen) {
+		Screens.getWidgets(screen).removeIf(widget -> widget instanceof Button button
+				&& "Checkpoints".equals(button.getMessage().getString()));
 	}
 }

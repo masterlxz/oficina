@@ -48,6 +48,10 @@ final class RemoteCheckpointClient {
 		return CAPABILITY.visible();
 	}
 
+	static boolean capabilityLegacy() {
+		return CAPABILITY.access() == RemoteCapability.Access.LEGACY;
+	}
+
 	static int list(String timelineId, BiConsumer<RemoteProtocol.Response, String> callback) {
 		return send(RemoteProtocol.Kind.LIST, timelineId, callback);
 	}
