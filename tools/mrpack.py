@@ -66,7 +66,7 @@ def _read_toml(path: Path) -> dict:
 def _valid_filename(name: str) -> bool:
     if not name or name in {".", ".."} or name != name.strip() or name.endswith("."):
         return False
-    if any(ch in '/\\<>:"|?*' or ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in name):
+    if any(ch in "/\\" or ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in name):
         return False
     return name.split(".", 1)[0].upper() not in WINDOWS_RESERVED_NAMES
 
