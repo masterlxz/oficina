@@ -178,7 +178,7 @@ public final class RemoteCheckpointService {
 			}
 			String cleanName;
 			try {
-				cleanName = CheckpointStore.validateTimelineName(rawName);
+				cleanName = rawName == null ? "" : rawName;
 			} catch (IllegalArgumentException e) {
 				return validationError(e);
 			}
