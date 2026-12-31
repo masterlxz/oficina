@@ -43,6 +43,8 @@ public final class RemoteCheckpointService {
 			case SAVE -> handleSave(request.argument(), worldDir, saveWorld);
 			case GO_BACK -> handleGoBack(request.argument(), worldDir, pendingFile);
 			case SWITCH -> handleSwitch(request.argument(), worldDir, pendingFile);
+			case RENAME -> RemoteProtocol.encodeResponse(RemoteProtocol.Response.error("not implemented"));
+			case DELETE -> RemoteProtocol.encodeResponse(RemoteProtocol.Response.error("not implemented"));
 		};
 	}
 

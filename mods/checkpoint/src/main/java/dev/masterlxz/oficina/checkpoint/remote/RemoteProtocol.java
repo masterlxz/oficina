@@ -25,7 +25,9 @@ public final class RemoteProtocol {
 		LIST((byte) 1),
 		SAVE((byte) 2),
 		GO_BACK((byte) 3),
-		SWITCH((byte) 4);
+		SWITCH((byte) 4),
+		RENAME((byte) 5),
+		DELETE((byte) 6);
 
 		private final byte id;
 
@@ -47,29 +49,40 @@ public final class RemoteProtocol {
 		}
 	}
 
-	public record Request(Kind kind, String argument) {
+	public record Request(Kind kind, String argument, String secondArgument) {
+		public Request(Kind kind, String argument) {
+			this(kind, argument, null);
+		}
 	}
 
 	public record Response(boolean ok, String error, Kind kind, List<Timeline> timelines,
-			List<Checkpoint> checkpoints, String mainTopHash, String saveHash) {
+			List<Checkpoint> checkpoints, String mainTopHash, String saveHash, int deletedCount, boolean emptied) {
 		public static Response error(String error) {
-			return new Response(false, error, null, List.of(), List.of(), null, null);
+			return new Response(false, error, null, List.of(), List.of(), null, null, 0, false);
 		}
 
 		public static Response list(List<Timeline> timelines, List<Checkpoint> checkpoints, String mainTopHash) {
 			return new Response(true, null, Kind.LIST, List.copyOf(timelines), List.copyOf(checkpoints),
-					mainTopHash, null);
+					mainTopHash, null, 0, false);
 		}
 
 		public static Response save(String saveHash) {
-			return new Response(true, null, Kind.SAVE, List.of(), List.of(), null, saveHash);
+			return new Response(true, null, Kind.SAVE, List.of(), List.of(), null, saveHash, 0, false);
 		}
 
 		public static Response scheduled(Kind kind) {
 			if (kind != Kind.GO_BACK && kind != Kind.SWITCH) {
 				throw new IllegalArgumentException("Not a scheduled action kind.");
 			}
-			return new Response(true, null, kind, List.of(), List.of(), null, null);
+			return new Response(true, null, kind, List.of(), List.of(), null, null, 0, false);
+		}
+
+		public static Response renamed() {
+			return new Response(true, null, Kind.RENAME, List.of(), List.of(), null, null, 0, false);
+		}
+
+		public static Response deleted(int count, boolean emptied) {
+			return new Response(true, null, Kind.DELETE, List.of(), List.of(), null, null, 0, false);
 		}
 	}
 
@@ -98,6 +111,10 @@ public final class RemoteProtocol {
 			throw new IllegalArgumentException("Request is too large.");
 		}
 		return bytes;
+	}
+
+	public static byte[] encodeRequest(Kind kind, String argument, String secondArgument) {
+		return encodeRequest(kind, argument);
 	}
 
 	public static Request decodeRequest(byte[] data) {
@@ -157,7 +174,11 @@ public final class RemoteProtocol {
 				}
 			} else if (response.kind() == Kind.SAVE) {
 				writeString(out, response.saveHash() == null ? "" : response.saveHash(), MAX_STRING_BYTES);
-			} else if (response.kind() != Kind.GO_BACK && response.kind() != Kind.SWITCH) {
+			} else if (response.kind() == Kind.DELETE) {
+				writeInt(out, response.deletedCount());
+				out.write(response.emptied() ? 1 : 0);
+			} else if (response.kind() != Kind.GO_BACK && response.kind() != Kind.SWITCH
+					&& response.kind() != Kind.RENAME) {
 				throw new IllegalArgumentException("Unknown response kind.");
 			}
 		}
@@ -216,7 +237,7 @@ public final class RemoteProtocol {
 			}
 			in.requireEnd();
 			return new Response(true, null, Kind.LIST, List.copyOf(timelines), List.copyOf(checkpoints),
-					mainTopHash, null);
+					mainTopHash, null, 0, false);
 		}
 		if (kind == Kind.SAVE) {
 			String saveHash = sanitize(in.readString(MAX_STRING_BYTES), 128);
@@ -224,11 +245,17 @@ public final class RemoteProtocol {
 				saveHash = null;
 			}
 			in.requireEnd();
-			return new Response(true, null, Kind.SAVE, List.of(), List.of(), null, saveHash);
+			return new Response(true, null, Kind.SAVE, List.of(), List.of(), null, saveHash, 0, false);
 		}
-		if (kind == Kind.GO_BACK || kind == Kind.SWITCH) {
+		if (kind == Kind.DELETE) {
+			int deletedCount = in.readInt();
+			boolean emptied = in.readBoolean();
 			in.requireEnd();
-			return new Response(true, null, kind, List.of(), List.of(), null, null);
+			return new Response(true, null, Kind.DELETE, List.of(), List.of(), null, null, deletedCount, emptied);
+		}
+		if (kind == Kind.GO_BACK || kind == Kind.SWITCH || kind == Kind.RENAME) {
+			in.requireEnd();
+			return new Response(true, null, kind, List.of(), List.of(), null, null, 0, false);
 		}
 		throw new IllegalArgumentException("Unknown response kind.");
 	}

@@ -399,11 +399,254 @@ class RemoteCheckpointServiceTest {
 	}
 
 	@Test
+	void opRenameRenamesSideTimelineAndPersists() throws Exception {
+		createSideTimeline(worldDir);
+		CheckpointStore store = new CheckpointStore(worldDir);
+		List<Checkpoint> mainBefore = store.listCheckpoints();
+		List<Checkpoint> sideBefore = store.listCheckpoints("t1");
+
+		RemoteProtocol.Response response = requestRename(worldDir, "t1", "Casa antiga", true);
+
+		assertTrue(response.ok());
+		assertNull(response.error());
+		assertEquals(RemoteProtocol.Kind.RENAME, response.kind());
+		List<Timeline> timelines = store.listTimelines();
+		assertEquals(List.of("Main", "Casa antiga"), timelines.stream().map(Timeline::name).toList());
+		assertEquals("t1", timelines.get(1).id());
+		assertEquals(mainBefore, store.listCheckpoints());
+		assertEquals(sideBefore, store.listCheckpoints("Casa antiga"));
+	}
+
+	@Test
+	void opRenameNormalizesNameAndRejectsDuplicate() throws Exception {
+		createSideTimeline(worldDir);
+		write(worldDir.resolve("level.dat"), "other");
+		CheckpointStore store = new CheckpointStore(worldDir);
+		store.saveCheckpoint("Other").orElseThrow();
+		store.restoreCheckpoint("Base");
+		assertEquals(List.of("Main", "Timeline 1", "Timeline 2"),
+				store.listTimelines().stream().map(Timeline::name).toList());
+
+		RemoteProtocol.Response renamed = requestRename(worldDir, "t1", "  Casa antiga  ", true);
+		assertTrue(renamed.ok());
+		assertEquals(RemoteProtocol.Kind.RENAME, renamed.kind());
+		assertEquals(List.of("Main", "Casa antiga", "Timeline 2"),
+				store.listTimelines().stream().map(Timeline::name).toList());
+
+		RemoteProtocol.Response duplicate = requestRename(worldDir, "t2", "casa antiga", true);
+		assertFalse(duplicate.ok());
+		assertEquals("There is already a timeline named \"Casa antiga\".", duplicate.error());
+		assertEquals(List.of("Main", "Casa antiga", "Timeline 2"),
+				store.listTimelines().stream().map(Timeline::name).toList());
+	}
+
+	@Test
+	void opRenameRejectsInvalidOrUnknownTimelineWithoutChanges() throws Exception {
+		createSideTimeline(worldDir);
+		CheckpointStore store = new CheckpointStore(worldDir);
+		List<String> before = store.listTimelines().stream().map(Timeline::name).toList();
+		List<String> rejected = List.of(
+				"",
+				"main",
+				"Main",
+				"t0",
+				"t01",
+				"t2",
+				"t99",
+				"Timeline 1",
+				"T1",
+				"t1\n",
+				" t1",
+				"t1 ",
+				"../t1",
+				"t1234567890");
+		for (String argument : rejected) {
+			RemoteProtocol.Response response = requestRename(worldDir, argument, "Casa", true);
+			assertFalse(response.ok(), argument);
+			assertEquals(RemoteCheckpointService.TIMELINE_NOT_FOUND, response.error(), argument);
+			assertEquals(before, store.listTimelines().stream().map(Timeline::name).toList(), argument);
+		}
+	}
+
+	@Test
+	void opRenameRejectsInvalidNamesWithStoreMessage() throws Exception {
+		createSideTimeline(worldDir);
+		CheckpointStore store = new CheckpointStore(worldDir);
+		List<String> invalidNames = List.of("", "   ", "line\nbreak", "bad \u00a7 name",
+				"A".repeat(201), "Main", "t5");
+		for (String bad : invalidNames) {
+			String expected;
+			try {
+				CheckpointStore.validateTimelineName(bad);
+				throw new AssertionError("expected invalid name: " + bad);
+			} catch (IllegalArgumentException e) {
+				expected = CheckpointText.cleanDisplay(
+						CheckpointText.truncate(e.getMessage().replace("\u00a7", "section sign"), 180));
+			}
+			RemoteProtocol.Response response = requestRename(worldDir, "t1", bad, true);
+			assertFalse(response.ok(), bad);
+			assertEquals(expected, response.error(), bad);
+			assertEquals(List.of("Main", "Timeline 1"),
+					store.listTimelines().stream().map(Timeline::name).toList(), bad);
+		}
+	}
+
+	@Test
+	void opDeleteTruncatesTargetAndNewerAndReportsRemovedAndEmptied() throws Exception {
+		CheckpointStore store = new CheckpointStore(worldDir);
+		store.saveCheckpoint("Base").orElseThrow();
+		write(worldDir.resolve("level.dat"), "second");
+		store.saveCheckpoint("Middle").orElseThrow();
+		write(worldDir.resolve("level.dat"), "third");
+		store.saveCheckpoint("Later").orElseThrow();
+		String baseHash = store.listCheckpoints().get(2).hash();
+
+		RemoteProtocol.Response response = requestDelete(worldDir, baseHash, true);
+
+		assertTrue(response.ok());
+		assertNull(response.error());
+		assertEquals(RemoteProtocol.Kind.DELETE, response.kind());
+		assertEquals(3, response.deletedCount());
+		assertTrue(response.emptied());
+		assertTrue(store.listCheckpoints().isEmpty());
+		assertEquals("third", read(worldDir.resolve("level.dat")));
+	}
+
+	@Test
+	void opDeleteReportsExactRemovedCountsAndEmptiedFlag() throws Exception {
+		CheckpointStore store = new CheckpointStore(worldDir);
+		store.saveCheckpoint("Base").orElseThrow();
+		write(worldDir.resolve("level.dat"), "second");
+		store.saveCheckpoint("Middle").orElseThrow();
+		write(worldDir.resolve("level.dat"), "third");
+		store.saveCheckpoint("Later").orElseThrow();
+
+		RemoteProtocol.Response newest = requestDelete(worldDir, store.listCheckpoints().get(0).hash(), true);
+		assertTrue(newest.ok());
+		assertEquals(1, newest.deletedCount());
+		assertFalse(newest.emptied());
+		assertEquals(List.of("Middle", "Base"),
+				store.listCheckpoints().stream().map(Checkpoint::message).toList());
+
+		RemoteProtocol.Response middle = requestDelete(worldDir, store.listCheckpoints().get(0).hash(), true);
+		assertTrue(middle.ok());
+		assertEquals(2, middle.deletedCount());
+		assertFalse(middle.emptied());
+		assertEquals(List.of("Base"),
+				store.listCheckpoints().stream().map(Checkpoint::message).toList());
+
+		RemoteProtocol.Response base = requestDelete(worldDir, store.listCheckpoints().get(0).hash(), true);
+		assertTrue(base.ok());
+		assertEquals(1, base.deletedCount());
+		assertTrue(base.emptied());
+		assertTrue(store.listCheckpoints().isEmpty());
+		assertEquals("third", read(worldDir.resolve("level.dat")));
+	}
+
+	@Test
+	void opDeleteRejectsInvalidOrNonMainHashesWithoutChanges() throws Exception {
+		createSideTimeline(worldDir);
+		CheckpointStore store = new CheckpointStore(worldDir);
+		List<Checkpoint> mainBefore = store.listCheckpoints();
+		String baseHash = mainBefore.get(0).hash();
+		List<Checkpoint> sideBefore = store.listCheckpoints("t1");
+		String laterHash = sideBefore.get(0).hash();
+		String worldBefore = read(worldDir.resolve("level.dat"));
+		String upperHash = baseHash.toUpperCase(java.util.Locale.ROOT);
+		if (upperHash.equals(baseHash)) {
+			upperHash = "A" + baseHash.substring(1);
+		}
+		List<String> rejected = List.of(
+				"",
+				"abc",
+				upperHash,
+				baseHash + "0",
+				"g" + "0".repeat(39),
+				"deadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+				"Base",
+				laterHash);
+		for (String argument : rejected) {
+			RemoteProtocol.Response response = requestDelete(worldDir, argument, true);
+			assertFalse(response.ok(), argument);
+			assertEquals(RemoteCheckpointService.CHECKPOINT_NOT_FOUND, response.error(), argument);
+			assertEquals(mainBefore, store.listCheckpoints(), argument);
+			assertEquals(sideBefore, store.listCheckpoints("t1"), argument);
+			assertEquals(worldBefore, read(worldDir.resolve("level.dat")), argument);
+		}
+	}
+
+	@Test
+	void nonOpRenameAndDeleteAreDeniedWithoutSideEffects() throws Exception {
+		createSideTimeline(worldDir);
+		CheckpointStore store = new CheckpointStore(worldDir);
+		List<Checkpoint> mainBefore = store.listCheckpoints();
+		String baseHash = mainBefore.get(0).hash();
+		List<Checkpoint> sideBefore = store.listCheckpoints("t1");
+		String worldBefore = read(worldDir.resolve("level.dat"));
+
+		RemoteProtocol.Response rename = requestRename(worldDir, "t1", "Casa", false);
+		RemoteProtocol.Response delete = requestDelete(worldDir, baseHash, false);
+
+		assertFalse(rename.ok());
+		assertEquals(RemoteCheckpointService.NEED_CHEATS, rename.error());
+		assertFalse(delete.ok());
+		assertEquals(RemoteCheckpointService.NEED_CHEATS, delete.error());
+		assertEquals(List.of("Main", "Timeline 1"),
+				store.listTimelines().stream().map(Timeline::name).toList());
+		assertEquals(mainBefore, store.listCheckpoints());
+		assertEquals(sideBefore, store.listCheckpoints("t1"));
+		assertEquals(worldBefore, read(worldDir.resolve("level.dat")));
+	}
+
+	@Test
+	void integratedServerIgnoresRenameAndDelete() throws Exception {
+		createSideTimeline(worldDir);
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String baseHash = store.listCheckpoints().get(0).hash();
+		assertNull(RemoteCheckpointService.handleRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.RENAME, "t1", "Casa"),
+				false, true, worldDir, pendingFile, () -> {}));
+		assertNull(RemoteCheckpointService.handleRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.DELETE, baseHash),
+				false, true, worldDir, pendingFile, () -> {}));
+		assertEquals(List.of("Main", "Timeline 1"),
+				store.listTimelines().stream().map(Timeline::name).toList());
+		assertEquals(List.of("Base"),
+				store.listCheckpoints().stream().map(Checkpoint::message).toList());
+	}
+
+	@Test
+	void storeFailureOnRenameAndDeleteBecomesGenericError() throws Exception {
+		Path brokenWorld = Files.createDirectories(root.resolve("broken-world-rename"));
+		Files.writeString(brokenWorld.resolve(".git"), "not a directory", StandardCharsets.UTF_8);
+
+		RemoteProtocol.Response rename = RemoteProtocol.decodeResponse(
+				RemoteCheckpointService.handleRequest(
+						RemoteProtocol.encodeRequest(RemoteProtocol.Kind.RENAME, "t1", "Casa"),
+						true, true, brokenWorld, pendingFile, () -> {}));
+		assertFalse(rename.ok());
+		assertEquals(CheckpointText.error(null), rename.error());
+		assertFalse(rename.error().contains(brokenWorld.toString()));
+
+		RemoteProtocol.Response delete = RemoteProtocol.decodeResponse(
+				RemoteCheckpointService.handleRequest(
+						RemoteProtocol.encodeRequest(RemoteProtocol.Kind.DELETE, "0".repeat(40)),
+						true, true, brokenWorld, pendingFile, () -> {}));
+		assertFalse(delete.ok());
+		assertEquals(CheckpointText.error(null), delete.error());
+		assertFalse(delete.error().contains(brokenWorld.toString()));
+	}
+
+	@Test
 	void malformedActionRequestsAreIgnored() {
 		List<byte[]> malformed = List.of(
 				new byte[] {1, 3},
 				new byte[] {1, 3, 0, 0, 0, 5, 't'},
 				new byte[] {1, 4, 0, 0, 0, 2, 't', '1', 'x'},
+				new byte[] {1, 5, 0, 0, 0, 2, 't', '1'},
+				new byte[] {1, 5, 0, 0, 0, 2, 't', '1', 0, 0, 0, 1, 'x', 0},
+				new byte[] {1, 6, 0, 0, 0, 5, 'a'},
+				new byte[] {1, 6, 0, 0, 0, 1, 'a', 0},
 				new byte[] {1, 9, 0, 0, 0, 0},
 				new byte[] {2, 3, 0, 0, 0, 0});
 		for (byte[] data : malformed) {
@@ -425,6 +668,22 @@ class RemoteCheckpointServiceTest {
 				RemoteCheckpointService.encodeOrTooLarge(huge));
 		assertFalse(error.ok());
 		assertEquals(RemoteCheckpointService.TOO_LARGE, error.error());
+	}
+
+	private RemoteProtocol.Response requestRename(Path worldDir, String timelineId, String name, boolean allowed) {
+		byte[] response = RemoteCheckpointService.handleRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.RENAME, timelineId, name),
+				true, allowed, worldDir, pendingFile, () -> {});
+		assertNotNull(response);
+		return RemoteProtocol.decodeResponse(response);
+	}
+
+	private RemoteProtocol.Response requestDelete(Path worldDir, String hash, boolean allowed) {
+		byte[] response = RemoteCheckpointService.handleRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.DELETE, hash),
+				true, allowed, worldDir, pendingFile, () -> {});
+		assertNotNull(response);
+		return RemoteProtocol.decodeResponse(response);
 	}
 
 	private RemoteProtocol.Response requestList(Path worldDir, String timeline, Runnable saveWorld) {

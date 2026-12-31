@@ -249,6 +249,77 @@ class RemoteRequestRegistryTest {
 	}
 
 	@Test
+	void renameAndDeleteRequestsExpireLikeListRequests() {
+		AtomicLong now = new AtomicLong(0);
+		RemoteRequestRegistry registry = new RemoteRequestRegistry(now::get, 100, 0);
+		List<String> errors = new ArrayList<>();
+		int rename = registry.begin(RemoteProtocol.Kind.RENAME, (response, error) -> errors.add(error));
+		int delete = registry.begin(RemoteProtocol.Kind.DELETE, (response, error) -> errors.add(error));
+		now.set(99);
+		registry.expire();
+		assertTrue(registry.isPending(rename));
+		assertTrue(registry.isPending(delete));
+		assertTrue(errors.isEmpty());
+		now.set(100);
+		registry.expire();
+		assertFalse(registry.isPending(rename));
+		assertFalse(registry.isPending(delete));
+		assertEquals(List.of(CheckpointText.error(null), CheckpointText.error(null)), errors);
+	}
+
+	@Test
+	void deliversActionResultsForRenameAndDelete() {
+		RemoteRequestRegistry registry = new RemoteRequestRegistry();
+		List<RemoteProtocol.Response> renameResponses = new ArrayList<>();
+		List<String> renameErrors = new ArrayList<>();
+		int rename = registry.begin(RemoteProtocol.Kind.RENAME, (response, error) -> {
+			renameResponses.add(response);
+			renameErrors.add(error);
+		});
+		List<byte[]> renameChunks = RemoteProtocol.splitChunks(
+				RemoteProtocol.encodeResponse(RemoteProtocol.Response.renamed()));
+		for (int i = 0; i < renameChunks.size(); i++) {
+			registry.accept(rename, i, renameChunks.size(), renameChunks.get(i));
+		}
+		assertEquals(1, renameResponses.size());
+		assertTrue(renameResponses.get(0).ok());
+		assertEquals(RemoteProtocol.Kind.RENAME, renameResponses.get(0).kind());
+		assertNull(renameErrors.get(0));
+
+		List<RemoteProtocol.Response> deleteResponses = new ArrayList<>();
+		List<String> deleteErrors = new ArrayList<>();
+		int delete = registry.begin(RemoteProtocol.Kind.DELETE, (response, error) -> {
+			deleteResponses.add(response);
+			deleteErrors.add(error);
+		});
+		List<byte[]> deleteChunks = RemoteProtocol.splitChunks(
+				RemoteProtocol.encodeResponse(RemoteProtocol.Response.deleted(2, true)));
+		for (int i = 0; i < deleteChunks.size(); i++) {
+			registry.accept(delete, i, deleteChunks.size(), deleteChunks.get(i));
+		}
+		assertEquals(1, deleteResponses.size());
+		assertTrue(deleteResponses.get(0).ok());
+		assertEquals(RemoteProtocol.Kind.DELETE, deleteResponses.get(0).kind());
+		assertEquals(2, deleteResponses.get(0).deletedCount());
+		assertTrue(deleteResponses.get(0).emptied());
+		assertNull(deleteErrors.get(0));
+	}
+
+	@Test
+	void renameRequestRejectsDeleteResponseKind() {
+		RemoteRequestRegistry registry = new RemoteRequestRegistry();
+		List<String> errors = new ArrayList<>();
+		int rename = registry.begin(RemoteProtocol.Kind.RENAME, (response, error) -> errors.add(error));
+		List<byte[]> chunks = RemoteProtocol.splitChunks(
+				RemoteProtocol.encodeResponse(RemoteProtocol.Response.deleted(1, false)));
+		for (int i = 0; i < chunks.size(); i++) {
+			registry.accept(rename, i, chunks.size(), chunks.get(i));
+		}
+		assertFalse(registry.isPending(rename));
+		assertEquals(List.of(CheckpointText.error(null)), errors);
+	}
+
+	@Test
 	void goBackRequestRejectsDifferentResponseKind() {
 		RemoteRequestRegistry registry = new RemoteRequestRegistry();
 		List<String> errors = new ArrayList<>();

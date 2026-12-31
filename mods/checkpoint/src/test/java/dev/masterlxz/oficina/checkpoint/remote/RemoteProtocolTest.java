@@ -75,6 +75,39 @@ class RemoteProtocolTest {
 	}
 
 	@Test
+	void renameAndDeleteRequestsRoundTripWithNewKinds() {
+		RemoteProtocol.Request rename = RemoteProtocol.decodeRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.RENAME, "t1", "Casa antiga"));
+		assertEquals(RemoteProtocol.Kind.RENAME, rename.kind());
+		assertEquals("t1", rename.argument());
+		assertEquals("Casa antiga", rename.secondArgument());
+
+		RemoteProtocol.Request delete = RemoteProtocol.decodeRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.DELETE, CHECKPOINT.hash()));
+		assertEquals(RemoteProtocol.Kind.DELETE, delete.kind());
+		assertEquals(CHECKPOINT.hash(), delete.argument());
+		assertNull(delete.secondArgument());
+
+		assertEquals(RemoteProtocol.Kind.RENAME, RemoteProtocol.Kind.fromId((byte) 5));
+		assertEquals(RemoteProtocol.Kind.DELETE, RemoteProtocol.Kind.fromId((byte) 6));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.RENAME, "t1"));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.RENAME, "t1", null));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.DELETE, CHECKPOINT.hash(), "extra"));
+
+		byte[] renameBytes = RemoteProtocol.encodeRequest(RemoteProtocol.Kind.RENAME, "t1", "Casa antiga");
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(Arrays.copyOf(renameBytes, renameBytes.length - 1)));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(Arrays.copyOf(renameBytes, renameBytes.length + 1)));
+		byte[] deleteBytes = RemoteProtocol.encodeRequest(RemoteProtocol.Kind.DELETE, CHECKPOINT.hash());
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(Arrays.copyOf(deleteBytes, deleteBytes.length + 1)));
+	}
+
+	@Test
 	void scheduledActionResponsesRoundTripWithoutPayload() {
 		RemoteProtocol.Response goBack = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
 				RemoteProtocol.Response.scheduled(RemoteProtocol.Kind.GO_BACK)));
@@ -97,6 +130,54 @@ class RemoteProtocolTest {
 		assertThrows(IllegalArgumentException.class,
 				() -> RemoteProtocol.Response.scheduled(RemoteProtocol.Kind.SAVE));
 		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.Response.scheduled(null));
+	}
+
+	@Test
+	void renameAndDeleteResponsesRoundTrip() {
+		RemoteProtocol.Response renamed = RemoteProtocol.decodeResponse(
+				RemoteProtocol.encodeResponse(RemoteProtocol.Response.renamed()));
+		assertTrue(renamed.ok());
+		assertNull(renamed.error());
+		assertEquals(RemoteProtocol.Kind.RENAME, renamed.kind());
+		assertEquals(List.of(), renamed.timelines());
+		assertEquals(List.of(), renamed.checkpoints());
+		assertNull(renamed.saveHash());
+		assertEquals(0, renamed.deletedCount());
+		assertFalse(renamed.emptied());
+
+		RemoteProtocol.Response deleted = RemoteProtocol.decodeResponse(
+				RemoteProtocol.encodeResponse(RemoteProtocol.Response.deleted(2, true)));
+		assertTrue(deleted.ok());
+		assertNull(deleted.error());
+		assertEquals(RemoteProtocol.Kind.DELETE, deleted.kind());
+		assertEquals(2, deleted.deletedCount());
+		assertTrue(deleted.emptied());
+
+		RemoteProtocol.Response notEmptied = RemoteProtocol.decodeResponse(
+				RemoteProtocol.encodeResponse(RemoteProtocol.Response.deleted(1, false)));
+		assertEquals(1, notEmptied.deletedCount());
+		assertFalse(notEmptied.emptied());
+
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.Response.scheduled(RemoteProtocol.Kind.RENAME));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.Response.scheduled(RemoteProtocol.Kind.DELETE));
+		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.Response.deleted(0, false));
+
+		byte[] encoded = RemoteProtocol.encodeResponse(RemoteProtocol.Response.deleted(2, true));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeResponse(Arrays.copyOf(encoded, encoded.length - 1)));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeResponse(Arrays.copyOf(encoded, encoded.length + 1)));
+		byte[] zeroCount = encoded.clone();
+		zeroCount[3] = 0;
+		zeroCount[4] = 0;
+		zeroCount[5] = 0;
+		zeroCount[6] = 0;
+		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.decodeResponse(zeroCount));
+		byte[] badBoolean = encoded.clone();
+		badBoolean[7] = 2;
+		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.decodeResponse(badBoolean));
 	}
 
 	@Test
