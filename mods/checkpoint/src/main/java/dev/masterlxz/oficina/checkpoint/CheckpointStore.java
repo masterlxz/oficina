@@ -1048,8 +1048,7 @@ public final class CheckpointStore {
 		}
 		// A reserva de Main é mais estrita que a chave lower-case de busca/duplicidade:
 		// equalsIgnoreCase também cobre variantes Unicode (I/ı, İ) que a chave deixa passar.
-		if (isMainQuery(cleanName) || cleanName.equalsIgnoreCase(Timeline.MAIN_ID)
-				|| cleanName.equalsIgnoreCase(Timeline.MAIN_NAME)) {
+		if (isMainQuery(cleanName)) {
 			throw new IllegalArgumentException("The timeline name \"" + Timeline.MAIN_NAME + "\" is reserved.");
 		}
 		if (TIMELINE_ID_PATTERN.matcher(timelineNameKey(cleanName)).matches()) {
