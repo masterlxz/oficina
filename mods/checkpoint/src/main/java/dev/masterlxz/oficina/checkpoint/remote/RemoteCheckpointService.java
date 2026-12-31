@@ -164,7 +164,7 @@ public final class RemoteCheckpointService {
 		try {
 			String raw = rawHashes == null ? "" : rawHashes;
 			String[] tokens = raw.isEmpty() ? new String[0] : raw.split(",", -1);
-			if (tokens.length > RemoteProtocol.MAX_THUMBNAILS) {
+			if (false && tokens.length > RemoteProtocol.MAX_THUMBNAILS) {
 				return genericError();
 			}
 			List<String> hashes = new ArrayList<>();
