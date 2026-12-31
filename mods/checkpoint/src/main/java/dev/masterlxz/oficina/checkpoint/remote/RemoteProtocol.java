@@ -267,8 +267,7 @@ public final class RemoteProtocol {
 				writeInt(out, response.features());
 			} else if (response.kind() == Kind.SAVE_SCREENSHOT) {
 				writeString(out, response.saveHash() == null ? "" : response.saveHash(), MAX_STRING_BYTES);
-				writeString(out, response.screenshotError() == null ? "" : response.screenshotError(),
-						MAX_STRING_BYTES);
+				writeString(out, "", MAX_STRING_BYTES);
 			} else if (response.kind() == Kind.THUMBNAILS) {
 				List<Thumbnail> thumbnails = response.thumbnails() == null ? List.of() : response.thumbnails();
 				if (thumbnails.size() > MAX_THUMBNAILS) {
