@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-31 (Sessão 23, P-18)
+> Última atualização: 2026-12-31 (Sessão 24, P-07 limpeza de screenshots)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -71,7 +71,9 @@ metadado, sem pendente/restart; protocolo v1 ganhou RENAME/DELETE). Na Sessão 2
 Sessão 22 (Fatia 4b-4b) o Save remoto ganhou screenshot opcional (preview 320×180 ≤ 256 KiB) e a
 lista remota ganhou miniaturas 32×18 (`THUMBNAILS`). Na Sessão 23 (P-18) os nomes de timeline
 passaram a usar uma chave única `toLowerCase(Locale.ROOT)` em busca, duplicidade, `Main` de
-consulta, auto-nome e Rename remoto, com a reserva de `Main` mais estrita (ADR 0009).**
+consulta, auto-nome e Rename remoto, com a reserva de `Main` mais estrita (ADR 0009). Na
+Sessão 24 (P-07, fatia de limpeza) excluir commits passou a apagar os PNGs de screenshots de
+hashes que não sobraram em nenhuma timeline (`rev-list --all`).**
 
 ## O que é
 

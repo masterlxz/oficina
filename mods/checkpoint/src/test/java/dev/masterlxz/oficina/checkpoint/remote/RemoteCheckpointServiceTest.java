@@ -578,6 +578,10 @@ class RemoteCheckpointServiceTest {
 		write(worldDir.resolve("level.dat"), "third");
 		store.saveCheckpoint("Later").orElseThrow();
 		String baseHash = store.listCheckpoints().get(2).hash();
+		Path screenshot = worldDir.resolve(".git").resolve("checkpoint-meta").resolve("screenshots")
+				.resolve(baseHash + ".png");
+		Files.createDirectories(screenshot.getParent());
+		Files.writeString(screenshot, "shot", StandardCharsets.UTF_8);
 
 		RemoteProtocol.Response response = requestDelete(worldDir, baseHash, true);
 
@@ -587,6 +591,7 @@ class RemoteCheckpointServiceTest {
 		assertEquals(3, response.deletedCount());
 		assertTrue(response.emptied());
 		assertTrue(store.listCheckpoints().isEmpty());
+		assertFalse(Files.exists(screenshot));
 		assertEquals("third", read(worldDir.resolve("level.dat")));
 	}
 

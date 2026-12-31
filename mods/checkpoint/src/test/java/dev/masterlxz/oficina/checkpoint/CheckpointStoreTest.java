@@ -896,6 +896,108 @@ class CheckpointStoreTest {
 	}
 
 	@Test
+	void deleteCheckpointRemovesOnlyUnreachableScreenshots() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hashA = store.saveCheckpoint("A").orElseThrow();
+		write(worldDir.resolve("level.dat"), "second");
+		String hashB = store.saveCheckpoint("B").orElseThrow();
+		write(worldDir.resolve("level.dat"), "third");
+		String hashC = store.saveCheckpoint("C").orElseThrow();
+		store.saveScreenshot(hashA, pngBytes("A"));
+		store.saveScreenshot(hashB, pngBytes("B"));
+		store.saveScreenshot(hashC, pngBytes("C"));
+		Path dir = screenshotFile(hashA).getParent();
+		Path orphan40 = dir.resolve("d".repeat(40) + ".png");
+		Path orphan64 = dir.resolve("e".repeat(64) + ".png");
+		Path notHash = dir.resolve("notes.png");
+		Path notPng = dir.resolve("a".repeat(40) + ".txt");
+		Path upper = dir.resolve("A".repeat(40) + ".png");
+		Path directoryEntry = Files.createDirectory(dir.resolve("c".repeat(40) + ".png"));
+		Files.write(orphan40, pngBytes("orphan"));
+		Files.write(orphan64, pngBytes("orphan64"));
+		write(notHash, "keep");
+		write(notPng, "keep");
+		write(upper, "keep");
+
+		assertEquals(2, store.deleteCheckpoint("B"));
+
+		assertTrue(Files.exists(screenshotFile(hashA)));
+		assertFalse(Files.exists(screenshotFile(hashB)));
+		assertFalse(Files.exists(screenshotFile(hashC)));
+		assertFalse(Files.exists(orphan40));
+		assertFalse(Files.exists(orphan64));
+		assertTrue(Files.exists(notHash));
+		assertTrue(Files.exists(notPng));
+		assertTrue(Files.exists(upper));
+		assertTrue(Files.isDirectory(directoryEntry));
+	}
+
+	@Test
+	void deleteCheckpointKeepsScreenshotsReachableFromSideTimelines() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hashA = store.saveCheckpoint("A").orElseThrow();
+		write(worldDir.resolve("level.dat"), "second");
+		String hashB = store.saveCheckpoint("B").orElseThrow();
+		store.restoreCheckpoint("A");
+		write(worldDir.resolve("level.dat"), "main");
+		String hashC = store.saveCheckpoint("C").orElseThrow();
+		store.saveScreenshot(hashA, pngBytes("A"));
+		store.saveScreenshot(hashB, pngBytes("B"));
+		store.saveScreenshot(hashC, pngBytes("C"));
+
+		assertEquals(1, store.deleteCheckpoint("C"));
+		assertFalse(Files.exists(screenshotFile(hashC)));
+		assertTrue(Files.exists(screenshotFile(hashA)));
+		assertTrue(Files.exists(screenshotFile(hashB)));
+
+		assertEquals(1, store.deleteCheckpoint("A"));
+		assertTrue(store.listCheckpoints().isEmpty());
+		assertTrue(Files.exists(screenshotFile(hashA)));
+		assertTrue(Files.exists(screenshotFile(hashB)));
+		assertEquals(2, store.listCheckpoints("Timeline 1").size());
+	}
+
+	@Test
+	void deleteCheckpointIgnoresNonDirectoryScreenshotsPath() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hashA = store.saveCheckpoint("A").orElseThrow();
+		write(worldDir.resolve("level.dat"), "second");
+		store.saveCheckpoint("B").orElseThrow();
+		Path dir = screenshotFile(hashA).getParent();
+		Files.createDirectories(dir.getParent());
+		write(dir, "not a dir");
+
+		assertEquals(1, store.deleteCheckpoint("B"));
+		assertEquals("not a dir", read(dir));
+	}
+
+	@Test
+	void deleteCheckpointFailsClosedOnSymlinkInScreenshotsFolder() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hashA = store.saveCheckpoint("A").orElseThrow();
+		write(worldDir.resolve("level.dat"), "second");
+		String hashB = store.saveCheckpoint("B").orElseThrow();
+		Path dir = screenshotFile(hashA).getParent();
+		Files.createDirectories(dir);
+		Path outside = root.resolve("outside.png");
+		write(outside, "outside");
+		Path link = dir.resolve(hashB + ".png");
+		Files.createSymbolicLink(link, outside);
+
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+				() -> store.deleteCheckpoint("B"));
+		assertTrue(error.getMessage().contains("symlink"), error.getMessage());
+		assertEquals(hashB, git("rev-parse", "refs/heads/main").strip());
+		assertEquals("2", git("rev-list", "--count", "refs/heads/main").strip());
+		assertTrue(Files.isSymbolicLink(link));
+		assertEquals("outside", read(outside));
+	}
+
+	@Test
 	void invalidNamesAreRejectedBeforeCreatingRepo() {
 		List<String> invalidNames = List.of("", "   ", "one\nline", "one\tline", "x".repeat(CheckpointStore.MAX_NAME_LENGTH + 1));
 		for (String name : invalidNames) {

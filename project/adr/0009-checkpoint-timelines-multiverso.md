@@ -60,8 +60,9 @@ comandos `/checkpoint`.
   `main` para o pai dele, removendo ele e todos os mais novos (truncar). Excluir o primeiro
   commit esvazia a timeline (`main` fica sem commits e o próximo Save cria a raiz; lateral
   escolhida vira `Main` vazia). Arquivos do mundo no disco não mudam; objetos git só saem do
-  disco com `gc` (P-07). Excluir também não pega `session.lock` (só move ref, serializado pelo
-  lock por mundo no processo); restore/troca continuam exigindo o mundo fechado.
+  disco com `gc` (P-07). Excluir também não pega `session.lock` (só mexe em refs e apaga PNGs
+  órfãos, serializado pelo lock por mundo no processo); restore/troca continuam exigindo o
+  mundo fechado.
 - **Sem comandos:** `CheckpointCommand`, `CheckpointAccess` e seus testes foram removidos;
   `/checkpoint` não é registrado. `PendingRestore`/`CheckpointServer` permanecem no código para
   a fatia do servidor dedicado (comandos não voltam; a tela remota virá depois).
@@ -138,8 +139,11 @@ comandos `/checkpoint`.
   continua devolvendo `Nothing changed since the last checkpoint.` e o screenshot é descartado
   (não anexa ao topo existente). Se a captura ou a gravação do PNG falhar depois de criar o
   checkpoint, o checkpoint **continua salvo** e a mensagem é `Checkpoint saved, but the
-  screenshot could not be saved: <erro>.`. Excluir commits não apaga PNGs órfãos nesta fatia
-  (limpeza junto do `gc`, P-07).
+  screenshot could not be saved: <erro>.`. Excluir commits apaga os PNGs de hashes que não
+  ficaram alcançáveis por nenhuma ref (`rev-list --all`: Main e laterais; P-07, fatia de
+  limpeza); só arquivo regular `<40|64 hex>.png` é apagado, `screenshots` não-normal é
+  ignorado pela limpeza (não seguido), `checkpoint-meta` não-normal já é recusado antes pelo
+  validate, e falha de limpeza só loga, sem desfazer o delete.
 - **Miniatura na timeline:** o cartão que tem screenshot mostra um PNG 32×18 à direita
   (`TimelineLayout.thumbnailX/thumbnailY`, texto com `textMaxWidth` menor) e o cartão sem
   screenshot fica igual. O cliente lê, decodifica (`NativeImage.read`) e faz o crop central
@@ -250,7 +254,8 @@ comandos `/checkpoint`.
   da linha/ref órfã; não há perda de commits.
 - Reset/troca descartam mudanças não salvas e arquivos não rastreados (sem backup automático),
   inclusive no rollback de uma falha; a confirmação na UI avisa.
-- Excluir commits não libera espaço em disco até `git gc`; P-07 continua valendo.
+- Os objetos git excluídos não liberam espaço em disco até `git gc` (os PNGs órfãos saem na
+  exclusão; P-07 continua valendo para gc/lock/tamanho).
 - Testes JUnit com git real cobrem o store (fork, troca, renomear, excluir, rollback, metadata
   corrompida/symlink; na Fatia 2 também `listCheckpoints` de lateral/Main/desconhecida); layout,
   cores, textos e `TimelineUiState` têm JUnit puro; a tela Minecraft em si e o uso no Prism
@@ -265,10 +270,11 @@ comandos `/checkpoint`.
 - Fatia 3: nada da captura/miniatura/checkbox no Prism 26.4.1; o mixin `GameRenderer` (alvo
   `render()V` antes de `GuiRenderer.render()`) e o carregamento das texturas só têm a prova do
   compilador/CI; o store (`saveScreenshot`/`readScreenshot`: hash, PNG, tamanho, symlink, não
-  entrar no commit), o layout da miniatura e o cálculo de crop têm JUnit; PNGs órfãos após
-  excluir commits, o limite de 32 MiB/pixels, o custo real do decode em mundo grande e a troca
-  concorrente (TOCTOU) de `checkpoint-meta`/`screenshots` por outro processo local não são
-  medidos em mundo real.
+  entrar no commit), o layout da miniatura e o cálculo de crop têm JUnit; a limpeza de PNGs
+  órfãos ao excluir commits tem JUnit (Sessão 24, PR #348), mas o tamanho real da pasta, o
+  limite de 32 MiB/pixels, o custo real do decode em mundo grande e a troca concorrente
+  (TOCTOU) de `checkpoint-meta`/`screenshots` por outro processo local não são medidos em mundo
+  real.
 - Fatia 4b-2: nada do Go back/Switch remotos no Crafty/Prism real (agendamento, restart e
   aplicação no stop; ver ADR 0004 e P-10); protocolo/applier/pendente têm JUnit.
 - Fatia 4a: nada do fluxo no Prism 26.4.1 (sair, aplicar, reabrir e mensagem no chat; tela de
