@@ -219,7 +219,7 @@ jobs:
           shopt -s nullglob
           checkpoint_jars=(_jars/checkpoint/checkpoint-*.jar)
           simplebutbetter_jars=(_jars/simplebutbetter/simplebutbetter-*.jar)
-          mrpacks=(mrpack/vanilla-but-better-*.mrpack)
+          mrpacks=(mrpack/oficina-*.mrpack)
           if [ "${#checkpoint_jars[@]}" -ne 1 ] || [ "${#simplebutbetter_jars[@]}" -ne 1 ] || [ "${#mrpacks[@]}" -ne 1 ]; then
             echo "::error::esperado exatamente um jar por mod e um .mrpack"
             exit 1
