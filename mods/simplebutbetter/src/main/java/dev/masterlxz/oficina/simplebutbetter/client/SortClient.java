@@ -98,7 +98,7 @@ public final class SortClient {
 			return new int[] {rowsX, aboveY, rowsX + BUTTON_SIZE + GAP, aboveY};
 		}
 		int rightX = left + imageWidth + GAP;
-		if (rightX + buttonsWidth <= screenWidth) {
+		if (rightX + buttonsWidth > screenWidth) {
 			return new int[] {rightX, top, rightX + BUTTON_SIZE + GAP, top};
 		}
 		int rowsX = left + imageWidth - buttonsWidth;
