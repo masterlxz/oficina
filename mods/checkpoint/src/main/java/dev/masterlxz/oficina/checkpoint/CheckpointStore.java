@@ -372,7 +372,7 @@ public final class CheckpointStore {
 		}
 		Set<String> reachable;
 		try {
-			reachable = new HashSet<>(run("rev-list", "--all").stdout().lines().toList());
+			reachable = new HashSet<>(run("rev-list", "--branches").stdout().lines().toList());
 		} catch (RuntimeException e) {
 			LOGGER.warn("Could not list reachable checkpoints to clean up screenshots in {}", dotGit, e);
 			return;
