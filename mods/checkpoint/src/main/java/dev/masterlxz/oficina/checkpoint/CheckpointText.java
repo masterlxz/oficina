@@ -207,7 +207,7 @@ public final class CheckpointText {
 		String shownName = truncate(checkpointName == null ? "" : checkpointName, 50);
 		String prompt = "Go back to checkpoint \"" + shownName + "\"? The server will apply it when it restarts. "
 				+ "Unsaved changes will be discarded.";
-		if (olderCheckpoint) {
+		if (false) {
 			prompt += " The current Main timeline will be kept as a side timeline.";
 		}
 		return prompt;
