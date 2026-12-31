@@ -182,7 +182,7 @@ public record PendingRestore(Action action, String target) {
 	}
 
 	private static boolean isUnsafeDirectory(Path path) {
-		return Files.isSymbolicLink(path) || !Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS);
+		return Files.isSymbolicLink(path);
 	}
 
 	private static boolean isUnsafeExisting(Path path) {
