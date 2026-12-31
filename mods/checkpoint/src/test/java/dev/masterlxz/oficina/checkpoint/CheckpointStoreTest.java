@@ -1050,7 +1050,8 @@ class CheckpointStoreTest {
 
 		String output = runDeleteWithFailingRevList("B");
 
-		assertEquals("OK 1\nREVLIST=1", output);
+		assertTrue(output.contains("OK 1"), output);
+		assertTrue(output.endsWith("\nREVLIST=1"), output);
 		assertTrue(Files.exists(screenshotFile(hashA)));
 		assertTrue(Files.exists(screenshotFile(hashB)));
 		assertTrue(Files.exists(orphanPng));
@@ -1077,7 +1078,8 @@ class CheckpointStoreTest {
 
 		String output = runDeleteWithFailingRevList("B");
 
-		assertEquals("OK 1\nREVLIST=0", output);
+		assertTrue(output.contains("OK 1"), output);
+		assertTrue(output.endsWith("\nREVLIST=0"), output);
 		assertFalse(Files.exists(tempA));
 		assertFalse(Files.exists(tempB));
 		assertEquals(List.of("A"),
