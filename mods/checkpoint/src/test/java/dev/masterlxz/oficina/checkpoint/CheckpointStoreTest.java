@@ -740,11 +740,13 @@ class CheckpointStoreTest {
 			try {
 				int removed = new CheckpointStore(Path.of(args[0])).deleteCheckpoint(args[1]);
 				System.out.println("OK " + removed);
+				System.out.flush();
 			} catch (Throwable t) {
 				System.out.println("ERR " + t.getClass().getSimpleName() + ": "
 						+ String.valueOf(t.getMessage()).replace('\n', ' '));
+				System.out.flush();
+				System.exit(1);
 			}
-			System.out.flush();
 		}
 	}
 
@@ -1050,8 +1052,10 @@ class CheckpointStoreTest {
 
 		String output = runDeleteWithFailingRevList("B");
 
-		assertTrue(output.contains("OK 1"), output);
+		assertTrue(output.lines().anyMatch(line -> line.equals("OK 1")), output);
 		assertTrue(output.endsWith("\nREVLIST=1"), output);
+		assertTrue(output.contains("Could not list reachable checkpoints"), output);
+		assertFalse(output.contains("Could not clean up checkpoint screenshots"), output);
 		assertTrue(Files.exists(screenshotFile(hashA)));
 		assertTrue(Files.exists(screenshotFile(hashB)));
 		assertTrue(Files.exists(orphanPng));
@@ -1078,8 +1082,10 @@ class CheckpointStoreTest {
 
 		String output = runDeleteWithFailingRevList("B");
 
-		assertTrue(output.contains("OK 1"), output);
+		assertTrue(output.lines().anyMatch(line -> line.equals("OK 1")), output);
 		assertTrue(output.endsWith("\nREVLIST=0"), output);
+		assertFalse(output.contains("Could not list reachable checkpoints"), output);
+		assertFalse(output.contains("Could not clean up checkpoint screenshots"), output);
 		assertFalse(Files.exists(tempA));
 		assertFalse(Files.exists(tempB));
 		assertEquals(List.of("A"),
