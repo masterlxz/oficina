@@ -219,6 +219,91 @@ class CheckpointTimelineTest {
 	}
 
 	@Test
+	void unicodeTimelineNamesResolveByTheSameLowercaseKey() throws Exception {
+		CheckpointStore store = new CheckpointStore(worldDir);
+		store.saveCheckpoint("A").orElseThrow();
+		write(worldDir.resolve("level.dat"), "second");
+		store.saveCheckpoint("B").orElseThrow();
+		store.restoreCheckpoint("A");
+		write(worldDir.resolve("level.dat"), "third");
+		store.saveCheckpoint("C").orElseThrow();
+		store.restoreCheckpoint("A");
+
+		store.renameTimeline("t1", "I");
+		store.renameTimeline("t2", "ı");
+		assertEquals(List.of("B", "A"), store.listCheckpoints("I").stream().map(Checkpoint::message).toList());
+		assertEquals(List.of("C", "A"), store.listCheckpoints("ı").stream().map(Checkpoint::message).toList());
+
+		assertEquals(new Timeline("t2", "Casa", false), store.renameTimeline("ı", "Casa"));
+		assertEquals(List.of("Main", "I", "Casa"), sideAndMainNames(store));
+
+		assertEquals(new Timeline("t2", "İ", false), store.renameTimeline("Casa", "İ"));
+		assertEquals(List.of("B", "A"), store.listCheckpoints("i").stream().map(Checkpoint::message).toList());
+		assertEquals(List.of("C", "A"), store.listCheckpoints("İ").stream().map(Checkpoint::message).toList());
+		IllegalArgumentException duplicate = assertThrows(IllegalArgumentException.class,
+				() -> store.renameTimeline("İ", "i"));
+		assertEquals(CheckpointStore.duplicateTimelineNameMessage("I"), duplicate.getMessage());
+
+		assertEquals(new Timeline("t1", "σ", false), store.renameTimeline("I", "σ"));
+		assertEquals(new Timeline("t2", "ς", false), store.renameTimeline("İ", "ς"));
+		assertEquals(List.of("B", "A"), store.listCheckpoints("σ").stream().map(Checkpoint::message).toList());
+		assertEquals(List.of("C", "A"), store.listCheckpoints("ς").stream().map(Checkpoint::message).toList());
+		assertEquals(List.of("Main", "σ", "ς"), sideAndMainNames(new CheckpointStore(worldDir)));
+	}
+
+	@Test
+	void mainNameResolutionUsesTheLowercaseKey() throws Exception {
+		CheckpointStore store = new CheckpointStore(worldDir);
+		store.saveCheckpoint("A").orElseThrow();
+		write(worldDir.resolve("level.dat"), "second");
+		store.saveCheckpoint("B").orElseThrow();
+		store.restoreCheckpoint("A");
+
+		for (String reserved : List.of("main", "MAIN", "maın", "maİn", "MAıN")) {
+			IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+					() -> store.renameTimeline("t1", reserved));
+			assertTrue(error.getMessage().contains("reserved"), reserved + ": " + error.getMessage());
+		}
+		assertEquals(new Timeline("t1", "ı", false), store.renameTimeline("t1", "ı"));
+		assertEquals(List.of("B", "A"), store.listCheckpoints("ı").stream().map(Checkpoint::message).toList());
+		assertEquals(List.of("A"), store.listCheckpoints("MAIN").stream().map(Checkpoint::message).toList());
+		assertTrue(assertThrows(IllegalArgumentException.class,
+				() -> store.listCheckpoints("maın")).getMessage().contains("Could not find timeline"));
+		assertTrue(assertThrows(IllegalArgumentException.class,
+				() -> store.renameTimeline("maın", "Casa")).getMessage().contains("Could not find timeline"));
+		assertTrue(assertThrows(IllegalArgumentException.class,
+				() -> store.switchTimeline("maın")).getMessage().contains("Could not find timeline"));
+		assertTrue(assertThrows(IllegalArgumentException.class,
+				() -> store.renameTimeline("Main", "Casa")).getMessage().contains("Main timeline cannot be renamed"));
+		assertTrue(assertThrows(IllegalArgumentException.class,
+				() -> store.switchTimeline("MAIN")).getMessage().contains("already on the Main timeline"));
+		RestoreResult switched = store.switchTimeline("ı");
+		assertEquals("B", switched.target().message());
+	}
+
+	@Test
+	void autoTimelineNameSkipsOnlyNamesWithTheSameLowercaseKey() throws Exception {
+		CheckpointStore store = new CheckpointStore(worldDir);
+		store.saveCheckpoint("A").orElseThrow();
+		write(worldDir.resolve("level.dat"), "second");
+		store.saveCheckpoint("B").orElseThrow();
+		store.restoreCheckpoint("A");
+		assertEquals(new Timeline("t1", "TıMELINE 1", false), store.renameTimeline("t1", "TıMELINE 1"));
+
+		write(worldDir.resolve("level.dat"), "third");
+		store.saveCheckpoint("C").orElseThrow();
+		RestoreResult secondFork = store.restoreCheckpoint("A");
+		assertEquals(Optional.of("Timeline 1"), secondFork.savedTimelineName());
+		assertEquals(new Timeline("t2", "TIMELINE 1", false), store.renameTimeline("t2", "TIMELINE 1"));
+
+		write(worldDir.resolve("level.dat"), "fourth");
+		store.saveCheckpoint("D").orElseThrow();
+		RestoreResult thirdFork = store.restoreCheckpoint("A");
+		assertEquals(Optional.of("Timeline 2"), thirdFork.savedTimelineName());
+		assertEquals(List.of("Main", "TıMELINE 1", "TIMELINE 1", "Timeline 2"), sideAndMainNames(store));
+	}
+
+	@Test
 	void deleteCheckpointTruncatesChosenAndNewerWithoutTouchingWorldFiles() throws Exception {
 		CheckpointStore store = new CheckpointStore(worldDir);
 		String hashA = store.saveCheckpoint("A").orElseThrow();
@@ -301,6 +386,7 @@ class CheckpointTimelineTest {
 				"t1\tA\nt1\tB\n",
 				"t1\tA\nt2\ta\n",
 				"t1\tMain\n",
+				"t1\tmaın\n",
 				"t1\tTimeline 1")) {
 			Files.writeString(metaFile, invalid, StandardCharsets.UTF_8);
 			IllegalArgumentException error = assertThrows(IllegalArgumentException.class, store::listTimelines,

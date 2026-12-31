@@ -520,7 +520,7 @@ public final class CheckpointStore {
 		lock.lock();
 		try {
 			String query = timelineIdOrName == null ? "" : timelineIdOrName.strip();
-			if (query.equalsIgnoreCase(Timeline.MAIN_ID) || query.equalsIgnoreCase(Timeline.MAIN_NAME)) {
+			if (isMainQuery(query)) {
 				return listCheckpointsInternal();
 			}
 			requireRepo();
@@ -635,16 +635,16 @@ public final class CheckpointStore {
 		lock.lock();
 		try {
 			String query = timelineIdOrName == null ? "" : timelineIdOrName.strip();
-			if (query.equalsIgnoreCase(Timeline.MAIN_ID) || query.equalsIgnoreCase(Timeline.MAIN_NAME)) {
+			if (isMainQuery(query)) {
 				throw new IllegalArgumentException("The Main timeline cannot be renamed.");
 			}
 			String cleanName = validateTimelineName(newName);
 			Path dotGit = requireRepo();
 			List<SideTimeline> sides = loadSideTimelines();
 			SideTimeline chosen = findSideTimeline(sides, query);
-			String normalized = cleanName.toLowerCase(Locale.ROOT);
+			String normalized = timelineNameKey(cleanName);
 			for (SideTimeline side : sides) {
-				if (!side.id().equals(chosen.id()) && side.name().toLowerCase(Locale.ROOT).equals(normalized)) {
+				if (!side.id().equals(chosen.id()) && timelineNameKey(side.name()).equals(normalized)) {
 					throw new IllegalArgumentException(duplicateTimelineNameMessage(side.name()));
 				}
 			}
@@ -778,7 +778,7 @@ public final class CheckpointStore {
 		if (query.isEmpty()) {
 			throw new IllegalArgumentException("Choose a timeline.");
 		}
-		if (query.equalsIgnoreCase(Timeline.MAIN_ID) || query.equalsIgnoreCase(Timeline.MAIN_NAME)) {
+		if (isMainQuery(query)) {
 			throw new IllegalArgumentException("You are already on the Main timeline.");
 		}
 		return findSideTimeline(sides, query);
@@ -790,8 +790,9 @@ public final class CheckpointStore {
 				return side;
 			}
 		}
+		String queryKey = timelineNameKey(query);
 		for (SideTimeline side : sides) {
-			if (side.name().equalsIgnoreCase(query)) {
+			if (timelineNameKey(side.name()).equals(queryKey)) {
 				return side;
 			}
 		}
@@ -867,12 +868,23 @@ public final class CheckpointStore {
 	}
 
 	private static boolean containsName(Map<String, String> metadata, String name) {
+		String key = timelineNameKey(name);
 		for (String existing : metadata.values()) {
-			if (existing.equalsIgnoreCase(name)) {
+			if (timelineNameKey(existing).equals(key)) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	/** Case-insensitive key for timeline names: lower-case in the root locale, shared by lookup and duplicates. */
+	public static String timelineNameKey(String name) {
+		return name.toLowerCase(Locale.ROOT);
+	}
+
+	private static boolean isMainQuery(String query) {
+		String key = timelineNameKey(query);
+		return key.equals(timelineNameKey(Timeline.MAIN_ID)) || key.equals(timelineNameKey(Timeline.MAIN_NAME));
 	}
 
 	private static Map<String, String> readTimelineMetadata(Path dotGit) {
@@ -928,7 +940,7 @@ public final class CheckpointStore {
 				throw new IllegalArgumentException(
 						"The checkpoint timeline metadata is invalid: repeated timeline id.");
 			}
-			if (!names.add(name.toLowerCase(Locale.ROOT))) {
+			if (!names.add(timelineNameKey(name))) {
 				throw new IllegalArgumentException(
 						"The checkpoint timeline metadata is invalid: repeated timeline name.");
 			}
@@ -1034,10 +1046,13 @@ public final class CheckpointStore {
 		if (cleanName.length() > MAX_NAME_LENGTH) {
 			throw new IllegalArgumentException("The timeline name can have at most " + MAX_NAME_LENGTH + " characters.");
 		}
-		if (cleanName.equalsIgnoreCase(Timeline.MAIN_NAME)) {
+		// A reserva de Main é mais estrita que a chave lower-case de busca/duplicidade:
+		// equalsIgnoreCase também cobre variantes Unicode (I/ı, İ) que a chave deixa passar.
+		if (isMainQuery(cleanName) || cleanName.equalsIgnoreCase(Timeline.MAIN_ID)
+				|| cleanName.equalsIgnoreCase(Timeline.MAIN_NAME)) {
 			throw new IllegalArgumentException("The timeline name \"" + Timeline.MAIN_NAME + "\" is reserved.");
 		}
-		if (TIMELINE_ID_PATTERN.matcher(cleanName.toLowerCase(Locale.ROOT)).matches()) {
+		if (TIMELINE_ID_PATTERN.matcher(timelineNameKey(cleanName)).matches()) {
 			throw new IllegalArgumentException("The timeline name cannot look like a timeline id.");
 		}
 		return cleanName;

@@ -49,6 +49,13 @@ comandos `/checkpoint`.
 - **Renomear timeline:** só laterais; `Main` não renomeia. Valida nome (vazio, controle, >200,
   `Main` e formato `tN` reservados, duplicado) e grava o metadado atomicamente; refs/commits/
   arquivos intactos. Renomear não pega `session.lock` (só mexe no metadado, não nos arquivos).
+- **Nomes de timeline (P-18, 2026-12-31):** busca por nome, duplicidade, checagem de `Main` de
+  consulta e auto-nome (`Timeline N`) usam uma chave única `toLowerCase(Locale.ROOT)`
+  (`CheckpointStore.timelineNameKey`, também usada pelo Rename remoto). A reserva de `Main` é
+  mais estrita e rejeita também o que `equalsIgnoreCase("Main")` equipara (`maın`, `maİn`,
+  `MAıN`). A chave não dobra confusáveis que `equalsIgnoreCase` iguala mas o lowercase não
+  (ex.: `I`/`ı`, `σ`/`ς`): esses nomes podem coexistir e cada chave resolve sem ambiguidade a sua
+  lateral, mas a tela pode mostrar abas semelhantes — limite conhecido, fora do escopo do P-18.
 - **Excluir commits (sem excluir timeline):** excluir um checkpoint da timeline atual move
   `main` para o pai dele, removendo ele e todos os mais novos (truncar). Excluir o primeiro
   commit esvazia a timeline (`main` fica sem commits e o próximo Save cria a raiz; lateral

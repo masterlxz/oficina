@@ -485,6 +485,17 @@ class RemoteCheckpointServiceTest {
 		assertEquals("There is already a timeline named \"Casa antiga\".", duplicate.error());
 		assertEquals(List.of("Main", "Casa antiga", "Timeline 2"),
 				store.listTimelines().stream().map(Timeline::name).toList());
+
+		assertTrue(requestRename(worldDir, "t2", "I", true).ok());
+		RemoteProtocol.Response duplicateUnicode = requestRename(worldDir, "t1", "i", true);
+		assertFalse(duplicateUnicode.ok());
+		assertEquals("There is already a timeline named \"I\".", duplicateUnicode.error());
+		assertEquals(List.of("Main", "Casa antiga", "I"),
+				store.listTimelines().stream().map(Timeline::name).toList());
+
+		assertTrue(requestRename(worldDir, "t1", "ı", true).ok());
+		assertEquals(List.of("Main", "ı", "I"),
+				store.listTimelines().stream().map(Timeline::name).toList());
 	}
 
 	@Test
@@ -540,7 +551,7 @@ class RemoteCheckpointServiceTest {
 		createSideTimeline(worldDir);
 		CheckpointStore store = new CheckpointStore(worldDir);
 		List<String> invalidNames = List.of("", "   ", "line\nbreak", "bad \u00a7 name",
-				"A".repeat(201), "Main", "t5");
+				"A".repeat(201), "Main", "maın", "t5");
 		for (String bad : invalidNames) {
 			String expected;
 			try {
