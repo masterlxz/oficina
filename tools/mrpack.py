@@ -124,7 +124,7 @@ def build_mrpack(
             hash_format = _require(download, "hash-format", f"{rel_meta} [download]")
             expected_hash = _require(download, "hash", f"{rel_meta} [download]")
             version_id = _require(modrinth, "version", f"{rel_meta} [update.modrinth]")
-            if hash_format != "sha512":
+            if hash_format not in {"sha1", "sha512"}:
                 raise MrpackError(f"{rel_meta}: hash-format não suportado para conferir: {hash_format}")
             api_version = fetch_version(version_id)
             candidates = api_version.get("files") if isinstance(api_version, dict) else None
@@ -135,7 +135,7 @@ def build_mrpack(
                 if not isinstance(item, dict):
                     continue
                 hashes = item.get("hashes")
-                if isinstance(hashes, dict) and hashes.get("sha512") == expected_hash:
+                if isinstance(hashes, dict) and hashes.get(hash_format) == expected_hash:
                     chosen = item
                     break
             if chosen is None:
@@ -173,7 +173,7 @@ def build_mrpack(
         if not path.is_file():
             continue
         rel = path.relative_to(profile_dir).as_posix()
-        if rel in reserved or rel.endswith(".pw.toml") or path.name in reserved:
+        if rel in reserved or any(rel.startswith(kind + "/") and rel.endswith(".pw.toml") for kind in KIND_DIRS):
             continue
         if path.is_symlink():
             raise MrpackError(f"arquivo local não pode ser symlink: {rel}")
