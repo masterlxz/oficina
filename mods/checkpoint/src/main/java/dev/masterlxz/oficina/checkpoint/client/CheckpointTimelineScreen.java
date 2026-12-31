@@ -73,6 +73,11 @@ public final class CheckpointTimelineScreen extends Screen {
 		this(parent, null, false, remoteName, true, message, messageError, Timeline.MAIN_ID);
 	}
 
+	public CheckpointTimelineScreen(Screen parent, String remoteName, String message, boolean messageError,
+			String timelineId) {
+		this(parent, null, false, remoteName, true, message, messageError, timelineId);
+	}
+
 	private CheckpointTimelineScreen(Screen parent, Path worldDir, boolean worldClosed, String remoteName,
 			boolean remote, String message, boolean messageError, String timelineId) {
 		super(Component.literal("World checkpoints"));
@@ -224,24 +229,31 @@ public final class CheckpointTimelineScreen extends Screen {
 				if (!state.canSave()) {
 					return;
 				}
-				if (state.canGoBack()) {
+				if (state.canGoBack() && state.canDelete()) {
 					addButtonRow(
-							new String[] {"Save checkpoint", "Go back to this checkpoint", "Close"},
+							new String[] {"Save checkpoint", "Go back to this checkpoint", "Delete commits", "Close"},
 							new Runnable[] {this::openSave,
-									() -> requestConfirm(TimelineUiState.Confirm.RESTORE), this::onClose},
-							new int[] {30, 46, 24});
+									() -> requestConfirm(TimelineUiState.Confirm.RESTORE),
+									() -> requestConfirm(TimelineUiState.Confirm.DELETE), this::onClose},
+							new int[] {26, 36, 24, 14});
 				} else {
 					addButtonRow(new String[] {"Save checkpoint", "Close"},
 							new Runnable[] {this::openSave, this::onClose}, new int[] {50, 50});
 				}
 			} else {
-				if (!state.canSwitch()) {
+				if (!state.canRename()) {
 					return;
 				}
-				addButtonRow(
-						new String[] {"Switch to this timeline", "Close"},
-						new Runnable[] {() -> requestConfirm(TimelineUiState.Confirm.SWITCH), this::onClose},
-						new int[] {60, 40});
+				if (state.canSwitch()) {
+					addButtonRow(
+							new String[] {"Switch to this timeline", "Rename", "Close"},
+							new Runnable[] {() -> requestConfirm(TimelineUiState.Confirm.SWITCH), this::openRename,
+									this::onClose},
+							new int[] {54, 26, 20});
+				} else {
+					addButtonRow(new String[] {"Rename", "Close"},
+							new Runnable[] {this::openRename, this::onClose}, new int[] {60, 40});
+				}
 			}
 			return;
 		}
@@ -318,9 +330,6 @@ public final class CheckpointTimelineScreen extends Screen {
 		if (busy) {
 			return;
 		}
-		if (remote && kind != TimelineUiState.Confirm.RESTORE && kind != TimelineUiState.Confirm.SWITCH) {
-			return;
-		}
 		if (state.beginConfirm(kind)) {
 			rebuildWidgets();
 		}
@@ -336,7 +345,12 @@ public final class CheckpointTimelineScreen extends Screen {
 
 	private void openRename() {
 		Timeline viewed = viewedTimeline();
-		if (remote || busy || viewed == null || viewed.current()) {
+		if (busy || viewed == null || viewed.current()) {
+			return;
+		}
+		if (remote) {
+			this.minecraft.setScreenAndShow(new RenameTimelineScreen(
+					this, parent, worldName, viewed.id(), viewed.name()));
 			return;
 		}
 		this.minecraft.setScreenAndShow(new RenameTimelineScreen(
@@ -353,6 +367,11 @@ public final class CheckpointTimelineScreen extends Screen {
 				Checkpoint target = selectedCheckpoint();
 				if (target != null) {
 					confirmRemoteGoBack(target);
+				}
+			} else if (kind == TimelineUiState.Confirm.DELETE) {
+				Checkpoint target = selectedCheckpoint();
+				if (target != null) {
+					confirmRemoteDelete(target);
 				}
 			} else if (kind == TimelineUiState.Confirm.SWITCH) {
 				Timeline viewed = viewedTimeline();
@@ -817,6 +836,39 @@ public final class CheckpointTimelineScreen extends Screen {
 				resultError = true;
 			} else {
 				result = CheckpointText.switchScheduled(timeline.name());
+			}
+			client.setScreenAndShow(new CheckpointTimelineScreen(parent, worldName, result, resultError));
+		});
+	}
+
+	private void confirmRemoteDelete(Checkpoint target) {
+		if (busy || target == null) {
+			return;
+		}
+		state.cancelConfirm();
+		busy = true;
+		message = "Deleting checkpoints...";
+		messageError = false;
+		rebuildWidgets();
+		Minecraft client = this.minecraft;
+		String expectedMainTop = mainTopHash == null ? "" : mainTopHash;
+		remoteRequestId = RemoteCheckpointClient.delete(target.hash(), expectedMainTop, (response, error) -> {
+			if (client.gui.screen() != this) {
+				return;
+			}
+			remoteRequestId = -1;
+			String result;
+			boolean resultError = false;
+			if (error != null) {
+				result = "Could not delete checkpoints: " + error;
+				resultError = true;
+			} else if (response == null || !response.ok()) {
+				String serverError = response == null || response.error() == null
+						? "unknown error" : response.error();
+				result = "Could not delete checkpoints: " + serverError;
+				resultError = true;
+			} else {
+				result = CheckpointText.deleteResult(response.deletedCount(), response.emptied());
 			}
 			client.setScreenAndShow(new CheckpointTimelineScreen(parent, worldName, result, resultError));
 		});

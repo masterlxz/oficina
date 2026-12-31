@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-30 (Sessão 20)
+> Última atualização: 2026-12-31 (Sessão 21)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -14,7 +14,11 @@ nome para publicação (P-09). O mesmo jar roda em servidor dedicado Fabric (`en
 desde a Sessão 19 (Fatia 4b-1) o menu de pausa em servidor dedicado com o mod abre a tela remota
 de listagem/Save para op (payloads Fabric, sem comandos); na Sessão 20 (Fatia 4b-2) Go back e
 Switch remotos agendam restore/switch no `pending-restore.txt` v2, aplicado no `SERVER_STOPPED`
-com mundo fechado/lock liberado e Restart do Crafty (falta testar no Crafty real, P-10). Na Sessão
+com mundo fechado/lock liberado e Restart do Crafty (falta testar no Crafty real, P-10). Na
+Sessão 21 (Fatia 4b-3) saíram **Delete commits** (Main) e **Rename** (laterais) remotos,
+executados na hora no servidor (refs/metadado, sem pendente/restart; protocolo v1 ganhou
+`RENAME`/`DELETE`); miniaturas/screenshot remotos e esconder o botão de não-op ficam para a
+próxima fatia. Na Sessão
 7 o módulo
 `performance` ganhou FerriteCore e BadOptimizations (licenças permissivas, sem dependências
 extras); a medição em jogo e os candidatos adiados ficam no P-11. A Sessão 8 criou o mod próprio
@@ -56,8 +60,10 @@ op listar timelines/checkpoints remotamente (payloads Fabric em chunks) e **Save
 (sem screenshot), sem comandos. Na Sessão 20 saiu a Fatia 4b-2: **Go back to this checkpoint**
 na Main e **Switch to this timeline** nas laterais só agendam restore/switch no
 `pending-restore.txt` v2, aplicado no `SERVER_STOPPED` (preserva/consome laterais como no
-singleplayer) e o jogador reinicia o servidor; Rename/Delete remotos e miniaturas/screenshot
-remotos ficam para as próximas fatias.**
+singleplayer) e o jogador reinicia o servidor. Na Sessão 21 saiu a Fatia 4b-3: **Delete
+commits** na Main e **Rename** nas laterais remotas executam na hora no servidor (refs/
+metadado, sem pendente/restart; protocolo v1 ganhou RENAME/DELETE); miniaturas/screenshot
+remotos e esconder o botão de não-op ficam para a próxima fatia.**
 
 ## O que é
 
@@ -105,9 +111,10 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
   timelines/checkpoints e oferece Save para op via payloads Fabric (sem comandos; permissão
   `COMMANDS_GAMEMASTER` em cada pedido; lista em chunks com teto; singleplayer/LAN local
   intactos). Na Sessão 20 (Fatia 4b-2) Go back/Switch remotos agendam restore/switch no
-  `pending-restore.txt` v2 aplicado no `SERVER_STOPPED`; Rename/Delete remotos e miniaturas/
-  screenshot remotos ficam para as próximas fatias. Falta exercitar no Prism/Crafty
-  (P-06/P-10).
+  `pending-restore.txt` v2 aplicado no `SERVER_STOPPED`; na Sessão 21 (Fatia 4b-3) Rename e
+  Delete remotos executam na hora no servidor (metadado/refs, sem pendente/restart; protocolo
+  v1 com kinds RENAME/DELETE); miniaturas/screenshot remotos e esconder o botão de não-op
+  ficam para as próximas fatias. Falta exercitar no Prism/Crafty (P-06/P-10).
 - **Mod próprio `simplebutbetter` (ADR 0005, ADR 0006):** `mods/simplebutbetter/`, Fabric
   26.4.1/Java 25; três botões 20x20 na coluna direita da tela de troca (`⇄` manual, modo
   `=`/`≤`/`*`, auto `▶`/`■`, tooltips literais em inglês, sem keybind/config/mensagens). Rerola
@@ -126,8 +133,9 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
   (restore preserva o topo da Main como lateral; switch consome a lateral e preserva o topo
   atual como lateral nova); o restart é do Crafty (pendente aplicado só em parada graciosa;
   crash/kill deixa o pendente armado para a próxima parada graciosa; pedido novo sobrescreve o
-  anterior). Rename/Delete remotos, miniaturas/screenshot remotos e o teste no Crafty real
-  ficam em aberto (P-10).
+  anterior). Na Sessão 21 (Fatia 4b-3) Delete commits e Rename remotos executam na hora no
+  servidor (sem pendente/restart; alvo/hash/nome revalidados no servidor). Miniaturas/screenshot
+  remotos, esconder o botão de não-op e o teste no Crafty real ficam em aberto (P-10).
 
 ## Stack
 

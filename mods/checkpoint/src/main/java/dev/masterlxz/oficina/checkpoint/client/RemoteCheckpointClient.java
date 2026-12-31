@@ -40,11 +40,25 @@ final class RemoteCheckpointClient {
 		return send(RemoteProtocol.Kind.SWITCH, timelineId, callback);
 	}
 
+	static int rename(String timelineId, String name, BiConsumer<RemoteProtocol.Response, String> callback) {
+		return send(RemoteProtocol.Kind.RENAME, timelineId, name, callback);
+	}
+
+	static int delete(String hash, String expectedMainTop,
+			BiConsumer<RemoteProtocol.Response, String> callback) {
+		return send(RemoteProtocol.Kind.DELETE, hash, expectedMainTop, callback);
+	}
+
 	private static int send(RemoteProtocol.Kind kind, String argument,
+			BiConsumer<RemoteProtocol.Response, String> callback) {
+		return send(kind, argument, null, callback);
+	}
+
+	private static int send(RemoteProtocol.Kind kind, String argument, String secondArgument,
 			BiConsumer<RemoteProtocol.Response, String> callback) {
 		byte[] data;
 		try {
-			data = RemoteProtocol.encodeRequest(kind, argument);
+			data = RemoteProtocol.encodeRequest(kind, argument, secondArgument);
 		} catch (RuntimeException e) {
 			String error = CheckpointText.error(e);
 			DEFERRED.add(() -> callback.accept(null, error));

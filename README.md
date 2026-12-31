@@ -202,10 +202,20 @@ aplica e deixa o pendente armado para a próxima parada graciosa (o start avisa 
 parada anterior aplicou mas não conseguiu apagar o arquivo, o admin deve inspecionar o mundo e
 remover `config/checkpoint/pending-restore.txt` antes de parar de novo). Um **Save checkpoint**
 feito depois do agendamento e antes do stop pode mudar a Main: a lateral preservada/criada e o
-`alreadyAtTarget` do Go back são decididos no stop, não na confirmação. Quem não é op vê `You
-need cheats to use Checkpoints.` no padrão de erro da tela. Rename/Delete remotos e miniaturas/screenshot remotos ficam para as próximas
-fatias. A instalação segue exigindo **Fabric 26.4.1 + Fabric API**, o jar em `mods/` e `git` no
-`PATH`.
+`alreadyAtTarget` do Go back são decididos no stop, não na confirmação. Na Fatia 4b-3 a tela
+remota ganhou **Delete commits** na `Main` (com checkpoint selecionado, mesma cascata e
+confirmação do local) e **Rename** nas laterais (mesma tela de rename); os dois executam **na
+hora** no servidor, sem pendente/restart, porque só movem refs/gravam o metadado de nomes e não
+tocam nos arquivos do mundo em disco (como no singleplayer com o mundo aberto; o servidor
+revalida alvo/hash/nome e recusa nome duplicado). O **Delete** leva o topo da `Main` que a
+lista mostrou e é recusado com `The checkpoint list changed. Reopen Checkpoints and try again.`
+se o topo da `Main` mudou desde que a lista foi carregada (por exemplo, outro op salvou ou
+excluiu; nada é apagado). Cuidado: um **Delete** do alvo de
+um **Go back** já agendado faz a aplicação falhar na parada e deixa o pendente armado até o
+admin remover o arquivo (renomear lateral não afeta Switch). Quem não é op vê `You need cheats to use
+Checkpoints.` no padrão de erro da tela. Miniaturas/screenshot remotos e esconder o botão de
+não-op ficam para as próximas fatias. A instalação segue exigindo **Fabric 26.4.1 + Fabric
+API**, o jar em `mods/` e `git` no `PATH`.
 
 ## Como o projeto é organizado
 
