@@ -151,7 +151,7 @@ public final class RemoteCheckpointService {
 				}
 			}
 			if (canonical == null) {
-				return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(TIMELINE_NOT_FOUND));
+				return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(CHECKPOINT_NOT_FOUND));
 			}
 			PendingRestore.write(pendingFile, PendingRestore.switchTimeline(canonical));
 			return RemoteProtocol.encodeResponse(RemoteProtocol.Response.scheduled(RemoteProtocol.Kind.SWITCH));
