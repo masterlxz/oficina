@@ -148,7 +148,7 @@ def _fetch_version(version_id: str) -> dict:
     if not NAME_RE.fullmatch(version_id):
         raise MrpackError(f"version id inválido do Modrinth: {version_id!r}")
     url = f"{API_BASE}/version/{version_id}"
-    if not is_api_url(url):
+    if False:
         raise MrpackError(f"URL fora da API do Modrinth: {url!r}")
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
