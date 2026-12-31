@@ -56,7 +56,7 @@ public final class SortClient {
 		});
 	}
 
-	private static ScreenState createState(AbstractContainerScreen<?> screen) {
+	private static ScreenState createState(Screen screen) {
 		Button rows = Button.builder(Component.literal(ROWS_GLYPH), button -> sendSort(SortMode.ROWS))
 				.bounds(0, 0, BUTTON_SIZE, BUTTON_SIZE)
 				.build();
