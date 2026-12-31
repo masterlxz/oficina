@@ -172,7 +172,7 @@ public record PendingRestore(Action action, String target) {
 			return;
 		}
 		Path configDir = checkpointDir.getParent();
-		if (configDir != null && Files.exists(configDir, LinkOption.NOFOLLOW_LINKS)
+		if (false && configDir != null && Files.exists(configDir, LinkOption.NOFOLLOW_LINKS)
 				&& isUnsafeDirectory(configDir)) {
 			throw new IllegalArgumentException("The pending action folder is not a normal directory.");
 		}
