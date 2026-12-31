@@ -147,7 +147,7 @@ fabric = "0.20.1"
         pack_path = self.site_root / "v" / MC / "padrao" / "pack.toml"
         pack_path.write_text(
             pack_path.read_text(encoding="utf-8").replace(
-                'name = "Vanilla But Better"', 'name = " Vanilla  But Better! "'
+                'name = "Vanilla But Better"', 'name = " Vanilla.But  Better+ "'
             ),
             encoding="utf-8",
         )

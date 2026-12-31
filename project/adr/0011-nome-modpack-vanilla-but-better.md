@@ -7,7 +7,7 @@ O repositório `oficina` é o guarda-chuva das ideias de Minecraft do dono (modp
 
 ## Decisão
 - Nome de exibição do modpack: **Vanilla But Better** (`versions/26.4.1/pack.toml` `name`, manifest do `.mrpack`, `<title>`, `<h1>` e `<meta name="description">` do site, descrição do Modrinth).
-- Slug/arquivo: `vanilla-but-better` (`vanilla-but-better-<versão>.mrpack`). `tools/mrpack.py` deriva o slug do nome de exibição (minúsculas, `[^a-z0-9._+-]+` vira `-`, tira `-` das pontas, valida `NAME_RE`) e mantém o nome de exibição no manifest.
+- Slug/arquivo: `vanilla-but-better` (`vanilla-but-better-<versão>.mrpack`). `tools/mrpack.py` deriva o slug do nome de exibição (minúsculas, qualquer trecho fora de `[a-z0-9_-]` vira `-`, tira `-` das pontas, slug vazio vira `MrpackError`) e mantém o nome de exibição no manifest; o alfabeto do slug (`[a-z0-9_-]`) é subconjunto de `NAME_RE`/`FILE_RE`/`MODRINTH_ID_RE`.
 - Repositório, GitHub Pages/URL do instalador, marca do topo/rodapé do site e os mods próprios (`checkpoint`, `simplebutbetter`) continuam com o nome `oficina`. O link do modpack no Modrinth passa a `https://modrinth.com/modpack/vanilla-but-better` (`site/config.toml`, `project/modrinth.toml`, `modrinth/descriptions/vanilla-but-better.md`, `modrinth/icons/vanilla-but-better.{png,svg}`); o slug foi verificado livre no Modrinth (404 em 2026-12-31) e os projetos ainda não existem (P-20).
 - `pack.yml` casa `mrpack/vanilla-but-better-*.mrpack` no job `publish`.
 - CurseForge fica anotado como ideia futura em P-22, sem código.
