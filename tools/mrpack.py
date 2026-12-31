@@ -356,7 +356,7 @@ def build_mrpack(
 
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    out_path = out_dir / f"{slug}-{version}.mrpack"
+    out_path = out_dir / f"{name}-{version}.mrpack"
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(_zip_info("modrinth.index.json"), manifest_bytes)
