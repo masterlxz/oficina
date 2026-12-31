@@ -232,7 +232,7 @@ public final class RemoteCheckpointService {
 
 	private static byte[] validationError(IllegalArgumentException e) {
 		String message = e.getMessage() == null ? CheckpointText.error(null)
-				: e.getMessage().replace("\u00a7", "section sign");
+				: e.getMessage();
 		return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(
 				CheckpointText.cleanDisplay(CheckpointText.truncate(message, 180))));
 	}
