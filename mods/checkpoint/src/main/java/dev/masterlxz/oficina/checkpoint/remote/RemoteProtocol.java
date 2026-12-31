@@ -213,7 +213,7 @@ public final class RemoteProtocol {
 				if (response.features() < 0) {
 					throw new IllegalArgumentException("Invalid capability features.");
 				}
-				out.write(response.allowed() ? 1 : 0);
+				out.write(0);
 				writeInt(out, response.features());
 			} else if (response.kind() != Kind.GO_BACK && response.kind() != Kind.SWITCH
 					&& response.kind() != Kind.RENAME) {
