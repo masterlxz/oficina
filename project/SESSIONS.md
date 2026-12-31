@@ -2,6 +2,86 @@
 
 > Mais recente no topo.
 
+### 2026-12-31 — Sessão 23 (P-18: nomes de timeline usam a mesma chave lower-case)
+
+- **Pedido**: na abertura o dono aceitou a recomendação de fechar o P-18; depois aprovou o plano
+  e a opção A (chave `toLowerCase(Locale.ROOT)` em todos os pontos, sem migração de metadado).
+- **Decisão (ADR 0009)**: `CheckpointStore` compara nomes de timeline pela chave única
+  `timelineNameKey` (`toLowerCase(Locale.ROOT)`) em busca por nome (`findSideTimeline`),
+  duplicidade (`renameTimeline` e `readTimelineMetadata`), checagem de `Main` de consulta
+  (`listCheckpoints`, `renameTimeline`, `resolveSideTimeline`, `isMainQuery`), auto-nome
+  (`containsName`), formato de id `tN` e Rename remoto (`RemoteCheckpointService.handleRename`,
+  que passou a usar o helper público compartilhado). A reserva de `Main` ficou mais estrita que
+  a chave: `validateTimelineName` rejeita `isMainQuery` ou `equalsIgnoreCase(MAIN_ID/MAIN_NAME)`,
+  cobrindo variantes Unicode (`maın`, `maİn`, `MAıN`) que a chave lower-case não iguala a
+  `main`. Limite conhecido documentado no ADR 0009: confusáveis que `equalsIgnoreCase` iguala e
+  o lowercase não (`I`/`ı`, `σ`/`ς`) continuam nomes distintos e são resolvidos sem ambiguidade
+  pela chave, mas a tela pode mostrar abas semelhantes.
+- **Feito**: `CheckpointStore.java` (`timelineNameKey` pública, `isMainQuery`, chamadas em
+  `listCheckpoints`, `renameTimeline`, `resolveSideTimeline`, `findSideTimeline`, `containsName`,
+  `readTimelineMetadata`, `validateTimelineName`), `RemoteCheckpointService.java`
+  (`handleRename` usa `CheckpointStore.timelineNameKey`), testes em `CheckpointTimelineTest`
+  (`unicodeTimelineNamesResolveByTheSameLowercaseKey`,
+  `mainNameResolutionUsesTheLowercaseKey`,
+  `autoTimelineNameSkipsOnlyNamesWithTheSameLowercaseKey`, caso `t1\tmaın` em
+  `timelineMetadataCorruptionAndSymlinkAreRejectedFailClosed`) e `RemoteCheckpointServiceTest`
+  (`I`/`i` duplicado e `ı`/`I` aceito em `opRenameNormalizesNameAndRejectsDuplicate`, `maın` em
+  `opRenameRejectsInvalidNamesWithStoreMessage`); `README.md` não descreve a regra (nada a
+  mudar); ADR 0009, `OVERVIEW.md`, `PENDING.md`, esta entrada; PR #335.
+- **Testes/CI**: rodada vermelha em `5861c55` (commit só de teste): `Pack` 52983005935 com 247
+  testes e 3 falhas por asserção (`unicodeTimelineNamesResolveByTheSameLowercaseKey`,
+  `mainNameResolutionUsesTheLowercaseKey`, `autoTimelineNameSkipsOnlyNamesWithTheSameLowercaseKey`);
+  `CI Private Files` 52983006008 verde. Implementação `c0bd3ff` verde (`Pack` 52983257148, `CI
+  Private Files` 52983257153, 247 testes). Delta `7a0e6ee` (reserva de `Main` endurecida, chave
+  compartilhada com o remoto, testes negativos de `maın`) verde (`Pack` 52984197166, `CI
+  Private Files` 52984197112). Delta 2 `5321204` (comentário da reserva + par `ı`/`I` no teste
+  remoto; sem mudança de lógica de produção) verde (`Pack` 52984790674, `CI Private Files`
+  52984790675). **A versão final dos testes novos e dos deltas não teve rodada vermelha própria**
+  (os deltas vieram depois da rodada vermelha; cobertura pelas mutações).
+- **Revisões**: `adversarial-reviewer` e `security-auditor` em 2 rodadas (inicial
+  `5cc5286..c0bd3ff`, delta `c0bd3ff..7a0e6ee`), relatórios literais em
+  `/tmp/opencode/oficina-p18/relatorio-adversarial.md`, `relatorio-security.md`,
+  `relatorio-adversarial-delta.md`, `relatorio-security-delta.md`. Sem críticos. Aplicados:
+  achado importante do adversarial (testes não distinguiam `resolveSideTimeline` para `maın`:
+  acrescentados `listCheckpoints`/`renameTimeline`/`switchTimeline("maın")` → `Could not find
+  timeline` e `switchTimeline("ı")`); achado baixo do security (reserva de `Main` voltava a
+  aceitar `maın`/`maİn`/`MAıN`: endurecida com `equalsIgnoreCase`, testes no store, metadado e
+  remoto); sugestões de ambos (chave compartilhada com o rename remoto, teste discriminante
+  `ı`/`I` e comentário da reserva). O limite de confusáveis visuais (achado baixo 2 do security)
+  ficou documentado no ADR 0009/PENDING, sem mudar a regra.
+- **Mutações**: 12 PRs rascunho #336–#347 (`mut/p18-m01`..`m12`, base `5321204`), gerados por
+  `/tmp/opencode/oficina-p18/patches/` a partir da tabela (`previsao.txt`), todos fechados por
+  `fechar-mutacoes.sh`; nenhum sobrevivente, todos com 247 testes e queda no `Pack` (o `CI
+  Private Files` passou em todos), nomes lidos no log de cada run: `m01` (`findSideTimeline` com
+  `equals` exato) `listCheckpointsByTimelineReturnsSideHistoryAndRejectsUnknown` e
+  `unicodeTimelineNamesResolveByTheSameLowercaseKey`; `m02` (`findSideTimeline` com
+  `equalsIgnoreCase`) `unicodeTimelineNamesResolveByTheSameLowercaseKey`; `m03` (`containsName`
+  com `equalsIgnoreCase`) `autoTimelineNameSkipsOnlyNamesWithTheSameLowercaseKey`; `m04`
+  (`readTimelineMetadata` com chave upper-case) `unicodeTimelineNamesResolveByTheSameLowercaseKey`,
+  além do previsto `autoTimelineNameSkipsOnlyNamesWithTheSameLowercaseKey` e
+  `opRenameNormalizesNameAndRejectsDuplicate` (chaves upper de `TıMELINE 1`/`TIMELINE 1` e
+  `ı`/`I` colidem); `m05` (`isMainQuery` com `equalsIgnoreCase`)
+  `mainNameResolutionUsesTheLowercaseKey`; `m06` (`validateTimelineName` só com `isMainQuery`)
+  `mainNameResolutionUsesTheLowercaseKey`,
+  `timelineMetadataCorruptionAndSymlinkAreRejectedFailClosed`,
+  `opRenameRejectsInvalidNamesWithStoreMessage`; `m07` (`resolveSideTimeline` com
+  `equalsIgnoreCase`) `mainNameResolutionUsesTheLowercaseKey`; `m08` (`renameTimeline` checagem de
+  `Main` com `equalsIgnoreCase`) `mainNameResolutionUsesTheLowercaseKey`; `m09` (`listCheckpoints`
+  checagem de `Main` com `equalsIgnoreCase`) `mainNameResolutionUsesTheLowercaseKey`; `m10`
+  (duplicidade do `renameTimeline` com `equalsIgnoreCase`)
+  `unicodeTimelineNamesResolveByTheSameLowercaseKey`, além do previsto
+  `autoTimelineNameSkipsOnlyNamesWithTheSameLowercaseKey` e
+  `opRenameNormalizesNameAndRejectsDuplicate` (mesmo motivo do m04);
+  `m11` (`validateTimelineName` id `tN` sem a chave) `renameTimelineChangesNamePersistsAndValidates`;
+  `m12` (pré-checagem do rename remoto com `equalsIgnoreCase`)
+  `opRenameNormalizesNameAndRejectsDuplicate`. Não mutados: `RemoteCheckpointService` além da
+  pré-checagem de duplicidade, telas/UI e demais handlers remotos (usam id canônico/hash).
+- **Não verificado**: nada no Prism/Crafty (a mudança é de comparação de strings no store e no
+  handler remoto, com JUnit de git real e do serviço remoto; nenhuma tela mudou); semântica de
+  `equalsIgnoreCase`/`toLowerCase` exercitada indiretamente pelo JUnit, não por sonda local.
+- **Fica**: P-10 e P-06/P-12/P-13/P-14/P-15 (testes manuais Prism/Crafty), P-07, P-16/P-17.
+  Produto da vez (anchor): nada.
+
 ### 2026-12-31 — Sessão 22 (checkpoint Fatias 4b-4a e 4b-4b: botão só para op, screenshot e miniaturas remotos)
 
 - **Pedido**: na abertura o dono escolheu a Fatia 4b-4 ("miniaturas/screenshot remotos e
