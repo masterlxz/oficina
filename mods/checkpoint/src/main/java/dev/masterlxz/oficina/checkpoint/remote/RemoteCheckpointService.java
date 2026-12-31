@@ -52,7 +52,7 @@ public final class RemoteCheckpointService {
 	}
 
 	private static byte[] handleCapability(boolean allowed) {
-		return RemoteProtocol.encodeResponse(RemoteProtocol.Response.capability(allowed, FEATURES));
+		return RemoteProtocol.encodeResponse(RemoteProtocol.Response.capability(allowed, 1));
 	}
 
 	static byte[] encodeOrTooLarge(RemoteProtocol.Response response) {
