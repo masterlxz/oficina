@@ -130,7 +130,7 @@ def publish_artifact(
             f"{slug}: a versão {version} já existe no Modrinth com conteúdo diferente; faça bump de versão"
         )
     data = {
-        "project_id": project["id"],
+        "project_id": slug,
         "file_parts": ["file"],
         "version_number": version,
         "name": title,
