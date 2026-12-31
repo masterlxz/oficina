@@ -228,7 +228,7 @@ public final class CheckpointText {
 	}
 
 	public static String restoreScheduled(String checkpointName) {
-		return "Going back to \"" + truncate(checkpointName == null ? "" : checkpointName, 50)
+		return "Going back to \"" + truncate(checkpointName == null ? "" : checkpointName, 60)
 				+ "\" scheduled. Restart the server to apply it.";
 	}
 
