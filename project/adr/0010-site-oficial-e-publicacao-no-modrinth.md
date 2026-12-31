@@ -1,0 +1,23 @@
+# 0010: Site oficial da oficina e publicação no Modrinth
+
+**Data:** 2026-12-31. **Status:** aprovado pelo dono (plano com o arquiteto: site no Pages, Modrinth com modpack + os dois mods próprios, publicação via GitHub Action com `MODRINTH_TOKEN`, telas in-game restilizadas; ADR autorizado em 2026-12-31). O site está no PR #368; a publicação no Modrinth e a UI in-game vêm nas fatias seguintes.
+
+## Contexto
+O GitHub Pages só publica os arquivos packwiz em `/v/<mc>/<perfil>/`; não há página legível com o modpack, os mods próprios com jar baixável, os mods de terceiros, resource packs/shader packs e instruções. O dono queria um site simples e bonito, sempre atualizado pelo CI, além de distribuir o modpack e os mods próprios no Modrinth e de telas in-game mais cuidadas sem perder o comportamento.
+
+## Decisão
+- **Site estático no mesmo Pages.** `tools/site.py` (Python stdlib) é um passo separado do `compose.py`: lê o pack já composto em `_site/v/<mc>/<perfil>/` (`pack.toml`, `.pw.toml`, jars) e o repositório só para agrupar módulos/perfis e ler `mods/<id>/src/main/resources/fabric.mod.json`. Gera `index.html`, `assets/style.css` e `assets/logo.svg` na raiz de `_site` sem tocar em `/v/...`. Assets/config ficam em `site/`: `config.toml` (`base_url`, `repo_url`, `default_version`, `default_profile`), `style.css` e `logo.svg`. O `pack.yml` chama `site.py` depois de cada um dos dois `build-all` e antes do `diff -ru _site _site2`, então o determinismo já coberto pelo CI vale para o site. Links relativos (Pages é projeto em `/oficina/`), HTML escapado, sem JS/CDN/fonte externa; paleta “oficina à noite” com os acentos do checkpoint (grafite/papel, verde de `Current`, azul de seleção, amarelo de nó, latão).
+- **Modrinth (fatia seguinte).** Projetos `oficina` (modpack), `oficina-checkpoint` (slug `checkpoint` está ocupado por outro projeto) e `simplebutbetter`, criados manualmente uma vez; versões publicadas por um job `publish` no `pack.yml` (`needs: [mods, test]`), só em `push` na `main`, com `environment: modrinth` restrito à branch `main` e secret `MODRINTH_TOKEN`, ligado pela variable `MODRINTH_ENABLED=true`; o job baixa os jars já construídos (sem rebuild). `tools/modrinth_publish.py` (stdlib) é idempotente: mesma versão + mesmo SHA-512 pula; versão existente com hash diferente falha pedindo bump; a geração do `.mrpack` usa `packwiz modrinth export` depois da etapa 0 medir formato/overrides/determinismo. O site ganha os links do Modrinth nessa fatia.
+- **UI in-game (fatia seguinte).** Restyle de paleta/estilo sobre os widgets atuais das telas do checkpoint e controles do SimpleButBetter; mantém `TimelineLayout`, textos, fluxo, hit-test e testes; sem novos assets de jogo.
+
+## Alternativas descartadas
+- **Integrar o gerador de site ao `compose.build_all`:** acoplaria compositor e apresentação, quebraria fixtures de `test_compose.py` e ampliaria a superfície de regressão do packwiz; o passo separado é reversível apagando script/passo.
+- **SSG (Hugo/Astro/Eleventy):** toolchain nova no CI, supply chain e determinismo a auditar para uma página; stdlib resolve.
+- **Publicar num workflow separado com `.mrpack` próprio em Python:** rebuild duplicado, corrida com o CI de testes e risco de token em `workflow_dispatch` de branch; job no `pack.yml` atrás do `test` e com environment restrito é mais simples e seguro.
+- **UI in-game com widgets/texturas próprios:** visual mais forte, mas quebra mocks/testes de botão e hit-test e exige validação visual manual no Prism; paleta/estilo primeiro.
+
+## Consequências
+- O site é derivado do `_site` composto (mesma verdade do pack); adicionar versão/perfil exige atualizar `default_version`/`default_profile` em `site/config.toml` e módulos novos entram nas seções por perfil. Links absolutos são proibidos por teste.
+- Testes unitários em `tools/tests/test_site.py` cobrem renderização/links/escape/determinismo/entradas inválidas; o `Pack` roda `site.py` sobre o pack real e o `diff -ru _site _site2` cobre o determinismo byte a byte.
+- O deploy do Pages continua só na `main`; o site não é publicado em PR. O visual real em navegador/Pages (desktop/estreito, links em `/oficina/`, contraste) e o Modrinth real ficam como verificação manual/etapa seguinte (P-19). Symlink em componentes intermediários de alguns diretórios-fonte (`mods/<id>/src/...`, `versions/<mc>/...`) não é checado pelo `site.py` porque o `compose.py` já os recusa no fluxo do CI; chamado isolado, fica como limite conhecido.
+- Não verificado até a fatia seguinte: regras atuais de upload do Modrinth (`.mrpack`, overrides/hosts), determinismo do `packwiz modrinth export`, API de versões para idempotência.
