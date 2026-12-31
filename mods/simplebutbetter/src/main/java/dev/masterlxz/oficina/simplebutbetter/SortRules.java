@@ -19,6 +19,12 @@ public final class SortRules {
 
 	/** Grid geometry of a supported vanilla storage container. */
 	public record ContainerScope(int slots, int columns, int rows) {
+		public ContainerScope {
+			if (slots < 1 || columns < 1 || rows < 1 || (long) columns * rows != slots) {
+				throw new IllegalArgumentException(
+						"Invalid container scope: " + slots + " slots for " + columns + "x" + rows);
+			}
+		}
 	}
 
 	public static ContainerScope containerScope(AbstractContainerMenu menu) {
@@ -39,6 +45,9 @@ public final class SortRules {
 	}
 
 	public static List<ItemStack> sort(List<ItemStack> stacks, ContainerScope scope, SortMode mode) {
+		if (mode == null) {
+			throw new IllegalArgumentException("Missing sort mode.");
+		}
 		if (stacks.size() != scope.slots()) {
 			throw new IllegalArgumentException(
 					"Expected " + scope.slots() + " stacks but got " + stacks.size());
@@ -47,6 +56,10 @@ public final class SortRules {
 		for (ItemStack stack : stacks) {
 			if (stack == null || stack.isEmpty()) {
 				continue;
+			}
+			int max = Math.max(1, stack.getMaxStackSize());
+			if (stack.getCount() > max) {
+				return new ArrayList<>(stacks);
 			}
 			Group match = null;
 			for (Group group : groups) {
@@ -62,6 +75,14 @@ public final class SortRules {
 				groups.add(match);
 			}
 			match.total += stack.getCount();
+		}
+		long needed = 0;
+		for (Group group : groups) {
+			int max = Math.max(1, group.prototype.getMaxStackSize());
+			needed += (group.total + max - 1L) / max;
+		}
+		if (needed > scope.slots()) {
+			return new ArrayList<>(stacks);
 		}
 		groups.sort(Comparator.comparing(group -> itemId(group.prototype)));
 

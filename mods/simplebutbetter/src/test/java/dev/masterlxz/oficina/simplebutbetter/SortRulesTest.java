@@ -16,6 +16,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -23,6 +24,7 @@ import static org.mockito.Mockito.when;
 class SortRulesTest {
 	private static final SortRules.ContainerScope LINEAR_9 = new SortRules.ContainerScope(9, 9, 1);
 	private static final SortRules.ContainerScope CHEST_9X3 = new SortRules.ContainerScope(27, 9, 3);
+	private static final SortRules.ContainerScope CHEST_9X6 = new SortRules.ContainerScope(54, 9, 6);
 	private static final SortRules.ContainerScope DISPENSER_3X3 = new SortRules.ContainerScope(9, 3, 3);
 
 	@BeforeAll
@@ -162,7 +164,7 @@ class SortRulesTest {
 
 	@Test
 	void rowsFillsRowMajor() {
-		List<ItemStack> sorted = SortRules.sort(nineDistinctInReverse(), CHEST_9X3, SortMode.ROWS);
+		List<ItemStack> sorted = SortRules.sort(distinctInReverse(27), CHEST_9X3, SortMode.ROWS);
 
 		List<ItemStack> expected = emptySlots(27);
 		List<Item> ordered = sortedDistinctItems();
@@ -174,14 +176,26 @@ class SortRulesTest {
 
 	@Test
 	void columnsFillsColumnMajor() {
-		List<ItemStack> sorted = SortRules.sort(nineDistinctInReverse(), CHEST_9X3, SortMode.COLUMNS);
+		List<ItemStack> sorted = SortRules.sort(distinctInReverse(27), CHEST_9X3, SortMode.COLUMNS);
 
 		List<ItemStack> expected = emptySlots(27);
+		List<Integer> expectedSlots = List.of(0, 9, 18, 1, 10, 19, 2, 11, 20);
 		List<Item> ordered = sortedDistinctItems();
 		for (int k = 0; k < ordered.size(); k++) {
-			int row = k % 3;
-			int column = k / 3;
-			expected.set(row * 9 + column, stack(ordered.get(k), 1));
+			expected.set(expectedSlots.get(k), stack(ordered.get(k), 1));
+		}
+		assertStacks(expected, sorted);
+	}
+
+	@Test
+	void columnsUsesDoubleChestSixRows() {
+		List<ItemStack> sorted = SortRules.sort(distinctInReverse(54), CHEST_9X6, SortMode.COLUMNS);
+
+		List<ItemStack> expected = emptySlots(54);
+		List<Integer> expectedSlots = List.of(0, 9, 18, 27, 36, 45, 1, 10, 19);
+		List<Item> ordered = sortedDistinctItems();
+		for (int k = 0; k < ordered.size(); k++) {
+			expected.set(expectedSlots.get(k), stack(ordered.get(k), 1));
 		}
 		assertStacks(expected, sorted);
 	}
@@ -202,6 +216,32 @@ class SortRulesTest {
 		expected.set(6, stack(Items.DIAMOND, 1));
 		expected.set(1, stack(Items.DIRT, 1));
 		assertStacks(expected, sorted);
+	}
+
+	@Test
+	void overstackedInputIsReturnedUnchanged() {
+		ItemStack overstacked = new ItemStack(Items.DIAMOND_SWORD);
+		overstacked.setCount(2);
+		List<ItemStack> input = emptySlots(9);
+		input.set(0, stack(Items.STONE, 5));
+		input.set(1, overstacked);
+
+		List<ItemStack> sorted = SortRules.sort(input, LINEAR_9, SortMode.ROWS);
+
+		assertStacks(input, sorted);
+	}
+
+	@Test
+	void nullModeIsRejected() {
+		assertThrows(IllegalArgumentException.class,
+				() -> SortRules.sort(emptySlots(9), LINEAR_9, null));
+	}
+
+	@Test
+	void invalidScopeGeometryIsRejected() {
+		assertThrows(IllegalArgumentException.class, () -> new SortRules.ContainerScope(9, 9, 0));
+		assertThrows(IllegalArgumentException.class, () -> new SortRules.ContainerScope(10, 3, 3));
+		assertThrows(IllegalArgumentException.class, () -> new SortRules.ContainerScope(0, 3, 3));
 	}
 
 	@Test
@@ -231,8 +271,8 @@ class SortRulesTest {
 		return new ItemStack(item, count);
 	}
 
-	private static List<ItemStack> nineDistinctInReverse() {
-		List<ItemStack> input = emptySlots(27);
+	private static List<ItemStack> distinctInReverse(int slots) {
+		List<ItemStack> input = emptySlots(slots);
 		List<Item> ordered = sortedDistinctItems();
 		for (int i = 0; i < ordered.size(); i++) {
 			input.set(i, stack(ordered.get(ordered.size() - 1 - i), 1));

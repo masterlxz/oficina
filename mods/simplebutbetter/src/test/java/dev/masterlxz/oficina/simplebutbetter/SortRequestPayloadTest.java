@@ -3,6 +3,7 @@ package dev.masterlxz.oficina.simplebutbetter;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -22,29 +23,23 @@ class SortRequestPayloadTest {
 	}
 
 	@Test
-	void payloadTypeIsTheRegisteredType() {
+	void payloadTypeIsTheDeclaredType() {
 		assertSame(SortRequestPayload.TYPE, new SortRequestPayload(SortMode.ROWS).type());
 	}
 
 	@Test
-	void codecWritesColumnsAsTrueAndDecodesIt() {
-		RegistryFriendlyByteBuf buffer = mock(RegistryFriendlyByteBuf.class);
-
-		SortRequestPayload.CODEC.encode(buffer, new SortRequestPayload(SortMode.COLUMNS));
-
-		verify(buffer).writeBoolean(true);
-		when(buffer.readBoolean()).thenReturn(true);
-		assertEquals(SortMode.COLUMNS, SortRequestPayload.CODEC.decode(buffer).mode());
+	void codecRoundTripsRowsAndColumns() {
+		assertEquals(SortMode.ROWS, roundTrip(SortMode.ROWS, false));
+		assertEquals(SortMode.COLUMNS, roundTrip(SortMode.COLUMNS, true));
 	}
 
-	@Test
-	void codecWritesRowsAsFalseAndDecodesThem() {
+	private static SortMode roundTrip(SortMode mode, boolean expectedWire) {
 		RegistryFriendlyByteBuf buffer = mock(RegistryFriendlyByteBuf.class);
-
-		SortRequestPayload.CODEC.encode(buffer, new SortRequestPayload(SortMode.ROWS));
-
-		verify(buffer).writeBoolean(false);
-		when(buffer.readBoolean()).thenReturn(false);
-		assertEquals(SortMode.ROWS, SortRequestPayload.CODEC.decode(buffer).mode());
+		SortRequestPayload.CODEC.encode(buffer, new SortRequestPayload(mode));
+		ArgumentCaptor<Boolean> written = ArgumentCaptor.forClass(Boolean.class);
+		verify(buffer).writeBoolean(written.capture());
+		assertEquals(expectedWire, written.getValue().booleanValue());
+		when(buffer.readBoolean()).thenReturn(written.getValue());
+		return SortRequestPayload.CODEC.decode(buffer).mode();
 	}
 }

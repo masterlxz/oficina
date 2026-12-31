@@ -19,7 +19,6 @@ import java.util.WeakHashMap;
 public final class SortClient {
 	static final int BUTTON_SIZE = 20;
 	static final int GAP = 2;
-	static final int MARGIN = 6;
 	static final String ROWS_GLYPH = "\u21C4";
 	static final String COLUMNS_GLYPH = "\u21C5";
 
@@ -46,17 +45,28 @@ public final class SortClient {
 			if (SortRules.containerScope(containerScreen.getMenu()) == null) {
 				return;
 			}
-			ScreenState state = STATES.computeIfAbsent(containerScreen, SortClient::createState);
+			ScreenState state = STATES.get(containerScreen);
+			boolean first = state == null;
+			if (first) {
+				state = createState();
+				STATES.put(containerScreen, state);
+			}
 			addWidget(containerScreen, state.rowsButton);
 			addWidget(containerScreen, state.columnsButton);
 			updatePositions(state, containerScreen);
-			ScreenEvents.beforeExtract(screen).register((ignored, graphics) ->
-					updatePositions(state, containerScreen));
-			ScreenEvents.remove(screen).register(s -> STATES.remove(s));
+			if (first) {
+				ScreenEvents.beforeExtract(screen).register((ignored, graphics) -> {
+					ScreenState current = STATES.get(screen);
+					if (current != null) {
+						updatePositions(current, containerScreen);
+					}
+				});
+				ScreenEvents.remove(screen).register(s -> STATES.remove(s));
+			}
 		});
 	}
 
-	private static ScreenState createState(Screen screen) {
+	static ScreenState createState() {
 		Button rows = Button.builder(Component.literal(ROWS_GLYPH), button -> sendSort(SortMode.ROWS))
 				.bounds(0, 0, BUTTON_SIZE, BUTTON_SIZE)
 				.build();
@@ -80,9 +90,9 @@ public final class SortClient {
 	}
 
 	static int[] buttonPositions(int left, int top, int imageWidth) {
-		int rowsX = left + imageWidth - MARGIN - (2 * BUTTON_SIZE + GAP);
+		int rowsX = left + imageWidth - (2 * BUTTON_SIZE + GAP);
 		int columnsX = rowsX + BUTTON_SIZE + GAP;
-		int y = top + MARGIN;
+		int y = top - BUTTON_SIZE - GAP;
 		return new int[] {rowsX, y, columnsX, y};
 	}
 

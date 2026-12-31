@@ -35,6 +35,14 @@ class ModResourcesTest {
 		assertTrue(json.contains("\"compatibilityLevel\": \"JAVA_" + props.getProperty("java_version") + "\""));
 	}
 
+	@Test
+	void mixinsJsonListsClientAccessors() throws IOException {
+		String json = resource("simplebutbetter.mixins.json");
+
+		assertTrue(json.contains("\"MerchantScreenAccessor\""), json);
+		assertTrue(json.contains("\"ContainerScreenAccessor\""), json);
+	}
+
 	private static Properties gradleProperties() throws IOException {
 		Properties props = new Properties();
 		try (InputStream in = Files.newInputStream(Path.of("gradle.properties"))) {

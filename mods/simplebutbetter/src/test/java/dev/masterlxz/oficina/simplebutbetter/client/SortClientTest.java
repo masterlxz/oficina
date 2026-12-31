@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mockStatic;
 
 class SortClientTest {
@@ -18,27 +19,34 @@ class SortClientTest {
 	}
 
 	@Test
-	void buttonPositionsPlaceRowsAndColumnsAtTopRight() {
-		int[] positions = SortClient.buttonPositions(10, 20, 176);
+	void buttonPositionsPlaceBothButtonsAboveTopRightOfGui() {
+		int[] positions = SortClient.buttonPositions(10, 30, 176);
 
-		assertEquals(138, positions[0]);
-		assertEquals(26, positions[1]);
-		assertEquals(160, positions[2]);
-		assertEquals(26, positions[3]);
+		assertEquals(144, positions[0]);
+		assertEquals(8, positions[1]);
+		assertEquals(166, positions[2]);
+		assertEquals(8, positions[3]);
+		assertTrue(positions[1] + SortClient.BUTTON_SIZE <= 30);
 	}
 
 	@Test
 	void buttonsAreTwentyPixelsWithApprovedGlyphs() {
-		assertEquals(20, SortClient.BUTTON_SIZE);
-		assertEquals("\u21C4", SortClient.ROWS_GLYPH);
-		assertEquals("\u21C5", SortClient.COLUMNS_GLYPH);
+		SortClient.ScreenState state = SortClient.createState();
+
+		assertEquals("\u21C4", state.rowsButton.getMessage().getString());
+		assertEquals("\u21C5", state.columnsButton.getMessage().getString());
+		assertEquals(20, state.rowsButton.getWidth());
+		assertEquals(20, state.rowsButton.getHeight());
+		assertEquals(20, state.columnsButton.getWidth());
+		assertEquals(20, state.columnsButton.getHeight());
 	}
 
 	@Test
 	void clickSendsSortPayloadForEachMode() {
+		SortClient.ScreenState state = SortClient.createState();
 		try (MockedStatic<ClientPlayNetworking> networking = mockStatic(ClientPlayNetworking.class)) {
-			SortClient.sendSort(SortMode.ROWS);
-			SortClient.sendSort(SortMode.COLUMNS);
+			state.rowsButton.onPress();
+			state.columnsButton.onPress();
 
 			networking.verify(() -> ClientPlayNetworking.send(new SortRequestPayload(SortMode.ROWS)));
 			networking.verify(() -> ClientPlayNetworking.send(new SortRequestPayload(SortMode.COLUMNS)));
