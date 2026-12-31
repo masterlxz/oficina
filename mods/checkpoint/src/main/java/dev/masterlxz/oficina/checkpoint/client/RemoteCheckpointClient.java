@@ -6,9 +6,11 @@ import dev.masterlxz.oficina.checkpoint.remote.RemoteProtocol;
 import dev.masterlxz.oficina.checkpoint.remote.RemoteRequestPayload;
 import dev.masterlxz.oficina.checkpoint.remote.RemoteRequestRegistry;
 import dev.masterlxz.oficina.checkpoint.remote.RemoteResponsePayload;
+import dev.masterlxz.oficina.checkpoint.remote.RemoteUploadPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
 import java.util.ArrayDeque;
+import java.util.List;
 import java.util.Queue;
 import java.util.function.BiConsumer;
 
@@ -52,12 +54,49 @@ final class RemoteCheckpointClient {
 		return CAPABILITY.access() == RemoteCapability.Access.LEGACY;
 	}
 
+	static boolean hasFeature(int feature) {
+		return CAPABILITY.hasFeature(feature);
+	}
+
 	static int list(String timelineId, BiConsumer<RemoteProtocol.Response, String> callback) {
 		return send(RemoteProtocol.Kind.LIST, timelineId, callback);
 	}
 
 	static int save(String name, BiConsumer<RemoteProtocol.Response, String> callback) {
 		return send(RemoteProtocol.Kind.SAVE, name, callback);
+	}
+
+	static int saveWithScreenshot(String name, byte[] png, BiConsumer<RemoteProtocol.Response, String> callback) {
+		byte[] data;
+		try {
+			data = RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE_SCREENSHOT, name, null, png);
+		} catch (RuntimeException e) {
+			String error = CheckpointText.error(e);
+			DEFERRED.add(() -> callback.accept(null, error));
+			return -1;
+		}
+		int requestId;
+		try {
+			requestId = REGISTRY.begin(RemoteProtocol.Kind.SAVE_SCREENSHOT, callback);
+		} catch (RuntimeException e) {
+			String error = CheckpointText.error(e);
+			DEFERRED.add(() -> callback.accept(null, error));
+			return -1;
+		}
+		try {
+			List<byte[]> chunks = RemoteProtocol.splitUploadChunks(data);
+			for (int i = 0; i < chunks.size(); i++) {
+				ClientPlayNetworking.send(new RemoteUploadPayload(requestId, i, chunks.size(), chunks.get(i)));
+			}
+		} catch (Throwable t) {
+			String error = CheckpointText.error(t);
+			DEFERRED.add(() -> REGISTRY.fail(requestId, error));
+		}
+		return requestId;
+	}
+
+	static int thumbnails(List<String> hashes, BiConsumer<RemoteProtocol.Response, String> callback) {
+		return send(RemoteProtocol.Kind.THUMBNAILS, String.join(",", hashes), callback);
 	}
 
 	static int goBack(String hash, BiConsumer<RemoteProtocol.Response, String> callback) {

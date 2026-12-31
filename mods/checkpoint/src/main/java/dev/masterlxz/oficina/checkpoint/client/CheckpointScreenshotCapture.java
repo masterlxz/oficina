@@ -4,6 +4,7 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.masterlxz.oficina.checkpoint.CheckpointMod;
 import dev.masterlxz.oficina.checkpoint.CheckpointStore;
+import dev.masterlxz.oficina.checkpoint.RemoteScreenshot;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 
@@ -31,6 +32,39 @@ public final class CheckpointScreenshotCapture {
 	/** Drops a capture request that did not run in time. */
 	public static void cancel() {
 		PENDING.set(null);
+	}
+
+	/** Crops and scales a captured screenshot to the fixed remote preview size. */
+	public static byte[] prepareRemoteScreenshot(byte[] png) {
+		if (png == null) {
+			throw new IllegalArgumentException("The screenshot came back empty.");
+		}
+		try (NativeImage full = NativeImage.read(png)) {
+			ScreenshotGeometry.Crop crop = ScreenshotGeometry.centerCrop(full.getWidth(), full.getHeight(),
+					RemoteScreenshot.WIDTH, RemoteScreenshot.HEIGHT);
+			NativeImage preview = new NativeImage(RemoteScreenshot.WIDTH, RemoteScreenshot.HEIGHT, false);
+			Path temp = null;
+			try {
+				full.resizeSubRectTo(crop.x(), crop.y(), crop.width(), crop.height(), preview);
+				temp = Files.createTempFile("checkpoint-remote-screenshot-", ".png");
+				preview.writeToFile(temp);
+				byte[] bytes = Files.readAllBytes(temp);
+				RemoteScreenshot.validate(bytes);
+				return bytes;
+			} catch (IOException e) {
+				throw new IllegalStateException("Could not encode the checkpoint screenshot", e);
+			} finally {
+				preview.close();
+				if (temp != null) {
+					try {
+						Files.deleteIfExists(temp);
+					} catch (IOException ignored) {
+					}
+				}
+			}
+		} catch (IOException e) {
+			throw new IllegalArgumentException("The checkpoint screenshot is not a valid PNG image.", e);
+		}
 	}
 
 	/** Called by the GameRenderer mixin right before the GUI is drawn. */

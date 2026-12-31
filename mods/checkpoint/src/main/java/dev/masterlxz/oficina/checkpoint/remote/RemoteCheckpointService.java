@@ -4,6 +4,7 @@ import dev.masterlxz.oficina.checkpoint.Checkpoint;
 import dev.masterlxz.oficina.checkpoint.CheckpointStore;
 import dev.masterlxz.oficina.checkpoint.CheckpointText;
 import dev.masterlxz.oficina.checkpoint.PendingRestore;
+import dev.masterlxz.oficina.checkpoint.RemoteScreenshot;
 import dev.masterlxz.oficina.checkpoint.Timeline;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,7 +12,9 @@ import org.slf4j.LoggerFactory;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /** Server-side validation and execution of remote checkpoint requests. */
 public final class RemoteCheckpointService {
@@ -20,7 +23,8 @@ public final class RemoteCheckpointService {
 	public static final String CHECKPOINT_NOT_FOUND = "Could not find that checkpoint.";
 	public static final String TIMELINE_NOT_FOUND = "Could not find that timeline.";
 	public static final String LIST_CHANGED = "The checkpoint list changed. Reopen Checkpoints and try again.";
-	public static final int FEATURES = 0;
+	public static final int FEATURES = RemoteProtocol.FEATURE_THUMBNAILS | RemoteProtocol.FEATURE_SCREENSHOT;
+	private static final Pattern HASH_PATTERN = Pattern.compile("[0-9a-f]{40}(?:[0-9a-f]{24})?");
 	private static final Logger LOGGER = LoggerFactory.getLogger(RemoteCheckpointService.class);
 
 	private RemoteCheckpointService() {
@@ -48,6 +52,9 @@ public final class RemoteCheckpointService {
 			case RENAME -> handleRename(request.argument(), request.secondArgument(), worldDir);
 			case DELETE -> handleDelete(request.argument(), request.secondArgument(), worldDir);
 			case CAPABILITY -> handleCapability(allowed);
+			case SAVE_SCREENSHOT -> handleSaveWithScreenshot(request.argument(), request.screenshot(), worldDir,
+					saveWorld);
+			case THUMBNAILS -> handleThumbnails(request.argument(), worldDir);
 		};
 	}
 
@@ -109,6 +116,90 @@ public final class RemoteCheckpointService {
 			return encodeOrTooLarge(RemoteProtocol.Response.save(hash.orElse(null)));
 		} catch (Throwable t) {
 			LOGGER.warn("Remote checkpoint save failed for {}", worldDir, t);
+			return genericError();
+		}
+	}
+
+	private static byte[] handleSaveWithScreenshot(String rawName, byte[] screenshot, Path worldDir,
+			Runnable saveWorld) {
+		String name;
+		try {
+			name = CheckpointStore.validateName(rawName);
+		} catch (IllegalArgumentException e) {
+			return validationError(e);
+		}
+		try {
+			if (saveWorld != null) {
+				saveWorld.run();
+			}
+			CheckpointStore store = new CheckpointStore(worldDir);
+			Optional<String> hash = store.saveCheckpoint(name);
+			String screenshotError = null;
+			if (hash.isPresent()) {
+				try {
+					RemoteScreenshot.validate(screenshot);
+					store.saveScreenshot(hash.get(), screenshot);
+				} catch (RuntimeException e) {
+					LOGGER.warn("Remote checkpoint screenshot failed for {}", worldDir, e);
+					screenshotError = screenshotErrorMessage(e);
+				}
+			}
+			return encodeOrTooLarge(RemoteProtocol.Response.saveWithScreenshot(hash.orElse(null), screenshotError));
+		} catch (Throwable t) {
+			LOGGER.warn("Remote checkpoint save failed for {}", worldDir, t);
+			return genericError();
+		}
+	}
+
+	static String screenshotErrorMessage(RuntimeException e) {
+		String message = e.getMessage();
+		if ("The checkpoint screenshot is too big.".equals(message)
+				|| "The checkpoint screenshot is not a valid PNG image.".equals(message)) {
+			return message;
+		}
+		return CheckpointText.error(null);
+	}
+
+	private static byte[] handleThumbnails(String rawHashes, Path worldDir) {
+		try {
+			String raw = rawHashes == null ? "" : rawHashes;
+			String[] tokens = raw.isEmpty() ? new String[0] : raw.split(",", -1);
+			if (tokens.length > RemoteProtocol.MAX_THUMBNAILS) {
+				return genericError();
+			}
+			List<String> hashes = new ArrayList<>();
+			for (String token : tokens) {
+				String hash = token.strip();
+				if (hash.isEmpty() || !HASH_PATTERN.matcher(hash).matches() || hashes.contains(hash)) {
+					continue;
+				}
+				hashes.add(hash);
+			}
+			if (hashes.isEmpty()) {
+				return RemoteProtocol.encodeResponse(RemoteProtocol.Response.thumbnails(List.of()));
+			}
+			CheckpointStore.ScreenshotBatch batch = new CheckpointStore(worldDir)
+					.readScreenshots(hashes, RemoteScreenshot.MAX_BYTES);
+			for (Map.Entry<String, Throwable> error : batch.errors().entrySet()) {
+				LOGGER.warn("Could not read remote checkpoint screenshot {}", error.getKey(), error.getValue());
+			}
+			List<RemoteProtocol.Thumbnail> thumbnails = new ArrayList<>();
+			for (String hash : hashes) {
+				byte[] png = batch.screenshots().get(hash);
+				if (png == null) {
+					continue;
+				}
+				try {
+					RemoteScreenshot.validate(png);
+				} catch (RuntimeException e) {
+					LOGGER.warn("Could not use remote checkpoint screenshot {}", hash, e);
+					continue;
+				}
+				thumbnails.add(new RemoteProtocol.Thumbnail(hash, png));
+			}
+			return encodeOrTooLarge(RemoteProtocol.Response.thumbnails(thumbnails));
+		} catch (Throwable t) {
+			LOGGER.warn("Remote checkpoint thumbnails failed for {}", worldDir, t);
 			return genericError();
 		}
 	}

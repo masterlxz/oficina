@@ -7,6 +7,7 @@ import dev.masterlxz.oficina.checkpoint.CheckpointStore;
 import dev.masterlxz.oficina.checkpoint.CheckpointText;
 import dev.masterlxz.oficina.checkpoint.RestoreResult;
 import dev.masterlxz.oficina.checkpoint.Timeline;
+import dev.masterlxz.oficina.checkpoint.remote.RemoteProtocol;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -22,6 +23,7 @@ import net.minecraft.resources.Identifier;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -51,6 +53,7 @@ public final class CheckpointTimelineScreen extends Screen {
 	private boolean busy;
 	private int loadToken;
 	private int remoteRequestId = -1;
+	private int thumbnailRequestId = -1;
 	private volatile int screenshotToken;
 	private int textureSerial;
 	private boolean screenshotsLoaded;
@@ -121,6 +124,8 @@ public final class CheckpointTimelineScreen extends Screen {
 	public void removed() {
 		RemoteCheckpointClient.cancel(remoteRequestId);
 		remoteRequestId = -1;
+		RemoteCheckpointClient.cancel(thumbnailRequestId);
+		thumbnailRequestId = -1;
 		screenshotToken++;
 		screenshotsLoaded = false;
 		screenshotLoading = false;
@@ -141,7 +146,7 @@ public final class CheckpointTimelineScreen extends Screen {
 			return;
 		}
 		state.clamp(timelines.size(), checkpoints.size());
-		if (!remote && !screenshotsLoaded && !screenshotLoading) {
+		if (!screenshotsLoaded && !screenshotLoading) {
 			startScreenshotLoading();
 		}
 		if (state.confirm() != TimelineUiState.Confirm.NONE) {
@@ -605,8 +610,12 @@ public final class CheckpointTimelineScreen extends Screen {
 
 	private void startScreenshotLoading() {
 		if (remote) {
-			screenshotsLoaded = true;
-			screenshotLoading = false;
+			if (!RemoteCheckpointClient.hasFeature(RemoteProtocol.FEATURE_THUMBNAILS)) {
+				screenshotsLoaded = true;
+				screenshotLoading = false;
+				return;
+			}
+			startRemoteThumbnailLoading();
 			return;
 		}
 		int token = ++screenshotToken;
@@ -683,6 +692,92 @@ public final class CheckpointTimelineScreen extends Screen {
 			screenshotsLoaded = true;
 			screenshotLoading = false;
 		}
+	}
+
+	private void startRemoteThumbnailLoading() {
+		RemoteCheckpointClient.cancel(thumbnailRequestId);
+		thumbnailRequestId = -1;
+		int token = ++screenshotToken;
+		screenshotLoading = true;
+		screenshotsLoaded = false;
+		releaseScreenshotTextures();
+		int start = TimelineLayout.pageStart(state.page(), checkpoints.size());
+		int end = TimelineLayout.pageEnd(state.page(), checkpoints.size());
+		List<String> visibleHashes = checkpoints.subList(start, end).stream().map(Checkpoint::hash).toList();
+		if (visibleHashes.isEmpty()) {
+			screenshotsLoaded = true;
+			screenshotLoading = false;
+			return;
+		}
+		Minecraft client = this.minecraft;
+		thumbnailRequestId = RemoteCheckpointClient.thumbnails(visibleHashes, (response, error) -> {
+			if (client.gui.screen() != this || token != screenshotToken) {
+				return;
+			}
+			thumbnailRequestId = -1;
+			if (error != null || response == null || !response.ok()) {
+				String reason = error != null ? error
+						: response == null ? "unknown error"
+						: response.error() == null ? "unknown error" : response.error();
+				CheckpointMod.LOGGER.warn("Could not load remote checkpoint thumbnails: {}", reason);
+				screenshotsLoaded = true;
+				screenshotLoading = false;
+				return;
+			}
+			Map<String, byte[]> pngs = new LinkedHashMap<>();
+			for (RemoteProtocol.Thumbnail thumbnail : response.thumbnails()) {
+				if (visibleHashes.contains(thumbnail.hash())) {
+					pngs.put(thumbnail.hash(), thumbnail.png());
+				}
+			}
+			if (pngs.isEmpty()) {
+				screenshotsLoaded = true;
+				screenshotLoading = false;
+				return;
+			}
+			try {
+				Thread.ofVirtual().start(() -> {
+					Map<String, NativeImage> loaded = new HashMap<>();
+					try {
+						for (Map.Entry<String, byte[]> entry : pngs.entrySet()) {
+							if (token != screenshotToken) {
+								closeScreenshotThumbnails(loaded);
+								return;
+							}
+							try {
+								loaded.put(entry.getKey(), decodeScreenshotThumbnail(entry.getValue()));
+							} catch (Throwable t) {
+								CheckpointMod.LOGGER.warn("Could not decode remote screenshot of checkpoint {}",
+										entry.getKey(), t);
+							}
+						}
+						if (token != screenshotToken) {
+							closeScreenshotThumbnails(loaded);
+							return;
+						}
+						try {
+							client.execute(() -> {
+								if (client.gui.screen() == this && token == screenshotToken) {
+									registerScreenshotTextures(loaded);
+								} else {
+									closeScreenshotThumbnails(loaded);
+								}
+							});
+						} catch (Throwable e) {
+							CheckpointMod.LOGGER.warn("Checkpoints screen closed before screenshots", e);
+							closeScreenshotThumbnails(loaded);
+						}
+					} catch (Throwable t) {
+						CheckpointMod.LOGGER.warn("Could not load remote checkpoint screenshots", t);
+						closeScreenshotThumbnails(loaded);
+					}
+				});
+			} catch (Throwable t) {
+				CheckpointMod.LOGGER.error("Could not start reading remote checkpoint screenshots", t);
+				screenshotsLoaded = true;
+				screenshotLoading = false;
+			}
+		});
 	}
 
 	private void finishScreenshotLoadingFailure(Minecraft client, int token) {

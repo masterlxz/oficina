@@ -719,6 +719,24 @@ class CheckpointStoreTest {
 	}
 
 	@Test
+	void readScreenshotsEnforcesReducedLimitAndValidatesIt() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+		byte[] png = pngBytes("x");
+		store.saveScreenshot(hash, png);
+
+		assertThrows(IllegalArgumentException.class, () -> store.readScreenshots(List.of(hash), 0));
+		assertThrows(IllegalArgumentException.class,
+				() -> store.readScreenshots(List.of(hash), CheckpointStore.MAX_SCREENSHOT_BYTES + 1));
+		CheckpointStore.ScreenshotBatch tooSmall = store.readScreenshots(List.of(hash), png.length - 1);
+		assertTrue(tooSmall.screenshots().isEmpty());
+		assertEquals("The checkpoint screenshot is too big.", tooSmall.errors().get(hash).getMessage());
+		CheckpointStore.ScreenshotBatch exact = store.readScreenshots(List.of(hash), png.length);
+		assertArrayEquals(png, exact.screenshots().get(hash));
+	}
+
+	@Test
 	void saveScreenshotRejectsInvalidHashAndInvalidPng() throws Exception {
 		writeWorldFiles();
 		CheckpointStore store = new CheckpointStore(worldDir);

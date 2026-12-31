@@ -2,13 +2,13 @@
 
 > Mais recente no topo.
 
-### 2026-12-31 — Sessão 22 (checkpoint Fatia 4b-4a: handshake CAPABILITY e botão Checkpoints só para op)
+### 2026-12-31 — Sessão 22 (checkpoint Fatias 4b-4a e 4b-4b: botão só para op, screenshot e miniaturas remotos)
 
 - **Pedido**: na abertura o dono escolheu a Fatia 4b-4 ("miniaturas/screenshot remotos e
   esconder o botão de não-op") e depois aprovou o plano com as opções recomendadas: preview
   320×180 ≤256 KiB para o screenshot remoto, falha de screenshot espelhando o local, e dois PRs
-  na mesma sessão (PR 1 = botão de não-op; PR 2 = screenshot/miniaturas remotos). Este PR é o
-  PR 1 (4b-4a).
+  na mesma sessão (PR 1 = botão de não-op; PR 2 = screenshot/miniaturas remotos). O PR 1 foi a
+  4b-4a (PR #283, mesclado) e o PR 2 a 4b-4b (PR #304), abaixo.
 - **Decisão (ADR 0004/0009, Fatia 4b-4a)**: no servidor dedicado, o botão **Checkpoints** do
   menu de pausa só aparece para op. Nova kind `CAPABILITY=7` (pedido com string vazia
   obrigatória; resposta `ok` com `bool allowed` + `int features`; `FEATURES=0` nesta fatia,
@@ -96,9 +96,139 @@
   `Screens.getWidgets`, fallback de 5 s na primeira abertura com servidor antigo, cliente antigo
   × servidor novo e erro de protocolo/kind divergente virando LEGACY; protocolo/serviço/
   registry/`RemoteCapability` têm JUnit.
-- **Fica**: Fatia 4b-4b (screenshot/miniaturas remotos) no PR seguinte desta sessão; P-10,
-  P-06/P-12/P-13/P-14/P-15 (testes manuais Prism/Crafty), P-18, P-16/P-17 e P-07. Produto da
-  vez (anchor): nada.
+- **Fica (4b-4a)**: Fatia 4b-4b (screenshot/miniaturas remotos) no PR seguinte desta sessão.
+
+**Fatia 4b-4b (PR #304, branch `fatia-4b-4b-screenshot-remoto`)**
+
+- **Pedido/decisão**: plano aprovado A/A/A: preview 320×180 ≤256 KiB no Save remoto
+  (`SAVE_SCREENSHOT=8`), miniaturas 32×18 na lista (`THUMBNAILS=9`), falha de screenshot
+  espelhando o local, `FEATURES=3` (`FEATURE_THUMBNAILS=1` | `FEATURE_SCREENSHOT=2`). Cliente
+  captura sem GUI, faz center-crop 16:9 e reduz para 320×180 PNG validado por `RemoteScreenshot`
+  (PNG válido, 320×180, ≤256 KiB), envia em chunks pelo novo payload C2S
+  `checkpoint:remote_upload` (até 72 chunks de 4096 B = 288 KiB); servidor remonta por jogador
+  em `RemoteUploadAssembler` (até 4 pendentes, timeout de ociosidade de 2 min, evicção do mais
+  antigo, limpo no disconnect/stop; só op; recusa vira erro `unknown error`/`NEED_CHEATS`),
+  salva o checkpoint e, só se o hash for não nulo, grava `<hash>.png` em
+  `.git/checkpoint-meta/screenshots` (fora do commit); falha de screenshot mantém o checkpoint
+  e devolve `screenshotError` (só as duas mensagens fixas de validação; o resto vira `unknown
+  error`, log só no servidor); cliente usa `CheckpointText.screenshotFailed(String)` (texto
+  local). `THUMBNAILS` aceita até 3 hashes 40/64 hex (mais de 3 tokens → `unknown error`;
+  inválidos/desconhecidos ignorados; duplicados removidos), lê com teto de 256 KiB por arquivo
+  (`CheckpointStore.readScreenshots(hashes, maxFileBytes)`), só devolve arquivo que passa
+  `RemoteScreenshot.validate` (3×256 KiB = 768 KiB < 1 MiB), e o encode/decode do protocolo
+  revalida PNG/dimensão/tamanho antes de `NativeImage.read` no cliente. `VERSION=1` e kinds 1–7
+  intactos; cliente antigo × servidor novo ok; cliente novo × servidor antigo (features 0 ou
+  LEGACY) sem checkbox/miniaturas. `RemoteCheckpointClient` (`saveWithScreenshot`, `thumbnails`,
+  `hasFeature`), `RemoteSaveCheckpointScreen` (checkbox, captura/timeout, upload, mensagens),
+  `CheckpointScreenshotCapture.prepareRemoteScreenshot`, `CheckpointTimelineScreen` (miniaturas
+  por página com token/cancelamento, log de falha) e `CheckpointServer`/`CheckpointNetwork`
+  (payload/receiver/disconnect/stop) só compilação/CI e leitura. Limite conhecido: preview
+  320×180 (não full-res), screenshots fora do gc (P-07), timeout/evicção do assembler não avisa
+  o cliente (Back cancela a espera local; `SAVE_SCREENSHOT` sem timeout como `SAVE`).
+- **Feito**: `RemoteProtocol.java` (kinds 8/9, `Request.screenshot`, `Thumbnail`,
+  `Response.screenshotError/thumbnails`, `splitUploadChunks`, features), `RemoteScreenshot.java`
+  (novo, puro), `RemoteUploadAssembler.java` (novo, puro), `RemoteUploadPayload.java` (novo),
+  `CheckpointNetwork.java`, `CheckpointServer.java`, `RemoteCheckpointService.java`
+  (`handleSaveWithScreenshot`, `handleThumbnails`, `screenshotErrorMessage`, `FEATURES=3`),
+  `RemoteRequestRegistry.java` (timeouts), `CheckpointStore.java` (`validatePng` package-private
+  + `readScreenshots(hashes, maxFileBytes)`), `CheckpointText.java` (`screenshotFailed(String)`),
+  `RemoteCheckpointClient.java`, `RemoteSaveCheckpointScreen.java`,
+  `CheckpointScreenshotCapture.java`, `CheckpointTimelineScreen.java`; testes novos/ajustados em
+  `RemoteProtocolTest`, `RemoteRequestRegistryTest`, `RemoteCheckpointServiceTest`,
+  `RemoteScreenshotTest`, `RemoteUploadAssemblerTest`, `CheckpointStoreTest`,
+  `CheckpointTextTest`; `README.md`, `SPEC.md`, `OVERVIEW.md`, `INDEX.md`, `PENDING.md` (P-10),
+  ADR 0004/0009 e esta entrada; PR #304.
+- **Testes/CI**: esqueleto `ee6d5f1` e `b4333d2` não compilaram (construtor de `Response` e
+  ambiguidade de `screenshotFailed(null)`/tipo do PNG nos testes; não contam como rodada
+  vermelha); `54ee910` compilou e falhou por asserção: `Pack` 52975085026 com 241 testes e 10
+  falhas (`saveWithScreenshotFailure...`, `opSaveWithScreenshot...`,
+  `opThumbnailsReturns...`, `opThumbnailsSkips...`, `saveWithScreenshotWithoutChanges...`,
+  `invalidNamesAreRejected...` — 6 do serviço; `RemoteScreenshotTest.rejects...`;
+  `RemoteUploadAssemblerTest.reassembles...`, `rejectsMalformed...`, `boundsPending...`); passaram
+  de primeira no esqueleto: round-trips de protocolo/capabilities, `uploadChunksSplitAndCheckLimits`,
+  registry (entrega e timeouts), `screenshotFailedString...`,
+  `nonOpSaveWithScreenshotAndThumbnailsAreDeniedWithoutSideEffects`,
+  `integratedServerIgnoresSaveWithScreenshotAndThumbnails`,
+  `malformedActionRequestsAreIgnored`, `capabilityReportsAllowedAndFeaturesWithoutSideEffects` e
+  `RemoteScreenshotTest.accepts320x180PngWithinLimits`. Implementação `7ded3f1` falhou 2 testes
+  (testes: limite do protocolo >256 KiB e contagem de pending no assembler), corrigida em
+  `8f6e2d5` verde (`Pack` 52975841767, `CI Private Files` 52975841646, 241 testes). Docs
+  `ab12551`; fixes `58887e6` verde (`Pack` 52977225954, `CI Private Files` 52977225905),
+  `b3efc03` verde (`Pack` 52977562540, `CI Private Files` 52977562636), `ded8551` verde (`Pack`
+  52978355277, `CI Private Files` 52978355119); reforços de teste `0a36072` verde (`Pack`
+  52978864333, `CI Private Files` 52978864431) e `800ecec` (base das mutações) verde (`Pack`
+  52979190210, `CI Private Files` 52979190100).
+- **Revisões**: `adversarial-reviewer` e `security-auditor` em 3 rodadas (inicial
+  `d533e1a..ab12551`, delta `ab12551..b3efc03`, delta 2 `b3efc03..ded8551`), relatórios literais
+  em `/tmp/opencode/oficina-fatia4b4b/relatorio-{adversarial,security}.md`, `-delta.md` e
+  `-delta2.md`. Sem críticos/importantes de segurança; achado importante do security (PNG de
+  servidor hostil sem validação antes de `NativeImage.read`) fechado validando o PNG no
+  encode/decode de `THUMBNAILS`; sugestões aplicadas: `screenshotErrorMessage` com allowlist
+  (sem vazar caminho), `readScreenshots(hashes, max)` com teto de 256 KiB, assembler com idle
+  timeout/evicção/resposta de erro (inclusive não-op no 1º chunk, validação antes da evicção,
+  `UPLOADS.clear()` no stop), log de falha de miniaturas, cancelamento da captura no
+  fechar/removed, teste do teto de 1024 (`SAVE`), chunk vazio/duplicado, limite reduzido no
+  store, mensagens de `Invalid thumbnail length.`, `null` do `RemoteScreenshot`, e textos do
+  ADR/README precisados (dimensão reusa "too big"; validação é de formato/dimensão/tamanho; o
+  conteúdo ainda é decodificado com try/catch). `handleSaveResult`/telas/fiação Fabric seguem
+  sem JUnit (limite registrado).
+- **Mutações**: 30 PRs rascunho #305–#334 (`mut/22b-m01`..`m30`, base `800ecec`), gerados por
+  `/tmp/opencode/oficina-fatia4b4b/gerar_mut.py` (previsão `previsao.txt`), todos fechados por
+  `fechar-mutacoes.sh`; nenhum sobrevivente, todos com 244 testes e queda nos testes previstos
+  (nomes lidos com `gh run view --log`; `Pack` falhou e `CI Private Files` passou em todos):
+  `m01` (encode aceita screenshot vazio) `saveScreenshotAndThumbnailsRequestsRoundTrip`; `m02`
+  (encode sem teto de 256 KiB) o mesmo; `m03` (decode sem validação de length do screenshot)
+  `saveScreenshotAndThumbnailsRequestsRoundTrip` e `malformedActionRequestsAreIgnored`; `m04`
+  (decode sem teto de 1024 para kinds antigos) `requestRoundTripsAndRejectsMalformedData`;
+  `m05` (encode de `SAVE_SCREENSHOT` omite `screenshotError`)
+  `saveScreenshotAndThumbnailsResponsesRoundTrip`,
+  `deliversSaveScreenshotAndThumbnailsResponsesAndRejectsWrongKind`,
+  `saveWithScreenshotFailureKeepsCheckpointAndReportsError`; `m06` (decode não converte erro
+  vazio em nulo) `saveScreenshotAndThumbnailsResponsesRoundTrip`,
+  `opSaveWithScreenshotStoresCheckpointAndPng`,
+  `saveWithScreenshotWithoutChangesSkipsPngAndReportsNothingChanged`; `m07` (encode sem limite
+  de 3 miniaturas) `saveScreenshotAndThumbnailsResponsesRoundTrip`; `m08` (encode não valida
+  PNG) o mesmo; `m09` (decode sem teto de thumbnail) o mesmo; `m10` (decode não valida PNG) o
+  mesmo; `m11` (split de upload sem teto) `uploadChunksSplitAndCheckLimits`; `m12`
+  (`RemoteScreenshot` sem teto de bytes) `rejectsNullOrInvalidOrWrongSizeOrOversizedPng`; `m13`
+  (sem checagem 320×180) `rejectsNullOrInvalidOrWrongSizeOrOversizedPng` e, além do previsto,
+  `saveWithScreenshotFailureKeepsCheckpointAndReportsError` e
+  `opThumbnailsSkipsInvalidOrOversizedStoredFiles`; `m14` (assembler sem teto de chunk)
+  `rejectsMalformedChunksAndClearsPendingUpload` e, além do previsto,
+  `boundsPendingUploadsEvictsOldestAndSupportsCancelAndClear` (caso novo de chunk grande com
+  mapa cheio); `m15` (assembler sem checagem de duplicado)
+  `rejectsMalformedChunksAndClearsPendingUpload`; `m16` (sem evicção do mais antigo)
+  `boundsPendingUploadsEvictsOldestAndSupportsCancelAndClear`; `m17` (expiração com `>` em vez
+  de `>=`) `pendingUploadsExpireAfterIdleTimeout`; `m18` (valida/grava screenshot mesmo sem hash)
+  `saveWithScreenshotWithoutChangesSkipsPngAndReportsNothingChanged`; `m19` (não grava o
+  screenshot) `opSaveWithScreenshotStoresCheckpointAndPng` e, além do previsto,
+  `opThumbnailsReturnsStoredPngsInRequestedOrderAndSkipsUnknownHashes`,
+  `opThumbnailsSkipsInvalidOrOversizedStoredFiles`,
+  `saveWithScreenshotWithoutChangesSkipsPngAndReportsNothingChanged`; `m20` (allowlist de
+  `screenshotErrorMessage` vira qualquer mensagem)
+  `screenshotErrorMessageKeepsValidationTextAndHidesPaths`; `m21` (sem limite de 3 tokens em
+  `THUMBNAILS`) `opThumbnailsReturnsStoredPngsInRequestedOrderAndSkipsUnknownHashes`; `m22`
+  (sem regex de hash) o mesmo; `m23` (sem validar PNG ao montar thumbnails)
+  `opThumbnailsSkipsInvalidOrOversizedStoredFiles`; `m24` (`SAVE_SCREENSHOT` com timeout de
+  LIST) `saveScreenshotAndThumbnailsDeliverAndHaveExpectedTimeouts`; `m25` (`THUMBNAILS` sem
+  timeout de LIST) o mesmo; `m26` (`screenshotFailed(String)` sem ponto final)
+  `screenshotFailedStringUsesMessageAndCleansFormatting`; `m27` (`readScreenshots` sem validar
+  limite) `readScreenshotsEnforcesReducedLimitAndValidatesIt`; `m28` (teto de leitura comparado
+  com 32 MiB) o mesmo; `m29` (`FEATURES` só com thumbnails)
+  `capabilityReportsAllowedAndFeaturesWithoutSideEffects`; `m30` (`FEATURE_THUMBNAILS` = 3) o
+  mesmo. Não mutados: `RemoteUploadPayload`, `CheckpointServer.onRemoteUpload`/`sendUploadError`
+  e `UPLOADS.clear()`, `RemoteCheckpointClient`, `RemoteSaveCheckpointScreen` (inclusive
+  `handleSaveResult`), `CheckpointTimelineScreen`, `CheckpointScreenshotCapture.prepareRemoteScreenshot`
+  e `CheckpointNetwork` (fiação Fabric/UI sem JUnit; só compilação/CI e leitura);
+  `CheckpointStore.readScreenshots(hashes, max)` chamado com o teto default no serviço mudaria
+  só a memória, não a saída (o teto em si é provado no `CheckpointStoreTest`).
+- **Não verificado**: nada do fluxo 4b-4b em jogo (P-10): checkbox/captura/recorte/upload em
+  chunks, mensagens, miniaturas (carregar/trocar página/timeline/cancelar), disconnect no meio
+  do upload, cliente/servidor em versões mistas, upload real em rede lenta; protocolo/serviço/
+  `RemoteUploadAssembler`/`RemoteScreenshot`/registry/store/textos têm JUnit; payload/telas/
+  fiação Fabric só compilação/CI e leitura.
+- **Fica**: P-10 e P-06/P-12/P-13/P-14/P-15 (testes manuais Prism/Crafty), P-18, P-16/P-17,
+  P-07. Produto da vez (anchor): nada.
 
 ### 2026-12-31 — Sessão 21 (checkpoint Fatia 4b-3: Rename/Delete remotos no servidor dedicado)
 

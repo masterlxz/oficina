@@ -284,4 +284,12 @@ public final class CheckpointText {
 		}
 		return "Checkpoint saved, but the screenshot could not be saved: " + message;
 	}
+
+	public static String screenshotFailed(String message) {
+		String text = message == null || message.isBlank() ? error(null) : cleanDisplay(message);
+		if (!text.endsWith(".")) {
+			text += ".";
+		}
+		return "Checkpoint saved, but the screenshot could not be saved: " + text;
+	}
 }

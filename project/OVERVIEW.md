@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-31 (Sessão 22)
+> Última atualização: 2026-12-31 (Sessão 22, 4b-4a e 4b-4b)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -19,7 +19,9 @@ Sessão 21 (Fatia 4b-3) saíram **Delete commits** (Main) e **Rename** (laterais
 executados na hora no servidor (refs/metadado, sem pendente/restart; protocolo v1 ganhou
 `RENAME`/`DELETE`). Na Sessão 22 (Fatia 4b-4a) o botão **Checkpoints** do menu de pausa só
 aparece para op, depois do handshake `CAPABILITY` (servidor responde `allowed` + `features`;
-timeout de 5 s vira modo legado); miniaturas/screenshot remotos ficam para a 4b-4b. Na Sessão
+timeout de 5 s vira modo legado). Na Sessão 22 (Fatia 4b-4b) o Save remoto ganhou screenshot
+opcional (preview 320×180 ≤ 256 KiB, miniatura 32×18 na lista remota via `THUMBNAILS`; falha de
+screenshot mantém o checkpoint e avisa). Na Sessão
 7 o módulo
 `performance` ganhou FerriteCore e BadOptimizations (licenças permissivas, sem dependências
 extras); a medição em jogo e os candidatos adiados ficam no P-11. A Sessão 8 criou o mod próprio
@@ -65,8 +67,9 @@ singleplayer) e o jogador reinicia o servidor. Na Sessão 21 saiu a Fatia 4b-3: 
 commits** na Main e **Rename** nas laterais remotas executam na hora no servidor (refs/
 metadado, sem pendente/restart; protocolo v1 ganhou RENAME/DELETE). Na Sessão 22 saiu a Fatia
 4b-4a: o botão **Checkpoints** do menu de pausa só aparece para op, depois do handshake
-`CAPABILITY` (servidor responde `allowed` + `features`; timeout de 5 s vira modo legado);
-miniaturas/screenshot remotos ficam para a 4b-4b.**
+`CAPABILITY` (servidor responde `allowed` + `features`; timeout de 5 s vira modo legado). Na
+Sessão 22 (Fatia 4b-4b) o Save remoto ganhou screenshot opcional (preview 320×180 ≤ 256 KiB) e a
+lista remota ganhou miniaturas 32×18 (`THUMBNAILS`).**
 
 ## O que é
 
@@ -118,8 +121,9 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
   Delete remotos executam na hora no servidor (metadado/refs, sem pendente/restart; protocolo
   v1 com kinds RENAME/DELETE); na Sessão 22 (Fatia 4b-4a) o botão **Checkpoints** só aparece
   para op depois do handshake `CAPABILITY` (não-op não vê o botão; timeout de 5 s vira modo
-  legado); miniaturas/screenshot remotos ficam para a 4b-4b. Falta exercitar no Prism/Crafty
-  (P-06/P-10).
+  legado); na Sessão 22 (Fatia 4b-4b) o Save remoto ganhou screenshot opcional (preview
+  320×180 ≤ 256 KiB) e a lista remota ganhou miniaturas 32×18 (`THUMBNAILS`). Falta exercitar
+  no Prism/Crafty (P-06/P-10).
 - **Mod próprio `simplebutbetter` (ADR 0005, ADR 0006):** `mods/simplebutbetter/`, Fabric
   26.4.1/Java 25; três botões 20x20 na coluna direita da tela de troca (`⇄` manual, modo
   `=`/`≤`/`*`, auto `▶`/`■`, tooltips literais em inglês, sem keybind/config/mensagens). Rerola
@@ -141,8 +145,9 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
   anterior). Na Sessão 21 (Fatia 4b-3) Delete commits e Rename remotos executam na hora no
   servidor (sem pendente/restart; alvo/hash/nome revalidados no servidor). Na Sessão 22 (Fatia
   4b-4a) o botão **Checkpoints** só aparece para op via handshake `CAPABILITY` (não-op não vê
-  o botão; timeout de 5 s vira modo legado). Miniaturas/screenshot remotos e o teste no Crafty
-  real ficam em aberto (P-10).
+  o botão; timeout de 5 s vira modo legado); na Sessão 22 (Fatia 4b-4b) o Save remoto ganhou
+  screenshot opcional (preview 320×180 ≤ 256 KiB) e a lista remota ganhou miniaturas 32×18. O
+  teste no Crafty real fica em aberto (P-10).
 
 ## Stack
 

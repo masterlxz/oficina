@@ -187,6 +187,17 @@ public final class CheckpointStore {
 	 * hiding the valid screenshots of the page.
 	 */
 	public ScreenshotBatch readScreenshots(List<String> fullHashes) {
+		return readScreenshots(fullHashes, MAX_SCREENSHOT_BYTES);
+	}
+
+	/**
+	 * Reads the PNG screenshots of several checkpoints, rejecting files above
+	 * maxFileBytes without loading the whole file into memory.
+	 */
+	public ScreenshotBatch readScreenshots(List<String> fullHashes, int maxFileBytes) {
+		if (maxFileBytes < 1 || maxFileBytes > MAX_SCREENSHOT_BYTES) {
+			throw new IllegalArgumentException("Invalid screenshot size limit.");
+		}
 		List<String> hashes = new ArrayList<>();
 		for (String fullHash : fullHashes) {
 			hashes.add(validateCommitHash(fullHash));
@@ -206,7 +217,7 @@ public final class CheckpointStore {
 			Map<String, Throwable> errors = new LinkedHashMap<>();
 			for (String hash : hashes) {
 				try {
-					byte[] bytes = readScreenshotFile(dir, hash);
+					byte[] bytes = readScreenshotFile(dir, hash, maxFileBytes);
 					if (bytes != null) {
 						screenshots.put(hash, bytes);
 					}
@@ -220,7 +231,7 @@ public final class CheckpointStore {
 		}
 	}
 
-	private static byte[] readScreenshotFile(Path dir, String hash) {
+	private static byte[] readScreenshotFile(Path dir, String hash, int maxFileBytes) {
 		Path file = dir.resolve(hash + ".png");
 		if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
 			return null;
@@ -231,8 +242,8 @@ public final class CheckpointStore {
 		}
 		byte[] bytes;
 		try (InputStream in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
-			bytes = in.readNBytes(MAX_SCREENSHOT_BYTES + 1);
-			if (bytes.length > MAX_SCREENSHOT_BYTES || in.read() != -1) {
+			bytes = in.readNBytes(maxFileBytes + 1);
+			if (bytes.length > maxFileBytes || in.read() != -1) {
 				throw new IllegalArgumentException("The checkpoint screenshot is too big.");
 			}
 		} catch (IOException e) {
@@ -249,7 +260,7 @@ public final class CheckpointStore {
 		return fullHash;
 	}
 
-	private static void validatePng(byte[] png) {
+	static void validatePng(byte[] png) {
 		if (png == null || png.length < PNG_SIGNATURE.length) {
 			throw new IllegalArgumentException("The checkpoint screenshot is not a valid PNG image.");
 		}
