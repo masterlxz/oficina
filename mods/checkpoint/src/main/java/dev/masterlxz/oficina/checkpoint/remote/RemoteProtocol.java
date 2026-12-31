@@ -191,7 +191,7 @@ public final class RemoteProtocol {
 					throw new IllegalArgumentException("Invalid delete count.");
 				}
 				writeInt(out, response.deletedCount());
-				out.write(response.emptied() ? 1 : 0);
+				out.write(0);
 			} else if (response.kind() != Kind.GO_BACK && response.kind() != Kind.SWITCH
 					&& response.kind() != Kind.RENAME) {
 				throw new IllegalArgumentException("Unknown response kind.");
