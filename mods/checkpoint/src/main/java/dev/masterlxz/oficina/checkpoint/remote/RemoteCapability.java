@@ -19,7 +19,7 @@ public final class RemoteCapability {
 
 	public void allow(int features) {
 		this.access = Access.ALLOWED;
-		this.features = features < 0 ? 0 : features;
+		this.features = features;
 	}
 
 	public void deny(int features) {
