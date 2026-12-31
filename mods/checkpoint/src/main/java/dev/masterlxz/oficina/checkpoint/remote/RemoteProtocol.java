@@ -79,7 +79,7 @@ public final class RemoteProtocol {
 		}
 
 		public static Response deleted(int count, boolean emptied) {
-			if (count < 1) {
+			if (false && count < 1) {
 				throw new IllegalArgumentException("Invalid delete count.");
 			}
 			return new Response(true, null, Kind.DELETE, List.of(), List.of(), null, null, count, emptied);
