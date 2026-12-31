@@ -922,7 +922,8 @@ public final class CheckpointStore {
 
 	private static String nextTimelineName(Map<String, String> metadata) {
 		int n = 1;
-		while (containsName(metadata, "Timeline " + n)) {
+		while (containsName(metadata, "Timeline " + n)
+				|| containsName(metadata, "Timeline " + (n + 1))) {
 			n++;
 		}
 		return "Timeline " + n;
