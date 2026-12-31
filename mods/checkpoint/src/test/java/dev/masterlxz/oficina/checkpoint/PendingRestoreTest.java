@@ -167,6 +167,54 @@ class PendingRestoreTest {
 	}
 
 	@Test
+	void writeAndReadRejectSymlinkedConfigDirectory() throws Exception {
+		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "symlink test is POSIX only");
+		Path realConfig = root.resolve("real-config");
+		Files.createDirectories(realConfig.resolve("checkpoint"));
+		Path serverDir = Files.createDirectories(root.resolve("server-symlink-config"));
+		Files.createSymbolicLink(serverDir.resolve("config"), realConfig);
+		Path file = PendingRestore.path(serverDir);
+
+		assertThrows(IllegalArgumentException.class, () -> PendingRestore.write(file, HASH));
+		assertFalse(Files.exists(realConfig.resolve("checkpoint").resolve("pending-restore.txt")));
+
+		Files.writeString(realConfig.resolve("checkpoint").resolve("pending-restore.txt"),
+				"version=1\nhash=" + HASH + "\n");
+		assertThrows(IllegalArgumentException.class, () -> PendingRestore.read(file));
+		assertThrows(IllegalArgumentException.class, () -> PendingRestore.delete(file));
+		assertTrue(Files.exists(realConfig.resolve("checkpoint").resolve("pending-restore.txt")));
+	}
+
+	@Test
+	void writeAndReadRejectSymlinkedCheckpointDirectory() throws Exception {
+		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "symlink test is POSIX only");
+		Path serverDir = Files.createDirectories(root.resolve("server-symlink-checkpoint"));
+		Path config = Files.createDirectories(serverDir.resolve("config"));
+		Path realCheckpoint = Files.createDirectories(root.resolve("real-checkpoint"));
+		Files.createSymbolicLink(config.resolve("checkpoint"), realCheckpoint);
+		Path file = PendingRestore.path(serverDir);
+
+		assertThrows(IllegalArgumentException.class, () -> PendingRestore.write(file, HASH));
+		assertFalse(Files.exists(realCheckpoint.resolve("pending-restore.txt")));
+
+		Files.writeString(realCheckpoint.resolve("pending-restore.txt"),
+				"version=1\nhash=" + HASH + "\n");
+		assertThrows(IllegalArgumentException.class, () -> PendingRestore.read(file));
+		assertThrows(IllegalArgumentException.class, () -> PendingRestore.delete(file));
+		assertTrue(Files.exists(realCheckpoint.resolve("pending-restore.txt")));
+	}
+
+	@Test
+	void writeRejectsNonDirectoryParentComponent() throws Exception {
+		Path serverDir = Files.createDirectories(root.resolve("server-file-config"));
+		Files.writeString(serverDir.resolve("config"), "not a directory");
+		Path file = PendingRestore.path(serverDir);
+
+		assertThrows(IllegalArgumentException.class, () -> PendingRestore.write(file, HASH));
+		assertFalse(Files.exists(serverDir.resolve("config").resolve("checkpoint")));
+	}
+
+	@Test
 	void readRejectsSymlinkDirectoryAndOversizedFile() throws Exception {
 		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "symlink test is POSIX only");
 		Path symlinkDir = root.resolve("symlink-server");

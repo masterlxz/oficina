@@ -176,7 +176,7 @@ class PendingRestoreApplierTest {
 			assumeFalse(Files.isWritable(directory), "root ignores directory permissions");
 			IOException error = assertThrows(IOException.class,
 					() -> PendingRestoreApplier.apply(worldDir, pendingFile));
-			assertTrue(error.getMessage().contains("Restore applied, but could not delete pending restore file"));
+			assertTrue(error.getMessage().contains("Restore applied, but could not delete pending action file"));
 			assertEquals("world", read(worldDir.resolve("level.dat")));
 			assertTrue(Files.exists(pendingFile));
 		} finally {
@@ -197,7 +197,7 @@ class PendingRestoreApplierTest {
 			assumeFalse(Files.isWritable(directory), "root ignores directory permissions");
 			IOException error = assertThrows(IOException.class,
 					() -> PendingRestoreApplier.apply(worldDir, pendingFile));
-			assertTrue(error.getMessage().contains("Switch applied, but could not delete pending restore file"));
+			assertTrue(error.getMessage().contains("Switch applied, but could not delete pending action file"));
 			assertEquals("later", read(worldDir.resolve("level.dat")));
 			assertTrue(Files.exists(pendingFile));
 		} finally {

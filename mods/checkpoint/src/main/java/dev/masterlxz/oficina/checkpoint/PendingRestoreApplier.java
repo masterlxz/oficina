@@ -27,7 +27,7 @@ public final class PendingRestoreApplier {
 			PendingRestore.delete(pendingFile);
 		} catch (IOException | RuntimeException e) {
 			String label = action.action() == PendingRestore.Action.SWITCH ? "Switch" : "Restore";
-			throw new IOException(label + " applied, but could not delete pending restore file "
+			throw new IOException(label + " applied, but could not delete pending action file "
 					+ pendingFile + ": " + e.getMessage(), e);
 		}
 		return Optional.of(new Applied(action, result));

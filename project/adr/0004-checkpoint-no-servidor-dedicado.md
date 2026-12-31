@@ -194,6 +194,14 @@ e não tem como rodar no servidor.
   dedicado, mudar o mundo exige um stop/restart gracioso, e o último pedido de op antes do stop
   vence o pendente. Rename/Delete remotos e miniaturas/screenshot remotos ainda não existem; a
   tela inicial continua listando só mundos locais.
+- O pendente só é aplicado numa parada graciosa (`SERVER_STOPPED`): crash/kill não aplica e deixa
+  o arquivo armado para a próxima parada graciosa (o start avisa no log). Um `SAVE` feito entre
+  o agendamento e o stop muda a Main e, com isso, a lateral preservada/criada e o
+  `alreadyAtTarget` do Go back são decididos no stop, não na confirmação. Se a ação for aplicada
+  mas o delete do pendente falhar, o arquivo fica: no stop seguinte um `switch` falha
+  (`Could not find timeline ...`, pois a lateral foi consumida) e um `restore` pode reaplicar o
+  alvo antigo, revertendo checkpoints salvos depois (preservando o topo atual como lateral); o
+  admin deve inspecionar o mundo e remover o arquivo antes de parar de novo.
 
 ## Não verificado
 
@@ -222,6 +230,11 @@ e não tem como rodar no servidor.
   protocolo/serviço/applier/pendente/textos têm JUnit. Não medidos: resposta perdida/timeout
   depois de o servidor gravar o pendente, dois ops sobrescrevendo o pendente, aplicar
   restore/switch em mundo grande no stop, e cliente/servidor em versões diferentes no jogo real.
+  Durabilidade sem `fsync` do temp/diretório (herdada do v1; queda de energia pode perder o
+  pendente), repo SHA-256 (o hash do pendente só aceita 40 hex), e as mensagens de
+  confirmação/resultado dizem "when it restarts"/"Restart the server to apply it." mesmo quando
+  a aplicação acontece em qualquer parada graciosa (não em crash/kill), decisão de texto do
+  dono registrada na Sessão 20.
   Também não medidos: timeout de 30 s do `LIST` contado do `begin` (e versão incompatível, que
   o servidor ignora e o cliente só descobre pelo timeout), botão Back no `SAVE` em andamento
   (o servidor pode terminar e commitar depois sem aviso; a tela volta à lista antiga sem

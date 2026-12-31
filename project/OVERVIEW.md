@@ -119,11 +119,15 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
   possível por construção). O jar é compilado pelo workflow `Pack`, vai pelo pack no Pages e
   também sai como artefato `simplebutbetter-jar`.
 - **Servidor dedicado (ADR 0004, ADR 0009):** `environment: "*"` no mesmo jar; os comandos
-  `/checkpoint` foram removidos na Fatia 1 do multiverso. `PendingRestore`/`CheckpointServer`
-  continuam no código (fora do mundo, `config/checkpoint/pending-restore.txt`, aplicado no
-  `SERVER_STOPPED` com mundo fechado/`session.lock` liberado e Restart do Crafty), sem caminho
-  de UI ainda; a tela remota/permissões e o teste no Crafty real ficam para a fatia do servidor
-  (P-10).
+  `/checkpoint` foram removidos na Fatia 1 do multiverso. No dedicado, a tela remota no menu de
+  pausa (4b-1) lista timelines/checkpoints e faz Save para op; Go back/Switch remotos (4b-2)
+  agendam restore/switch em `config/checkpoint/pending-restore.txt` (v2; v1 ainda lido),
+  aplicados no `SERVER_STOPPED` com mundo fechado/`session.lock` liberado como no singleplayer
+  (restore preserva o topo da Main como lateral; switch consome a lateral e preserva o topo
+  atual como lateral nova); o restart é do Crafty (pendente aplicado só em parada graciosa;
+  crash/kill deixa o pendente armado para a próxima parada graciosa; pedido novo sobrescreve o
+  anterior). Rename/Delete remotos, miniaturas/screenshot remotos e o teste no Crafty real
+  ficam em aberto (P-10).
 
 ## Stack
 

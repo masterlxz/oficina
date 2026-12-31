@@ -129,7 +129,7 @@ class CheckpointServerTest {
 		assertEquals(Optional.empty(), CheckpointServer.readPending(false, pendingFile));
 		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
 				() -> CheckpointServer.readPending(true, pendingFile));
-		assertEquals("Invalid pending restore file.", error.getMessage());
+		assertEquals("Invalid pending action file.", error.getMessage());
 	}
 
 	private static void write(Path path, String content) throws IOException {

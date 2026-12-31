@@ -15,9 +15,9 @@ import java.nio.file.Path;
 import java.util.Optional;
 
 /**
- * Server-side lifecycle hooks: pending restores are applied when the dedicated
- * server stops, after the world is closed and session.lock is released; the
- * next start then reads the restored files.
+ * Server-side lifecycle hooks: pending checkpoint actions are applied when the
+ * dedicated server stops, after the world is closed and session.lock is
+ * released; the next start then reads the files left by the action.
  */
 public final class CheckpointServer {
 	private CheckpointServer() {
@@ -66,11 +66,11 @@ public final class CheckpointServer {
 			Optional<PendingRestore> pending = readPending(dedicated, pendingFile);
 			if (pending.isPresent()) {
 				CheckpointMod.LOGGER.warn(
-						"Pending checkpoint action found at {}; it will be applied when this server stops",
+						"Pending checkpoint action found at {}; it will be applied when this server stops; if a previous stop reported the action applied but could not delete this file, inspect the world and remove the file",
 						pendingFile);
 			}
 		} catch (IOException | RuntimeException t) {
-			CheckpointMod.LOGGER.error("Could not check pending restore at {}: {}", pendingFile, t.getMessage(), t);
+			CheckpointMod.LOGGER.error("Could not check pending action at {}: {}", pendingFile, t.getMessage(), t);
 		}
 	}
 
@@ -89,11 +89,11 @@ public final class CheckpointServer {
 				if (applied.pending().action() == PendingRestore.Action.SWITCH) {
 					if (restored.savedTimelineName().isPresent()) {
 						CheckpointMod.LOGGER.info(
-								"Pending switch applied: world is at checkpoint \"{}\"; the previous Main was kept as \"{}\"; it will be loaded on the next start",
+								"Pending switch applied: world is at checkpoint \"{}\"; the previous Main was kept as \"{}\"; the world at this checkpoint will be loaded on the next start",
 								restored.target().message(), restored.savedTimelineName().get());
 					} else {
 						CheckpointMod.LOGGER.info(
-								"Pending switch applied: world is at checkpoint \"{}\"; it will be loaded on the next start",
+								"Pending switch applied: world is at checkpoint \"{}\"; the world at this checkpoint will be loaded on the next start",
 								restored.target().message());
 					}
 				} else if (restored.alreadyAtTarget()) {
@@ -105,9 +105,9 @@ public final class CheckpointServer {
 				}
 			}
 		} catch (IOException | RuntimeException t) {
-			CheckpointMod.LOGGER.error("Pending restore error: {}", t.getMessage(), t);
+			CheckpointMod.LOGGER.error("Pending checkpoint action error: {}", t.getMessage(), t);
 			CheckpointMod.LOGGER.error(
-					"If the pending restore file is still at {}, inspect the world and fix or remove it before the next stop",
+					"If the pending action file is still at {}, inspect the world and fix or remove it before the next stop",
 					pendingFile);
 		}
 	}

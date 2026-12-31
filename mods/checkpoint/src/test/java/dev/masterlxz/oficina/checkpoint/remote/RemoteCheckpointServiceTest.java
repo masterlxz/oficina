@@ -100,6 +100,7 @@ class RemoteCheckpointServiceTest {
 		CheckpointStore store = new CheckpointStore(worldDir);
 		String baseHash = store.listCheckpoints().get(0).hash();
 		write(worldDir.resolve("level.dat"), "unsaved");
+		PendingRestore.write(pendingFile, PendingRestore.restore(baseHash));
 
 		RemoteProtocol.Response goBack = RemoteProtocol.decodeResponse(RemoteCheckpointService.handleRequest(
 				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.GO_BACK, baseHash),
@@ -113,7 +114,7 @@ class RemoteCheckpointServiceTest {
 		assertEquals(RemoteCheckpointService.NEED_CHEATS, goBack.error());
 		assertFalse(switchTimeline.ok());
 		assertEquals(RemoteCheckpointService.NEED_CHEATS, switchTimeline.error());
-		assertFalse(Files.exists(pendingFile));
+		assertEquals(Optional.of(PendingRestore.restore(baseHash)), PendingRestore.read(pendingFile));
 		assertEquals("unsaved", read(worldDir.resolve("level.dat")));
 		assertEquals(List.of("Main", "Timeline 1"),
 				store.listTimelines().stream().map(Timeline::name).toList());

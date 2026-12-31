@@ -154,7 +154,7 @@ dedicado/instalação manual. Requer `git` instalado no `PATH` do Minecraft.
   aberto no singleplayer: o jogo salva e sai para o título, aplica a ação com o mundo fechado,
   reabre o mundo e mostra o resultado no chat ao entrar; se a aplicação falhar (o store faz
   rollback), a tela de erro no título oferece **Open world** e **Back to title**. O servidor
-  dedicado fica para a próxima fatia do ADR 0009.
+  dedicado usa o mesmo jar e tem a seção própria abaixo (ADR 0004).
 - **Timelines e excluir commits (núcleo):** `Main` é sempre a timeline atual; as laterais ficam
   em `.git/refs/checkpoint/timelines/tN` com nome editável em `.git/checkpoint-meta/timelines`.
   Trocar de timeline consome a lateral escolhida (vira `Main`) e guarda o topo anterior como
@@ -164,8 +164,8 @@ dedicado/instalação manual. Requer `git` instalado no `PATH` do Minecraft.
   checkpoint e de timeline com `§` ou caracteres Unicode de formatação (`Cf`) são recusados
   (assuntos de commits antigos nesses históricos são limpos na exibição) para evitar texto
   forjado na tela.
-- **Sem comandos:** `/checkpoint` foi removido (o servidor dedicado fica para uma fatia futura,
-  com tela remota; veja a seção abaixo).
+- **Sem comandos:** `/checkpoint` foi removido; o servidor dedicado usa a tela remota no menu de
+  pausa (veja a seção abaixo).
 - **O que é guardado:** a pasta `saves/<mundo>/` inteira, num repositório Git dentro dela
   (`saves/<mundo>/.git`). `session.lock` fica fora do histórico. O screenshot opcional fica em
   `.git/checkpoint-meta/screenshots/<hash>.png`, dentro do `.git` do mundo e fora dos commits
@@ -197,8 +197,13 @@ ou `Switch to "<nome>" scheduled. Restart the server to apply it.`. A ação é 
 o topo atual da Main como lateral; Switch consome a lateral escolhida e preserva o topo atual
 como lateral nova — e o próximo start lê o mundo trocado; reinicie pelo Crafty. Um pedido novo
 sobrescreve o pendente anterior (o último vence); falha no apply mantém o arquivo e registra a
-causa no log do servidor. Quem não é op vê `You need cheats to use Checkpoints.` no padrão de
-erro da tela. Rename/Delete remotos e miniaturas/screenshot remotos ficam para as próximas
+causa no log do servidor. A ação só roda numa parada graciosa (`SERVER_STOPPED`): crash/kill não
+aplica e deixa o pendente armado para a próxima parada graciosa (o start avisa no log; se a
+parada anterior aplicou mas não conseguiu apagar o arquivo, o admin deve inspecionar o mundo e
+remover `config/checkpoint/pending-restore.txt` antes de parar de novo). Um **Save checkpoint**
+feito depois do agendamento e antes do stop pode mudar a Main: a lateral preservada/criada e o
+`alreadyAtTarget` do Go back são decididos no stop, não na confirmação. Quem não é op vê `You
+need cheats to use Checkpoints.` no padrão de erro da tela. Rename/Delete remotos e miniaturas/screenshot remotos ficam para as próximas
 fatias. A instalação segue exigindo **Fabric 26.4.1 + Fabric API**, o jar em `mods/` e `git` no
 `PATH`.
 
