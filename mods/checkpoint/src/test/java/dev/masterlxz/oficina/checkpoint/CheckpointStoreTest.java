@@ -934,6 +934,40 @@ class CheckpointStoreTest {
 	}
 
 	@Test
+	void deleteCheckpointRemovesScreenshotTempFilesEvenForReachableCommits() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hashA = store.saveCheckpoint("A").orElseThrow();
+		write(worldDir.resolve("level.dat"), "second");
+		String hashB = store.saveCheckpoint("B").orElseThrow();
+		store.saveScreenshot(hashA, pngBytes("A"));
+		store.saveScreenshot(hashB, pngBytes("B"));
+		Path dir = screenshotFile(hashA).getParent();
+		Path tempA = dir.resolve(hashA + ".png.tmp");
+		Path tempB = dir.resolve(hashB + ".png.tmp");
+		Path orphanTemp = dir.resolve("d".repeat(40) + ".png.tmp");
+		Path notesTemp = dir.resolve("notes.png.tmp");
+		Path upperTemp = dir.resolve("A".repeat(40) + ".png.tmp");
+		Path directoryTemp = Files.createDirectory(dir.resolve("c".repeat(40) + ".png.tmp"));
+		Files.write(tempA, pngBytes("tmpA"));
+		Files.write(tempB, pngBytes("tmpB"));
+		Files.write(orphanTemp, pngBytes("orphan"));
+		write(notesTemp, "keep");
+		write(upperTemp, "keep");
+
+		assertEquals(1, store.deleteCheckpoint("B"));
+
+		assertTrue(Files.exists(screenshotFile(hashA)));
+		assertFalse(Files.exists(screenshotFile(hashB)));
+		assertFalse(Files.exists(tempA));
+		assertFalse(Files.exists(tempB));
+		assertFalse(Files.exists(orphanTemp));
+		assertTrue(Files.exists(notesTemp));
+		assertTrue(Files.exists(upperTemp));
+		assertTrue(Files.isDirectory(directoryTemp));
+	}
+
+	@Test
 	void deleteCheckpointKeepsScreenshotsReachableFromSideTimelines() throws Exception {
 		writeWorldFiles();
 		CheckpointStore store = new CheckpointStore(worldDir);
