@@ -217,7 +217,7 @@ public record PendingRestore(Action action, String target) {
 				&& lines[1].startsWith(HASH_PREFIX)) {
 			return Optional.of(restore(lines[1].substring(HASH_PREFIX.length())));
 		}
-		if (lines.length == 4 && lines[3].isEmpty() && HEADER_V2.equals(lines[0])
+		if (lines.length >= 4 && lines[3].isEmpty() && HEADER_V2.equals(lines[0])
 				&& lines[1].startsWith(ACTION_PREFIX)) {
 			Action action = Action.fromFileValue(lines[1].substring(ACTION_PREFIX.length()));
 			if (action == Action.RESTORE) {
