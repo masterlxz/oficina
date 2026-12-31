@@ -107,7 +107,7 @@ class _CdnRedirectHandler(urllib.request.HTTPRedirectHandler):
 _DOWNLOAD_OPENER = urllib.request.build_opener(_CdnRedirectHandler())
 
 
-_API_OPENER = urllib.request.build_opener(ApiRedirectHandler(MrpackError))
+_API_OPENER = urllib.request.build_opener(ApiRedirectHandler(Exception))
 
 
 def _require(data: dict, key: str, where: str) -> str:
