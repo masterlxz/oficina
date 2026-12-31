@@ -285,6 +285,40 @@ fabric = "0.20.1"
         self.assertIn("teto", str(ctx.exception))
         self.assertEqual(2, len(downloaded))
 
+    def test_sha256_total_cap_with_real_downloader(self) -> None:
+        content = b"sha-content"
+        sha = hashlib.sha256(content).hexdigest()
+        toml = self.site_root / "v" / MC / "padrao" / "mods" / "sodium.pw.toml"
+        toml.write_text(
+            toml.read_text(encoding="utf-8")
+            .replace('hash-format = "sha512"', 'hash-format = "sha256"')
+            .replace(DIGEST, sha),
+            encoding="utf-8",
+        )
+        self.files["v1"]["files"] = [
+            {
+                "filename": "other.jar",
+                "url": "https://cdn.modrinth.com/data/sodium/versions/v1/other.jar",
+                "hashes": {"sha1": "a" * 40, "sha512": DIGEST},
+                "size": 5,
+            },
+            {
+                "filename": "sodium.jar",
+                "url": "https://cdn.modrinth.com/data/sodium/versions/v1/sodium.jar",
+                "hashes": {"sha1": "a" * 40, "sha512": DIGEST},
+                "size": len(content),
+            },
+        ]
+        self.assertTrue(hasattr(mrpack, "_is_cdn_url"))
+        opener = FakeOpener(
+            FakeResponse(b"12345", "https://cdn.modrinth.com/data/sodium/versions/v1/other.jar")
+        )
+        with mock.patch.object(mrpack, "MAX_TOTAL_DOWNLOAD_BYTES", 8):
+            with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", opener):
+                with self.assertRaises(mrpack.MrpackError) as ctx:
+                    self.build()
+        self.assertIn("teto total", str(ctx.exception))
+
     def test_main_writes_mrpack_and_reports_errors(self) -> None:
         repo = self.root / "repo"
         write(repo / "site" / "config.toml", f'default_version = "{MC}"\ndefault_profile = "padrao"\n')
@@ -406,7 +440,7 @@ class MrpackDownloadTest(unittest.TestCase):
 
     def test_download_bytes_returns_bytes_within_limit(self) -> None:
         self.assertTrue(hasattr(mrpack, "_DOWNLOAD_OPENER"))
-        opener = FakeOpener(FakeResponse(b"12345", self.CDN_URL))
+        opener = FakeOpener(FakeResponse(b"1234", self.CDN_URL))
         with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", opener):
             self.assertEqual(b"1234", mrpack._download_bytes(self.CDN_URL, max_bytes=4))
 
