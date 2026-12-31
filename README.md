@@ -7,6 +7,10 @@ GitHub Pages e sincronizado automaticamente pelo **Prism Launcher** antes de cad
 > `https://masterlxz.github.io/oficina/v/26.4.1/padrao/pack.toml` (deploy verificado em
 > 2026-12-29; primeiro uso no Prism ainda não verificado, P-01).
 
+A página oficial fica em <https://masterlxz.github.io/oficina/> e é gerada no CI por
+`tools/site.py` a partir do pack composto (`_site`), a cada publicação na `main`; o perfil/versão
+padrão do topo vêm de `site/config.toml` (`default_version`/`default_profile`).
+
 O repositório guarda só o nosso conteúdo (listas de mods, configs e, quando houver, texturas).
 Mods, resource packs e shader packs de terceiros não são copiados para cá: cada `.pw.toml`
 referencia o arquivo oficial no Modrinth com URL e hash. Os mods próprios (`checkpoint` e

@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-31 (Sessão 25, P-07 .png.tmp)
+> Última atualização: 2026-12-31 (Sessão 26, site oficial no Pages)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -74,7 +74,9 @@ passaram a usar uma chave única `toLowerCase(Locale.ROOT)` em busca, duplicidad
 consulta, auto-nome e Rename remoto, com a reserva de `Main` mais estrita (ADR 0009). Na
 Sessão 24 (P-07, fatia de limpeza) excluir commits passou a apagar os PNGs de screenshots de
 hashes que não sobraram em nenhuma timeline (`rev-list --all`); na Sessão 25 (PR #359) excluir
-commits também apaga os temporários `.png.tmp` deixados por crash, mesmo com hash vivo.**
+commits também apaga os temporários `.png.tmp` deixados por crash, mesmo com hash vivo. Na
+Sessão 26 saiu o site oficial no Pages (`tools/site.py` + `site/`, gerado no CI a partir do
+`_site` composto, determinístico; ADR 0010).**
 
 ## O que é
 

@@ -2,6 +2,82 @@
 
 > Mais recente no topo.
 
+### 2026-12-31 — Sessão 26 (site oficial da oficina no GitHub Pages — PR 1 de 3)
+
+- **Pedido**: o dono pediu uma página bonita/simples com tudo (modpack, mods individuais, resource
+  packs/shader packs, fácil de baixar, sempre atualizada), o modpack + os 2 mods próprios no
+  Modrinth via GitHub Action com `MODRINTH_TOKEN`, e telas in-game mais bonitas. Respondeu às
+  perguntas: páginas = telas in-game dos mods; Modrinth = modpack + `checkpoint` +
+  `simplebutbetter`; publicação por Action; aprovou o plano de 3 PRs (site → Modrinth → UI) com a
+  opção A desta fatia. O `arquiteto` leu o desenho e cortou duas coisas: site em módulo separado
+  do `compose.py` e publicação em job do `pack.yml` (não workflow separado).
+- **Decisão (ADR 0010)**: `tools/site.py` (Python stdlib) lê o `_site` já composto
+  (`v/<mc>/<perfil>/`: `pack.toml`, `.pw.toml`, jars) e o repo só para agrupar módulos/perfis e
+  ler `mods/<id>/src/main/resources/fabric.mod.json`; assets/config em `site/`
+  (`config.toml`, `style.css`, `logo.svg`); `site/config.toml` define `base_url`, `repo_url`,
+  `default_version`, `default_profile` (obrigatórios; perfil/versão do topo/comando é o
+  configurado, não o último lexicográfico). Gera `index.html` + `assets/` na raiz do `_site` sem
+  tocar em `/v/...`; links relativos (Pages é projeto), `html.escape(quote=True)` em texto e
+  atributos, escape único de URL/comando, sem JS/CDN/fonte externa; `mod-id` do Modrinth validado
+  (`[A-Za-z0-9_-]+`); ids de módulo validados (`^[a-z][a-z0-9-]*$`, sem duplicata); jar próprio
+  casado pelo id mais longo; origens por perfil (core + módulos do perfil, como o compose);
+  symlink rejeitado em config/assets/site/_site/v/versões/perfis/pastas de metadados/mods/jars;
+  `OSError` vira `SiteError`; determinístico (ordenação fixa, sem relógio).
+- **Feito**: `tools/site.py`; `site/config.toml`, `site/style.css`, `site/logo.svg`;
+  `tools/tests/test_site.py` (15 testes: render/links relativos, determinismo entre
+  `PYTHONHASHSEED` 1 e 2, escape de texto/atributo/duplo escape, default com 2 versões/perfis e
+  default ausente, jar por id mais longo, origens por perfil, entradas inválidas — ghost
+  `.pw.toml`, jar desconhecido, minecraft divergente, `mod-id` inválido, `fabric.mod.json`
+  lista, módulo inválido —, sem JS/CSS externo, symlink em asset e em `fabric.mod.json`);
+  `.github/workflows/pack.yml` chama `site.py` depois de cada `build-all` e antes do
+  `diff -ru _site _site2`; `README.md`, `project/SPEC.md`, ADR 0010, `INDEX.md`, `OVERVIEW.md`,
+  `PENDING.md` (P-19), esta entrada; PR #368.
+- **Testes/CI**: esqueleto `eb36bc8` falhou por conflito de import (`import site` pegava o módulo
+  da stdlib) e `e26cccd`/`53002555856` falhou com 5 falhas + 1 erro (fixture errado); rodada
+  vermelha válida em `b1a68ba`: `Pack` 53002900056 com 122 testes e 6 falhas por asserção (os 6
+  testes originais de `test_site.py`). Implementação `a414856` verde (`Pack` 53003423359, `CI
+  Private Files` 53003423376, 122 testes). Delta `ffcd819` verde em `972f177` após corrigir
+  ordem do teste novo (`ffcd819` teve `Pack` 53004769599 com 2 falhas por defeito do teste,
+  corrigido em `972f177`; `Pack` 53005122593, `CI Private Files` 53005122588, 131 testes).
+  Delta 2 `702dee6` verde (`Pack` 53006132877, `CI Private Files` 53006132930, 131 testes). Docs
+  `7011499` verdes (`Pack` 53006799762, `CI Private Files` 53006799776). Os testes novos dos
+  deltas foram adicionados depois da rodada vermelha original (cobertura adicional; prova nas
+  mutações).
+- **Revisões**: `adversarial-reviewer` e `security-auditor` em 3 rodadas (inicial
+  `e878f87..a414856`, delta `a414856..972f177`, delta 2 `972f177..702dee6`), relatórios literais
+  em `/tmp/opencode/oficina-site/relatorio-{adversarial,security}.md`, `-delta.md` e
+  `-delta2.md`. Sem críticos. Aplicados: default explícito + erro se ausente; jar por id mais
+  longo; origens por perfil e módulo `core` separado; escape único de URL/comando e teste dentro
+  do bloco `<pre>`; `mod-id` com regex; `fabric.mod.json` objeto/erros em `SiteError`; symlink
+  rejeitado nos destinos e nas entradas do `_site`/repo (raízes, `fabric.mod.json`, versões,
+  perfis, pastas de metadados/mods/jars); `OSError` → `SiteError`; `modules` do perfil validado
+  (regex/duplicata/ausente); mensagem de `.pw.toml` sem origem; `h3` nos módulos, skip link com
+  `tabindex=-1`, rótulo de download com mc/perfil, remoção de dead code; testes de default
+  distinguindo versão, comando isolado, sem JS/CSS externo + logo, `PYTHONHASHSEED`, symlink.
+  Ficou como limite conhecido (baixo, registrado em P-19): symlink em componentes intermediários
+  de `mods/<id>/src/...` e `versions/<mc>/...` (o compose recusa no fluxo do CI); teste do logo
+  SVG não usa parser XML.
+- **Mutações**: 8 PRs rascunho #369–#376 (`mut/site-m01`..`m08`, base `7011499`), gerados por
+  `/tmp/opencode/oficina-site/patches/` (previsão `previsao.txt`), todos fechados por
+  `fechar-mutacoes.sh`; nenhum sobrevivente, 131 testes e queda no `Pack` (`CI Private Files`
+  passou em todos): `m01` (`_esc` sem `quote=True`) `test_site_escapes_attributes_and_does_not_double_escape_command`;
+  `m02` (ignora `default_version` e casa só perfil)
+  `test_site_uses_configured_default_profile_and_version` e
+  `test_site_rejects_missing_default_profile`; `m03` (jar por id mais curto, erro no teste)
+  `test_site_matches_own_jars_by_longest_mod_id`; `m04` (sem checagem minecraft×pasta)
+  `test_site_rejects_invalid_inputs_with_clear_errors`; `m05` (sem regex de `mod-id`) o mesmo;
+  `m06` (duplo escape do comando) `test_site_escapes_attributes_and_does_not_double_escape_command`;
+  `m07` (sem checar symlink de asset) `test_site_rejects_symlinked_assets`; `m08` (nome do item
+  sem escape) `test_site_escapes_names_and_descriptions`. Não mutados: ramos de OSError/symlink
+  sem teste dedicado, validação de módulo (só id inválido testado).
+- **Não verificado**: nada em navegador real/Pages ao vivo (P-19: layout desktop/estreito,
+  contraste, foco, links relativos em `/oficina/`, cópia do comando; o deploy só ocorre na
+  `main`); Modrinth (PR 2) e telas in-game (PR 3) ainda não implementados; determinismo do
+  `.mrpack`/regras de upload a medir na etapa 0 do PR 2.
+- **Fica**: PR 2 (Modrinth: `.mrpack` + job `publish` com `MODRINTH_TOKEN` + site links), PR 3
+  (UI in-game), P-19, P-07 (medição/gc/lock), testes manuais Prism/Crafty, P-16/P-17. Produto da
+  vez (anchor): nada.
+
 ### 2026-12-31 — Sessão 25 (P-07: limpeza de `.png.tmp` de screenshots deixados por crash)
 
 - **Pedido**: depois da Sessão 24, o dono disse "pode seguir nessa"; recomendei limpar os

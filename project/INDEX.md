@@ -73,3 +73,8 @@
   Pages como `mods/<id>-<versao>.jar` (arquivo solto, sem `.pw.toml`; workflow `Pack` absorve o
   `Mod`), validados por id/versão/nome e só na versão cujo `minecraft_version` casa; primeiro
   sync real no Prism em P-15.
+- ADR 0010: site oficial estático no Pages gerado por `tools/site.py` (stdlib) a partir do
+  `_site` composto, assets/config em `site/`, chamado no `pack.yml` antes do `diff -ru` de
+  determinismo; publicação no Modrinth (modpack + `checkpoint` + `simplebutbetter`) projetada
+  para a fatia seguinte via job no `pack.yml` com `MODRINTH_TOKEN` em environment restrito à
+  `main`; UI in-game restilizada na fatia seguinte.

@@ -1,0 +1,4 @@
+base_url = "https://masterlxz.github.io/oficina/"
+repo_url = "https://github.com/masterlxz/oficina"
+default_version = "26.4.1"
+default_profile = "padrao"

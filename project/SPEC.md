@@ -27,7 +27,9 @@ abertura; pedidos de mudança são feitos pelo chat e viram edições no reposit
    O CI testa `core` sozinho, `core` + cada módulo e cada perfil, e verifica determinismo.
 7. CI/Pages: workflow de teste sem permissão de escrita; deploy em job separado (`pages: write`,
    `id-token: write`), só na `main`; actions e fonte do packwiz fixadas; `guard` obrigatório pela
-   ruleset.
+   ruleset. O Pages publica o pack em `/v/<mc>/<perfil>/` e o site estático gerado por
+   `tools/site.py` a partir desse pack composto (assets/config em `site/`, determinístico,
+   chamado duas vezes antes do `diff -ru _site _site2`).
 8. Mods próprios em Java vivem em `mods/<id>/` no mesmo repositório (ADR 0002, ADR 0003,
    ADR 0004, ADR 0005, ADR 0008, ADR 0009). O primeiro é `mods/checkpoint/` (Fabric 26.4.1,
    Java 25), interface em inglês e linha do tempo vertical, testado e compilado pelo workflow
