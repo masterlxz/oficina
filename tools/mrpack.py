@@ -23,20 +23,20 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+from modrinth_url import API_BASE, ApiRedirectHandler, is_api_url
+
 KIND_DIRS = ("mods", "resourcepacks", "shaderpacks")
 KIND_EXT = {"mods": ".jar", "resourcepacks": ".zip", "shaderpacks": ".zip"}
 MAX_DOWNLOAD_BYTES = 64 * 1024 * 1024
 MAX_TOTAL_DOWNLOAD_BYTES = 64 * 1024 * 1024
 MAX_API_BYTES = 4 * 1024 * 1024  # teto da resposta JSON da API; mesmo valor em modrinth_publish.py
 CDN_HOST = "cdn.modrinth.com"
-API_HOST = "api.modrinth.com"
 WINDOWS_RESERVED_NAMES = frozenset(
     ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"]
     + [f"COM{i}" for i in range(1, 10)]
     + [f"LPT{i}" for i in range(1, 10)]
 )
 ZIP_DATE = (1980, 1, 1, 0, 0, 0)
-API_BASE = "https://api.modrinth.com/v2"
 USER_AGENT = "masterlxz-oficina-mrpack/1.0"
 NAME_RE = re.compile(r"^[A-Za-z0-9._+-]+$")
 
@@ -107,34 +107,7 @@ class _CdnRedirectHandler(urllib.request.HTTPRedirectHandler):
 _DOWNLOAD_OPENER = urllib.request.build_opener(_CdnRedirectHandler())
 
 
-# Mesma checagem existe em modrinth_publish.py; manter as duas em sincronia.
-def _is_api_url(url: str) -> bool:
-    if not isinstance(url, str):
-        return False
-    try:
-        parts = urllib.parse.urlsplit(url)
-        port = parts.port
-    except ValueError:
-        return False
-    return (
-        parts.scheme == "https"
-        and parts.hostname == API_HOST
-        and parts.username is None
-        and parts.password is None
-        and port in (None, 443)
-        and parts.path.startswith("/")
-    )
-
-
-class _ApiRedirectHandler(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        target = urllib.parse.urljoin(req.full_url, newurl)
-        if not _is_api_url(target):
-            raise MrpackError(f"redirect para fora da API do Modrinth: {target!r}")
-        return super().redirect_request(req, fp, code, msg, headers, target)
-
-
-_API_OPENER = urllib.request.build_opener(_ApiRedirectHandler())
+_API_OPENER = urllib.request.build_opener(ApiRedirectHandler(MrpackError))
 
 
 def _require(data: dict, key: str, where: str) -> str:
@@ -175,11 +148,13 @@ def _fetch_version(version_id: str) -> dict:
     if not NAME_RE.fullmatch(version_id):
         raise MrpackError(f"version id inválido do Modrinth: {version_id!r}")
     url = f"{API_BASE}/version/{version_id}"
+    if not is_api_url(url):
+        raise MrpackError(f"URL fora da API do Modrinth: {url!r}")
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
         with _API_OPENER.open(request, timeout=30) as response:
             final_url = response.geturl()
-            if not _is_api_url(final_url):
+            if not is_api_url(final_url):
                 raise MrpackError(f"resposta da API redirecionada para fora do Modrinth: {final_url!r}")
             data = response.read(MAX_API_BYTES + 1)
         if len(data) > MAX_API_BYTES:
