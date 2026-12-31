@@ -60,8 +60,9 @@ comandos `/checkpoint`.
   `main` para o pai dele, removendo ele e todos os mais novos (truncar). Excluir o primeiro
   commit esvazia a timeline (`main` fica sem commits e o próximo Save cria a raiz; lateral
   escolhida vira `Main` vazia). Arquivos do mundo no disco não mudam; objetos git só saem do
-  disco com `gc` (P-07). Excluir também não pega `session.lock` (só move ref, serializado pelo
-  lock por mundo no processo); restore/troca continuam exigindo o mundo fechado.
+  disco com `gc` (P-07). Excluir também não pega `session.lock` (só mexe em refs e apaga PNGs
+  órfãos, serializado pelo lock por mundo no processo); restore/troca continuam exigindo o
+  mundo fechado.
 - **Sem comandos:** `CheckpointCommand`, `CheckpointAccess` e seus testes foram removidos;
   `/checkpoint` não é registrado. `PendingRestore`/`CheckpointServer` permanecem no código para
   a fatia do servidor dedicado (comandos não voltam; a tela remota virá depois).
@@ -140,8 +141,9 @@ comandos `/checkpoint`.
   checkpoint, o checkpoint **continua salvo** e a mensagem é `Checkpoint saved, but the
   screenshot could not be saved: <erro>.`. Excluir commits apaga os PNGs de hashes que não
   ficaram alcançáveis por nenhuma ref (`rev-list --all`: Main e laterais; P-07, fatia de
-  limpeza); só arquivo regular `<40|64 hex>.png` é apagado, `checkpoint-meta`/`screenshots`
-  não-normais são ignorados (não seguidos) e falha de limpeza só loga, sem desfazer o delete.
+  limpeza); só arquivo regular `<40|64 hex>.png` é apagado, `screenshots` não-normal é
+  ignorado pela limpeza (não seguido), `checkpoint-meta` não-normal já é recusado antes pelo
+  validate, e falha de limpeza só loga, sem desfazer o delete.
 - **Miniatura na timeline:** o cartão que tem screenshot mostra um PNG 32×18 à direita
   (`TimelineLayout.thumbnailX/thumbnailY`, texto com `textMaxWidth` menor) e o cartão sem
   screenshot fica igual. O cliente lê, decodifica (`NativeImage.read`) e faz o crop central
@@ -252,7 +254,8 @@ comandos `/checkpoint`.
   da linha/ref órfã; não há perda de commits.
 - Reset/troca descartam mudanças não salvas e arquivos não rastreados (sem backup automático),
   inclusive no rollback de uma falha; a confirmação na UI avisa.
-- Excluir commits não libera espaço em disco até `git gc`; P-07 continua valendo.
+- Os objetos git excluídos não liberam espaço em disco até `git gc` (os PNGs órfãos saem na
+  exclusão; P-07 continua valendo para gc/lock/tamanho).
 - Testes JUnit com git real cobrem o store (fork, troca, renomear, excluir, rollback, metadata
   corrompida/symlink; na Fatia 2 também `listCheckpoints` de lateral/Main/desconhecida); layout,
   cores, textos e `TimelineUiState` têm JUnit puro; a tela Minecraft em si e o uso no Prism
