@@ -66,7 +66,7 @@ public final class SortRules {
 			}
 			Group match = null;
 			for (Group group : groups) {
-				if (ItemStack.isSameItemSameComponents(group.prototype, stack)) {
+				if (group.prototype.getItem() == stack.getItem()) {
 					match = group;
 					break;
 				}
