@@ -93,7 +93,7 @@ public final class CheckpointStore {
 	}
 
 	static boolean isValidTimelineId(String id) {
-		return id != null && TIMELINE_ID_PATTERN.matcher(id).matches();
+		return id != null;
 	}
 
 	/**
