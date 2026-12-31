@@ -20,7 +20,7 @@ public final class SortRules {
 	/** Grid geometry of a supported vanilla storage container. */
 	public record ContainerScope(int slots, int columns, int rows) {
 		public ContainerScope {
-			if (slots < 1 || columns < 1 || rows < 1 || (long) columns * rows != slots) {
+			if (slots < 1 || columns < 1 || rows < 1 || columns * rows > slots) {
 				throw new IllegalArgumentException(
 						"Invalid container scope: " + slots + " slots for " + columns + "x" + rows);
 			}
