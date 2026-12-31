@@ -126,7 +126,7 @@ class ModrinthApi:
                 final_url = response.geturl()
                 if not _is_api_url(final_url):
                     raise PublishError(f"redirect para fora da API do Modrinth: {final_url!r}")
-                data = response.read(MAX_API_BYTES + 1)
+                data = response.read()
                 if len(data) > MAX_API_BYTES:
                     raise PublishError(f"resposta do Modrinth excede o teto de {MAX_API_BYTES} bytes")
                 return response.status, data
