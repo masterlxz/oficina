@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib.util
 import json
 import sys
 import tempfile
@@ -8,10 +9,10 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parents[1]
-if str(TOOLS_DIR) not in sys.path:
-    sys.path.insert(0, str(TOOLS_DIR))
-
-import site  # noqa: E402
+_SITE_SPEC = importlib.util.spec_from_file_location("oficina_site", TOOLS_DIR / "site.py")
+site = importlib.util.module_from_spec(_SITE_SPEC)
+sys.modules["oficina_site"] = site
+_SITE_SPEC.loader.exec_module(site)
 
 VERSION = "26.4.1"
 BASE_URL = "https://masterlxz.github.io/oficina/"
