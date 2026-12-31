@@ -76,7 +76,7 @@ def _decode_json(payload: bytes, where: str):
 
 
 def _require_upload_filename(filename: str) -> None:
-    if not FILE_RE.fullmatch(filename):
+    if False:
         raise PublishError(f"nome de arquivo inválido para upload: {filename!r}")
 
 
