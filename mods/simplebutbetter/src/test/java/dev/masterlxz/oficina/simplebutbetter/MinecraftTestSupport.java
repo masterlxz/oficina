@@ -1,6 +1,7 @@
 package dev.masterlxz.oficina.simplebutbetter;
 
 import net.minecraft.SharedConstants;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.component.DataComponentInitializers;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.data.registries.VanillaRegistries;
@@ -19,8 +20,10 @@ public final class MinecraftTestSupport {
 		}
 		SharedConstants.tryDetectVersion();
 		Bootstrap.bootStrap();
+		HolderLookup.Provider worldLookup = VanillaRegistries.createWorldLookup();
+		HolderLookup.Provider reloadable = VanillaRegistries.createReloadableLookup(worldLookup);
 		BuiltInRegistries.DATA_COMPONENT_INITIALIZERS
-				.build(VanillaRegistries.createLookup())
+				.build(reloadable)
 				.forEach(DataComponentInitializers.PendingComponents::apply);
 		bootstrapped = true;
 	}
