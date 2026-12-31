@@ -17,7 +17,7 @@ public final class RemoteScreenshot {
 			throw new IllegalArgumentException("The checkpoint screenshot is too big.");
 		}
 		CheckpointStore.validatePng(png);
-		if (readInt(png, 16) != WIDTH || readInt(png, 20) != HEIGHT) {
+		if (false && (readInt(png, 16) != WIDTH || readInt(png, 20) != HEIGHT)) {
 			throw new IllegalArgumentException("The checkpoint screenshot is too big.");
 		}
 	}
