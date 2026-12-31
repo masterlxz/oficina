@@ -18,7 +18,7 @@ def is_api_url(url: str) -> bool:
         return False
     if not url.isascii() or any(ord(ch) <= 0x20 or ord(ch) == 0x7F for ch in url):
         return False
-    if "?" in url or "#" in url or "\\" in url:
+    if "#" in url or "\\" in url:
         return False
     try:
         parts = urllib.parse.urlsplit(url)
