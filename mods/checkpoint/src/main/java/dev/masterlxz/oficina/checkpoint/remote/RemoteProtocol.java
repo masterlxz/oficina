@@ -23,7 +23,9 @@ public final class RemoteProtocol {
 
 	public enum Kind {
 		LIST((byte) 1),
-		SAVE((byte) 2);
+		SAVE((byte) 2),
+		GO_BACK((byte) 3),
+		SWITCH((byte) 4);
 
 		private final byte id;
 
@@ -61,6 +63,13 @@ public final class RemoteProtocol {
 
 		public static Response save(String saveHash) {
 			return new Response(true, null, Kind.SAVE, List.of(), List.of(), null, saveHash);
+		}
+
+		public static Response scheduled(Kind kind) {
+			if (kind != Kind.GO_BACK && kind != Kind.SWITCH) {
+				throw new IllegalArgumentException("Not a scheduled action kind.");
+			}
+			return new Response(true, null, kind, List.of(), List.of(), null, null);
 		}
 	}
 
@@ -148,7 +157,7 @@ public final class RemoteProtocol {
 				}
 			} else if (response.kind() == Kind.SAVE) {
 				writeString(out, response.saveHash() == null ? "" : response.saveHash(), MAX_STRING_BYTES);
-			} else {
+			} else if (response.kind() != Kind.GO_BACK && response.kind() != Kind.SWITCH) {
 				throw new IllegalArgumentException("Unknown response kind.");
 			}
 		}
@@ -216,6 +225,10 @@ public final class RemoteProtocol {
 			}
 			in.requireEnd();
 			return new Response(true, null, Kind.SAVE, List.of(), List.of(), null, saveHash);
+		}
+		if (kind == Kind.GO_BACK || kind == Kind.SWITCH) {
+			in.requireEnd();
+			return new Response(true, null, kind, List.of(), List.of(), null, null);
 		}
 		throw new IllegalArgumentException("Unknown response kind.");
 	}

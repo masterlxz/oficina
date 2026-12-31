@@ -92,6 +92,10 @@ public final class CheckpointStore {
 		this.lock = WORLD_LOCKS.computeIfAbsent(this.worldDir, ignored -> new ReentrantLock());
 	}
 
+	static boolean isValidTimelineId(String id) {
+		return id != null && TIMELINE_ID_PATTERN.matcher(id).matches();
+	}
+
 	/**
 	 * Saves a checkpoint of the world with the given name. The first time, it
 	 * creates the repository inside the world folder. Returns the commit hash,

@@ -15,9 +15,9 @@ import java.nio.file.Path;
 import java.util.Optional;
 
 /**
- * Server-side lifecycle hooks: pending restores are applied when the dedicated
- * server stops, after the world is closed and session.lock is released; the
- * next start then reads the restored files.
+ * Server-side lifecycle hooks: pending checkpoint actions are applied when the
+ * dedicated server stops, after the world is closed and session.lock is
+ * released; the next start then reads the files left by the action.
  */
 public final class CheckpointServer {
 	private CheckpointServer() {
@@ -40,6 +40,7 @@ public final class CheckpointServer {
 		try {
 			response = RemoteCheckpointService.handleRequest(payload.data(), true, allowed,
 					server.getWorldPath(LevelResource.ROOT),
+					PendingRestore.path(server.getServerDirectory()),
 					() -> server.saveEverything(false, true, true));
 		} catch (Throwable t) {
 			CheckpointMod.LOGGER.error("Remote checkpoint request failed", t);
@@ -65,11 +66,11 @@ public final class CheckpointServer {
 			Optional<PendingRestore> pending = readPending(dedicated, pendingFile);
 			if (pending.isPresent()) {
 				CheckpointMod.LOGGER.warn(
-						"Pending checkpoint restore found at {}; it will be applied when this server stops",
+						"Pending checkpoint action found at {}; it will be applied when this server stops; if a previous stop reported the action applied but could not delete this file, inspect the world and remove the file",
 						pendingFile);
 			}
 		} catch (IOException | RuntimeException t) {
-			CheckpointMod.LOGGER.error("Could not check pending restore at {}: {}", pendingFile, t.getMessage(), t);
+			CheckpointMod.LOGGER.error("Could not check pending action at {}: {}", pendingFile, t.getMessage(), t);
 		}
 	}
 
@@ -81,10 +82,21 @@ public final class CheckpointServer {
 		Path pendingFile = PendingRestore.path(server.getServerDirectory());
 		Path worldDir = server.getWorldPath(LevelResource.ROOT);
 		try {
-			Optional<RestoreResult> result = applyPending(dedicated, worldDir, pendingFile);
+			Optional<PendingRestoreApplier.Applied> result = applyPending(dedicated, worldDir, pendingFile);
 			if (result.isPresent()) {
-				RestoreResult restored = result.get();
-				if (restored.alreadyAtTarget()) {
+				PendingRestoreApplier.Applied applied = result.get();
+				RestoreResult restored = applied.result();
+				if (applied.pending().action() == PendingRestore.Action.SWITCH) {
+					if (restored.savedTimelineName().isPresent()) {
+						CheckpointMod.LOGGER.info(
+								"Pending switch applied: world is at checkpoint \"{}\"; the previous Main was kept as \"{}\"; the world at this checkpoint will be loaded on the next start",
+								restored.target().message(), restored.savedTimelineName().get());
+					} else {
+						CheckpointMod.LOGGER.info(
+								"Pending switch applied: world is at checkpoint \"{}\"; the world at this checkpoint will be loaded on the next start",
+								restored.target().message());
+					}
+				} else if (restored.alreadyAtTarget()) {
 					CheckpointMod.LOGGER.info("Pending restore: world is at checkpoint \"{}\"",
 							restored.target().message());
 				} else {
@@ -93,9 +105,9 @@ public final class CheckpointServer {
 				}
 			}
 		} catch (IOException | RuntimeException t) {
-			CheckpointMod.LOGGER.error("Pending restore error: {}", t.getMessage(), t);
+			CheckpointMod.LOGGER.error("Pending checkpoint action error: {}", t.getMessage(), t);
 			CheckpointMod.LOGGER.error(
-					"If the pending restore file is still at {}, inspect the world and fix or remove it before the next stop",
+					"If the pending action file is still at {}, inspect the world and fix or remove it before the next stop",
 					pendingFile);
 		}
 	}
@@ -107,7 +119,7 @@ public final class CheckpointServer {
 		return PendingRestore.read(pendingFile);
 	}
 
-	static Optional<RestoreResult> applyPending(boolean dedicatedServer, Path worldDir, Path pendingFile) throws IOException {
+	static Optional<PendingRestoreApplier.Applied> applyPending(boolean dedicatedServer, Path worldDir, Path pendingFile) throws IOException {
 		if (!dedicatedServer) {
 			return Optional.empty();
 		}

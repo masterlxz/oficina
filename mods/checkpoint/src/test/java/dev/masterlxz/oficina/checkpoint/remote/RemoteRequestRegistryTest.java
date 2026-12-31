@@ -208,6 +208,62 @@ class RemoteRequestRegistryTest {
 	}
 
 	@Test
+	void goBackAndSwitchRequestsExpireLikeListRequests() {
+		AtomicLong now = new AtomicLong(0);
+		RemoteRequestRegistry registry = new RemoteRequestRegistry(now::get, 100, 0);
+		List<String> errors = new ArrayList<>();
+		int goBack = registry.begin(RemoteProtocol.Kind.GO_BACK, (response, error) -> errors.add(error));
+		int switchTimeline = registry.begin(RemoteProtocol.Kind.SWITCH, (response, error) -> errors.add(error));
+		now.set(99);
+		registry.expire();
+		assertTrue(registry.isPending(goBack));
+		assertTrue(registry.isPending(switchTimeline));
+		assertTrue(errors.isEmpty());
+		now.set(100);
+		registry.expire();
+		assertFalse(registry.isPending(goBack));
+		assertFalse(registry.isPending(switchTimeline));
+		assertEquals(List.of(CheckpointText.error(null), CheckpointText.error(null)), errors);
+	}
+
+	@Test
+	void deliversScheduledActionResultForGoBack() {
+		RemoteRequestRegistry registry = new RemoteRequestRegistry();
+		List<RemoteProtocol.Response> responses = new ArrayList<>();
+		List<String> errors = new ArrayList<>();
+		int id = registry.begin(RemoteProtocol.Kind.GO_BACK, (response, error) -> {
+			responses.add(response);
+			errors.add(error);
+		});
+		byte[] encoded = RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.scheduled(RemoteProtocol.Kind.GO_BACK));
+		List<byte[]> chunks = RemoteProtocol.splitChunks(encoded);
+		for (int i = 0; i < chunks.size(); i++) {
+			registry.accept(id, i, chunks.size(), chunks.get(i));
+		}
+		assertFalse(registry.isPending(id));
+		assertEquals(1, responses.size());
+		assertTrue(responses.get(0).ok());
+		assertEquals(RemoteProtocol.Kind.GO_BACK, responses.get(0).kind());
+		assertNull(errors.get(0));
+	}
+
+	@Test
+	void goBackRequestRejectsDifferentResponseKind() {
+		RemoteRequestRegistry registry = new RemoteRequestRegistry();
+		List<String> errors = new ArrayList<>();
+		int id = registry.begin(RemoteProtocol.Kind.GO_BACK, (response, error) -> errors.add(error));
+		byte[] encoded = RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.scheduled(RemoteProtocol.Kind.SWITCH));
+		List<byte[]> chunks = RemoteProtocol.splitChunks(encoded);
+		for (int i = 0; i < chunks.size(); i++) {
+			registry.accept(id, i, chunks.size(), chunks.get(i));
+		}
+		assertFalse(registry.isPending(id));
+		assertEquals(List.of(CheckpointText.error(null)), errors);
+	}
+
+	@Test
 	void saveRequestsDoNotExpireByDefaultButListRequestsDo() {
 		AtomicLong now = new AtomicLong(0);
 		RemoteRequestRegistry registry = new RemoteRequestRegistry(now::get, 100, 0);

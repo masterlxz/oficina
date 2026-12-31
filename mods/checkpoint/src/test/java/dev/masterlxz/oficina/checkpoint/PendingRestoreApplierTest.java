@@ -35,13 +35,22 @@ class PendingRestoreApplierTest {
 		write(worldDir.resolve("session.lock"), "lock");
 	}
 
+	private CheckpointStore storeWithSideTimeline() throws IOException {
+		CheckpointStore store = new CheckpointStore(worldDir);
+		store.saveCheckpoint("Base").orElseThrow();
+		write(worldDir.resolve("level.dat"), "later");
+		store.saveCheckpoint("Later").orElseThrow();
+		store.restoreCheckpoint("Base");
+		return store;
+	}
+
 	@Test
 	void missingPendingDoesNothing() throws Exception {
 		write(worldDir.resolve("level.dat"), "changed");
 		CheckpointStore store = new CheckpointStore(worldDir);
 		assertTrue(store.saveCheckpoint("Base").isPresent());
 
-		Optional<RestoreResult> result = PendingRestoreApplier.apply(worldDir, pendingFile);
+		Optional<PendingRestoreApplier.Applied> result = PendingRestoreApplier.apply(worldDir, pendingFile);
 
 		assertTrue(result.isEmpty());
 		assertEquals("changed", read(worldDir.resolve("level.dat")));
@@ -57,13 +66,15 @@ class PendingRestoreApplierTest {
 		write(worldDir.resolve("level.dat"), "unsaved change");
 		PendingRestore.write(pendingFile, baseHash);
 
-		Optional<RestoreResult> result = PendingRestoreApplier.apply(worldDir, pendingFile);
+		Optional<PendingRestoreApplier.Applied> applied = PendingRestoreApplier.apply(worldDir, pendingFile);
 
-		assertTrue(result.isPresent());
-		assertEquals("Base", result.get().target().message());
-		assertEquals(baseHash, result.get().target().hash());
-		assertFalse(result.get().alreadyAtTarget());
-		assertEquals(Optional.of("Timeline 1"), result.get().savedTimelineName());
+		assertTrue(applied.isPresent());
+		assertEquals(PendingRestore.restore(baseHash), applied.get().pending());
+		RestoreResult result = applied.get().result();
+		assertEquals("Base", result.target().message());
+		assertEquals(baseHash, result.target().hash());
+		assertFalse(result.alreadyAtTarget());
+		assertEquals(Optional.of("Timeline 1"), result.savedTimelineName());
 		assertEquals("world", read(worldDir.resolve("level.dat")));
 		assertFalse(Files.exists(pendingFile));
 		List<Checkpoint> checkpoints = store.listCheckpoints();
@@ -74,16 +85,39 @@ class PendingRestoreApplierTest {
 	}
 
 	@Test
+	void appliesSwitchConsumesSideTimelineAndPreservesOldMain() throws Exception {
+		CheckpointStore store = storeWithSideTimeline();
+		write(worldDir.resolve("level.dat"), "unsaved change");
+		PendingRestore.write(pendingFile, PendingRestore.switchTimeline("t1"));
+
+		Optional<PendingRestoreApplier.Applied> applied = PendingRestoreApplier.apply(worldDir, pendingFile);
+
+		assertTrue(applied.isPresent());
+		assertEquals(PendingRestore.switchTimeline("t1"), applied.get().pending());
+		RestoreResult result = applied.get().result();
+		assertEquals("Later", result.target().message());
+		assertFalse(result.alreadyAtTarget());
+		assertEquals(Optional.of("Timeline 2"), result.savedTimelineName());
+		assertEquals("later", read(worldDir.resolve("level.dat")));
+		assertFalse(Files.exists(pendingFile));
+		assertEquals(List.of("Later", "Base"), store.listCheckpoints().stream().map(Checkpoint::message).toList());
+		List<Timeline> timelines = store.listTimelines();
+		assertEquals(List.of("Main", "Timeline 2"), timelines.stream().map(Timeline::name).toList());
+		assertEquals(Timeline.MAIN_ID, timelines.get(0).id());
+		assertEquals("t2", timelines.get(1).id());
+	}
+
+	@Test
 	void alreadyAtTargetStillDeletesPending() throws Exception {
 		CheckpointStore store = new CheckpointStore(worldDir);
 		String baseHash = store.saveCheckpoint("Base").orElseThrow();
 		PendingRestore.write(pendingFile, baseHash);
 
-		Optional<RestoreResult> result = PendingRestoreApplier.apply(worldDir, pendingFile);
+		Optional<PendingRestoreApplier.Applied> applied = PendingRestoreApplier.apply(worldDir, pendingFile);
 
-		assertTrue(result.isPresent());
-		assertTrue(result.get().alreadyAtTarget());
-		assertTrue(result.get().savedTimelineName().isEmpty());
+		assertTrue(applied.isPresent());
+		assertTrue(applied.get().result().alreadyAtTarget());
+		assertTrue(applied.get().result().savedTimelineName().isEmpty());
 		assertFalse(Files.exists(pendingFile));
 		assertEquals("world", read(worldDir.resolve("level.dat")));
 	}
@@ -109,6 +143,26 @@ class PendingRestoreApplierTest {
 	}
 
 	@Test
+	void switchApplyRefusesWhileSessionLockIsHeldAndKeepsPending() throws Exception {
+		CheckpointStore store = storeWithSideTimeline();
+		write(worldDir.resolve("level.dat"), "unsaved change");
+		PendingRestore.write(pendingFile, PendingRestore.switchTimeline("t1"));
+
+		try (FileChannel channel = FileChannel.open(worldDir.resolve("session.lock"), StandardOpenOption.WRITE);
+				FileLock lock = channel.lock()) {
+			IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+					() -> PendingRestoreApplier.apply(worldDir, pendingFile));
+			assertTrue(error.getMessage().contains("open somewhere else"));
+		}
+
+		assertTrue(Files.exists(pendingFile));
+		assertEquals("unsaved change", read(worldDir.resolve("level.dat")));
+		List<Timeline> timelines = store.listTimelines();
+		assertEquals(List.of("Main", "Timeline 1"), timelines.stream().map(Timeline::name).toList());
+		assertEquals("Base", store.listCheckpoints().get(0).message());
+	}
+
+	@Test
 	void restoreAppliedButPendingCleanupFailureReportsItAndKeepsPending() throws Exception {
 		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "chmod test is POSIX only");
 		CheckpointStore store = new CheckpointStore(worldDir);
@@ -122,12 +176,49 @@ class PendingRestoreApplierTest {
 			assumeFalse(Files.isWritable(directory), "root ignores directory permissions");
 			IOException error = assertThrows(IOException.class,
 					() -> PendingRestoreApplier.apply(worldDir, pendingFile));
-			assertTrue(error.getMessage().contains("Restore applied, but could not delete pending restore file"));
+			assertTrue(error.getMessage().contains("Restore applied, but could not delete pending action file"));
 			assertEquals("world", read(worldDir.resolve("level.dat")));
 			assertTrue(Files.exists(pendingFile));
 		} finally {
 			Files.setPosixFilePermissions(directory, original);
 		}
+	}
+
+	@Test
+	void switchAppliedButPendingCleanupFailureReportsItAndKeepsPending() throws Exception {
+		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "chmod test is POSIX only");
+		storeWithSideTimeline();
+		write(worldDir.resolve("level.dat"), "unsaved change");
+		PendingRestore.write(pendingFile, PendingRestore.switchTimeline("t1"));
+		Path directory = pendingFile.getParent();
+		var original = Files.getPosixFilePermissions(directory);
+		try {
+			Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("r-xr-xr-x"));
+			assumeFalse(Files.isWritable(directory), "root ignores directory permissions");
+			IOException error = assertThrows(IOException.class,
+					() -> PendingRestoreApplier.apply(worldDir, pendingFile));
+			assertTrue(error.getMessage().contains("Switch applied, but could not delete pending action file"));
+			assertEquals("later", read(worldDir.resolve("level.dat")));
+			assertTrue(Files.exists(pendingFile));
+		} finally {
+			Files.setPosixFilePermissions(directory, original);
+		}
+	}
+
+	@Test
+	void switchPendingToUnknownTimelineFailsKeepsPendingAndWorld() throws Exception {
+		CheckpointStore store = storeWithSideTimeline();
+		write(worldDir.resolve("level.dat"), "unsaved change");
+		PendingRestore.write(pendingFile, PendingRestore.switchTimeline("t9"));
+
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+				() -> PendingRestoreApplier.apply(worldDir, pendingFile));
+
+		assertTrue(error.getMessage().contains("t9"));
+		assertTrue(Files.exists(pendingFile));
+		assertEquals("unsaved change", read(worldDir.resolve("level.dat")));
+		assertEquals(List.of("Main", "Timeline 1"), store.listTimelines().stream().map(Timeline::name).toList());
+		assertEquals("Base", store.listCheckpoints().get(0).message());
 	}
 
 	@Test

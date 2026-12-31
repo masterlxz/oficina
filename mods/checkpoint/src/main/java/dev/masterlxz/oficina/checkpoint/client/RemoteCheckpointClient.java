@@ -32,6 +32,14 @@ final class RemoteCheckpointClient {
 		return send(RemoteProtocol.Kind.SAVE, name, callback);
 	}
 
+	static int goBack(String hash, BiConsumer<RemoteProtocol.Response, String> callback) {
+		return send(RemoteProtocol.Kind.GO_BACK, hash, callback);
+	}
+
+	static int switchTimeline(String timelineId, BiConsumer<RemoteProtocol.Response, String> callback) {
+		return send(RemoteProtocol.Kind.SWITCH, timelineId, callback);
+	}
+
 	private static int send(RemoteProtocol.Kind kind, String argument,
 			BiConsumer<RemoteProtocol.Response, String> callback) {
 		byte[] data;

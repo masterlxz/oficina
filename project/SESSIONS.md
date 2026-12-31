@@ -2,6 +2,125 @@
 
 > Mais recente no topo.
 
+### 2026-12-30 — Sessão 20 (checkpoint Fatia 4b-2: Go back/Switch remotos no servidor dedicado)
+
+- **Pedido**: na abertura o dono escolheu a Fatia 4b-2 ("segue a recomendação") e aprovou as
+  opções recomendadas ("segue a recomendação"): textos remotos com "the server will apply it
+  when it restarts" e resultado "... scheduled. Restart the server to apply it.", e pendente
+  existente sobrescrito pelo novo pedido (último vence).
+- **Decisão (ADR 0004 Etapa 2 / Fatia 4b-2; ADR 0009)**: na tela remota (**Checkpoints**), a
+  `Main` com checkpoint selecionado ganha **Go back to this checkpoint** e as laterais **Switch
+  to this timeline**, com confirmação; o servidor só agenda em `config/checkpoint/pending-restore.txt`
+  v2 (`version=2` + `action=restore` + `hash=<40 hex>` ou `action=switch` + `timeline=tN`;
+  `version=1` continua lido como restore), validando o alvo canônico contra a Main/laterais
+  reais (`COMMANDS_GAMEMASTER` em todo pedido; malformado ignorado; alvo inválido devolve
+  `Could not find that checkpoint.`/`Could not find that timeline.`; erro de store/servidor
+  loga e devolve `unknown error`). O `PendingRestoreApplier` aplica no `SERVER_STOPPED`:
+  restore via `restoreCheckpointByHash`, switch via `switchTimeline` (regras do ADR 0009);
+  devolve `Applied` (pendente + resultado) para o log por ação; pendente apagado só no sucesso.
+  Protocolo `Kind.GO_BACK` (3) e `Kind.SWITCH` (4), resposta com o mesmo kind sem payload
+  (`Response.scheduled`), `VERSION` continua 1 (cliente antigo × servidor novo ok; cliente novo
+  × servidor antigo estoura timeout de 30 s como LIST); Go back/Switch usam o timeout de 30 s
+  do LIST (`SAVE` sem timeout); durante a espera a tela fica ocupada sem cancelar. Cliente:
+  `RemoteCheckpointClient.goBack/switchTimeline`; resultado/erro abre nova tela remota com a
+  lista recarregada; mensagem de agendamento some ao recarregar/fechar e o pendente some quando
+  o servidor para e aplica. Rename/Delete remotos, miniaturas/screenshot remotos e esconder o
+  botão de não-op ficam para 4b-3.
+- **Feito**: `PendingRestore.java` (Action RESTORE/SWITCH, formato v2 + leitura v1),
+  `PendingRestoreApplier.java` (`Applied`, dispatch restore/switch), `RemoteProtocol.java`,
+  `RemoteCheckpointService.java` (`pendingFile`, `handleGoBack`/`handleSwitch`),
+  `RemoteRequestRegistry.java` (switch explícito de timeout), `CheckpointServer.java` (passa
+  `pendingFile`, log por ação), `CheckpointStore.java` (`isValidTimelineId`), `CheckpointText.java`
+  (`restoreConfirmRemote`, `switchConfirmRemote`, `restoreScheduled`, `switchScheduled`),
+  `client/RemoteCheckpointClient.java` (`goBack`/`switchTimeline`),
+  `client/CheckpointTimelineScreen.java` (botões, confirmação, agendamento e resultado
+  remotos); testes novos/ajustados em `PendingRestoreTest`, `PendingRestoreApplierTest`,
+  `RemoteProtocolTest`, `RemoteRequestRegistryTest`, `RemoteCheckpointServiceTest`,
+  `CheckpointServerTest`, `CheckpointTextTest`; ADR 0004/0009, README, SPEC, OVERVIEW, INDEX,
+  PENDING (P-10) e esta entrada.
+- **Testes/CI**: primeiro push `9957ab5` não compilou (`PendingRestoreApplierTest` sem `throws
+  IOException` no helper); corrigido em `48565be`, cuja rodada `Pack` 52875200723 foi a vermelha:
+  20 testes falharam por asserção/erro (CheckpointServerTest 2, CheckpointTextTest 1,
+  PendingRestoreApplierTest 4, PendingRestoreTest 3, RemoteCheckpointServiceTest 7,
+  RemoteProtocolTest 1, RemoteRequestRegistryTest 2; um deles é o `writeOverwrites` existente
+  ajustado) e 6 testes novos já passavam no esqueleto (kind novo no round-trip de pedido,
+  validação de id de timeline, negação a não-op/integrado, falha de store virando `unknown
+  error` e expiração de GO_BACK/SWITCH pelo timeout existente). Depois da implementação, `337face`:
+  `Pack` 52875511064 e `CI Private Files` 52875511013 verdes, 190 testes do `checkpoint`
+  (165 anteriores + 25 novos; os outros 86 são do `simplebutbetter`). Foram ajustadas depois da
+  rodada vermelha (portanto sem rodada vermelha própria; cobertura pelas mutações): a lista de
+  checkpoints após Switch em `PendingRestoreApplierTest` e `CheckpointServerTest`
+  (`Later, Base`, porque `Base` é ancestral do commit `Later`), a proteção de hash maiúsculo em
+  `RemoteCheckpointServiceTest` (hash de git sem letras) e o caso malformado
+  `{1,3,0,0,0,1,'t'}` → `{1,3,0,0,0,5,'t'}` (o primeiro era GO_BACK "t" bem-formado e virava
+  erro, não pedido malformado). Depois da implementação, `1620890` (correções das revisões):
+  `Pack` 52876760100 e `CI Private Files` 52876760098 verdes; `72a5147` (delta2): `Pack`
+  52889113930 e `CI Private Files` 52889113931 verdes; `d3516dc` (só testes): `Pack`
+  52889499248 e `CI Private Files` 52889499229 verdes; no tip são 196 testes do `checkpoint`
+  (190 + 3 de symlink/pai no `1620890`, +1 de servidor symlinkado no `72a5147`, +2 de
+  normalização/ancestral no `d3516dc`).
+- **Revisões**: `adversarial-reviewer` e `security-auditor` em 3 rodadas: inicial (`27e2e88`),
+  delta (`1620890`) e delta2 (`72a5147`); relatórios literais em
+  `/tmp/opencode/oficina-fatia4b2/relatorio-{adversarial,security}.md`,
+  `-delta.md` e `-delta2.md`. Sem achados críticos/importantes no início; no delta, os dois
+  apontaram que a checagem de symlink desde a raiz quebrava servidor em caminho com symlink
+  (macOS/NAS). Aplicado em `1620890`: recusa de symlink/não-diretório nos diretórios pais do
+  pendente (write/read/delete), mensagens/logs genéricos "pending action"/"pending checkpoint
+  action", log do switch sem ambiguidade, aviso do start sobre pendente possivelmente já
+  aplicado, limites operacionais no ADR/README/P-10 (parada graciosa, SAVE posterior, replay
+  após falha de delete, sem fsync, SHA-256) e teste de não-op preservando pendente existente.
+  Aplicado em `72a5147`: checagem restrita a `config/` e `checkpoint/` abaixo do diretório do
+  servidor (ancestrais/servidor com symlink permitidos), caminho normalizado usado em todo o
+  I/O, limite TOCTOU local no javadoc/ADR, citação "pending action file" no ADR e testes de
+  mensagem exata/read/delete com pai não-diretório/servidor symlinkado. Decisão do dono em
+  2026-12-30 (opção A, "segue a recomendação"): manter os textos aprovados de
+  confirmação/resultado (`when it restarts`/`Restart the server to apply it.`) e registrar os
+  limites no ADR/README/P-10. Em `d3516dc`, só testes (normalização com `..`/link, delete e
+  ancestral symlinkados, tipo do `config` não vacuamente verdadeiro, mensagem exata nas
+  recusas de alvo); delta2 sem achados críticos/importantes.
+- **Mutações**: 25 PRs rascunho #237–#261 (`mut/20-m01`..`m25`, base `d3516dc`), gerados por
+  script (`/tmp/opencode/oficina-fatia4b2/gerar_mut.py`, previsão `previsao.txt`), todos
+  fechados por `fechar-mutacoes.sh`. Todas caíram nos testes previstos (0 sobreviventes; nomes
+  lidos por `gh run view --log` porque o `ci-falhas.sh` não reconhece o `FAILED` do Gradle):
+  `m01` restore grava `HEADER_V1` → 15 falhas, incluindo a prevista
+  `versionTwoRestoreAndSwitchRoundTripWithExactFormat` e os testes que releem restore gravado
+  (`PendingRestoreApplierTest` restore/lock/unknown, `CheckpointServerTest.dedicatedServerReadsAndAppliesPending`,
+  `PendingRestoreTest` round-trip/overwrite/norm/symlink, `RemoteCheckpointServiceTest`
+  `opGoBackSchedules...`/`scheduleGoBackThenSwitch...`/`nonOp...`); `m02` (validação de id de
+  switch desligada) `writeRejectsInvalidSwitchTimelineIds`+`readRejectsCorruptOrInvalidContent`;
+  `m03` (validação de hash de restore desligada) `writeRejectsInvalidHashes`+`readRejectsCorruptOrInvalidContent`;
+  `m04` (leitura v1 desligada) `readAcceptsLegacyVersionOneAndBothVersionTwoActions`; `m05`
+  (`lines.length >= 4`) `readRejectsCorruptOrInvalidContent`; `m06` (sem `normalize` no
+  write) `writeReadAndDeleteUseTheNormalizedTargetPath`; `m07` (`isUnsafeDirectory` só symlink)
+  `writeReadAndDeleteRejectNonDirectoryParentComponent`; `m08`/`m09` (cada uma das duas
+  checagens de `config`) `writeAndReadRejectSymlinkedConfigDirectory` + extra
+  `writeReadAndDeleteRejectNonDirectoryParentComponent`; `m10` (switch→restore) e `m11` (delete
+  só no restore) os 4 previstos (`appliesSwitch...`, `switchAppliedButPendingCleanup...`,
+  `dedicatedServerReadsAndAppliesPendingSwitch`, `scheduledSwitchAppliesAtServerStop`); `m12`
+  (rótulo Restore/Switch trocado) as duas falhas de cleanup; `m13` (`scheduled` aceita SAVE)
+  `scheduledActionResponsesRoundTripWithoutPayload`; `m14` (encode GO_BACK quebrado) os 4
+  previstos (`scheduledActionResponsesRoundTripWithoutPayload`, `deliversScheduledActionResultForGoBack`,
+  `opGoBackSchedules...`, `scheduleGoBackThenSwitch...`); `m15` (sem `requireEnd` nos kinds
+  novos) `responseDecodeRejectsMalformedOrOversizedData`; `m16` (timeout de SWITCH = SAVE)
+  `goBackAndSwitchRequestsExpireLikeListRequests`; `m17` (SAVE = timeout de LIST)
+  `saveRequestsDoNotExpireByDefaultButListRequestsDo`; `m18` (Go back pega o primeiro commit)
+  `opGoBackSchedules...`+`opGoBackRejects...`; `m19` (switch grava restore)
+  `opSwitchSchedules...`+`scheduledSwitchAppliesAtServerStop`+`scheduleGoBackThenSwitch...`;
+  `m20` (erro de switch vira CHECKPOINT_NOT_FOUND) `opSwitchRejectsInvalidOrUnknownTimelinesWithoutWritingPending`;
+  `m21` (erro do store vaza `CheckpointText.error(t)`) `storeFailureOnScheduledActionsBecomesGenericError`;
+  `m22`/`m23`/`m24` (sufixo de lateral antiga, variante `sameTop`, truncamento 60 em
+  `restoreScheduled`) `remoteConfirmationsAndScheduledResultsUseServerRestartWording`; `m25`
+  (`isValidTimelineId` só não-nulo) `writeRejectsInvalidSwitchTimelineIds`+`readRejectsCorruptOrInvalidContent`.
+  Não mutados (sem JUnit): `RemoteCheckpointClient.goBack/switchTimeline`,
+  `CheckpointTimelineScreen` remota e os logs do `CheckpointServer`.
+- **Não verificado**: nada no Crafty/Prism 26.4.1 (P-10): canal Fabric, botões remotos,
+  confirmação/agendamento, sobrescrita do pendente, restart aplicando restore/switch no stop e
+  mensagens; a tela (`CheckpointTimelineScreen` remota) e a fiação Fabric só têm compilação/CI
+  e leitura; protocolo/serviço/applier/pendente/textos têm JUnit. Não medidos: resposta
+  perdida/timeout depois de o servidor gravar o pendente, dois ops sobrescrevendo o pendente,
+  aplicar restore/switch em mundo grande no stop, e cliente/servidor em versões diferentes no
+  jogo real. Cliente/UI remota e logs do `CheckpointServer` não foram cobertos por mutações.
+
 ### 2026-12-30 — Sessão 19 (checkpoint Fatia 4b-1: tela remota de lista/Save no servidor dedicado)
 
 - **Pedido**: na abertura o dono escolheu seguir para a Fatia 4b-1 ("bora seguir ent") e aprovou

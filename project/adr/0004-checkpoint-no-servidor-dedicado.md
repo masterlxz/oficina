@@ -8,6 +8,10 @@ pelo botão Restart e uso restrito a quem tem cheats/op). Complementa os ADRs 00
 (com tela remota, sem comandos). **Nota (Sessão 19):** a Etapa 2 começou pela Fatia 4b-1 (tela
 remota no menu de pausa: listar timelines/checkpoints e Save, só para op); restore/troca
 agendados, Rename e Delete remotos ficam para 4b-2/4b-3. Decisão registrada abaixo.
+**Nota (Sessão 20):** a Fatia 4b-2 implementou Go back/Switch remotos: o servidor grava a
+ação em `pending-restore.txt` v2 (`action=restore`/`action=switch`) e aplica no `SERVER_STOPPED`
+(pendente v1 continua aceito); Rename/Delete remotos, miniaturas/screenshot remotos e esconder
+o botão de não-op ficam para 4b-3. Decisão abaixo.
 
 ## Contexto
 
@@ -107,8 +111,64 @@ e não tem como rodar no servidor.
   Rename, Delete commits, screenshots/miniaturas remotas e esconder o botão de não-op (o
   não-op vê `Could not read checkpoints: You need cheats to use Checkpoints.`).
 
+## Decisão (Etapa 2 / Fatia 4b-2, este PR)
+
+- **Go back e Switch remotos no servidor dedicado:** na tela remota (**Checkpoints** no menu de
+  pausa, só op/cheats), a `Main` com checkpoint selecionado ganha **Go back to this checkpoint**
+  e as laterais ganham **Switch to this timeline**, com a mesma tela de confirmação do local.
+  Os textos remotos dizem que o servidor aplica no restart e avisam que mudanças não salvas são
+  descartadas (`Go back to checkpoint "<nome>"? The server will apply it when it restarts.
+  Unsaved changes will be discarded.` + sufixo de lateral preservada para checkpoint antigo;
+  `Switch to "<nome>"? The server will apply it when it restarts. <variante de lateral>
+  Unsaved changes will be discarded.`); o resultado é `Going back to "<nome>" scheduled. Restart
+  the server to apply it.` ou `Switch to "<nome>" scheduled. Restart the server to apply it.`.
+  Rename/Delete remotos, miniaturas/screenshot remotos e esconder o botão de não-op ficam para
+  4b-3.
+- **Aplicação só no stop/restart:** o servidor não mexe no mundo ao vivo; grava a ação em
+  `<serverDirectory>/config/checkpoint/pending-restore.txt` e o cliente mostra o agendamento.
+  O `PendingRestoreApplier` roda no `SERVER_STOPPED` (mundo fechado/lock liberado): `restore`
+  chama `restoreCheckpointByHash` (preserva o topo atual da Main como lateral e descarta
+  mudanças não salvas); `switch` chama `switchTimeline` (consome a lateral escolhida e preserva
+  o topo atual da Main como lateral nova — ADR 0009). O log do servidor diz qual ação foi
+  aplicada e qual lateral foi preservada; falha mantém o pendente e o mundo como o store deixou
+  (rollback/fail-closed do ADR 0009).
+- **Arquivo pendente v2 (compatível com v1):** mesmo arquivo `pending-restore.txt`, agora
+  `version=2` com `action=restore` + `hash=<40 hex>` ou `action=switch` + `timeline=tN` (até 256
+  B, escrita atômica via temp, recusa symlink/diretório, id `t[1-9][0-9]{0,8}` e hash minúsculo
+  validados); `version=1` (`hash=...`) continua sendo lido como `restore` para servidores com
+  pendente antigo. O alvo gravado é o valor canônico lido da Main/laterais reais, nunca a
+  string crua do cliente. Pedido novo sobrescreve o pendente anterior (o último vence, como no
+  antigo `/checkpoint restore`); um pendente é apagado só quando o applier aplica com sucesso
+  (se o delete falhar, a mensagem diz "Restore/Switch applied, but could not delete pending
+  action file ..." e o arquivo fica para inspeção; o jogador não cancela pela tela). A recusa de
+  symlink/não-diretório cobre só `config/` e `checkpoint/` abaixo do diretório do servidor (não
+  ancestrais acima dele, para um servidor em caminho com symlink continuar funcionando); as
+  operações são por caminho, então trocar esses diretórios entre a checagem e o I/O é um limite
+  local conhecido.
+- **Protocolo (sem bump de versão):** `checkpoint:remote_request` ganha `Kind.GO_BACK` (id 3,
+  argumento hash de 40 hex) e `Kind.SWITCH` (id 4, argumento id `tN`); a resposta de sucesso
+  tem o mesmo `kind` e nenhum payload (`Response.scheduled`); `VERSION` continua 1, então
+  cliente antigo fala com servidor novo (LIST/SAVE iguais) e cliente novo com servidor antigo
+  ignora o pedido e estoura timeout de 30 s como no LIST. Go back/Switch usam o timeout de 30 s
+  do LIST no `RemoteRequestRegistry` (SAVE continua sem timeout); durante a espera a tela fica
+  ocupada sem cancelar. Toda requisição continua exigindo `COMMANDS_GAMEMASTER`; pedido
+  malformado é ignorado; alvo inexistente/inválido devolve mensagem fixa
+  `Could not find that checkpoint.`/`Could not find that timeline.`; falha de store/servidor
+  loga no servidor e devolve `unknown error` (sem vazar caminho).
+- **Cliente:** `RemoteCheckpointClient.goBack/switchTimeline` usam o mesmo registry/fila
+  diferida do LIST/SAVE; o resultado/erro abre a tela remota novamente com a mensagem padrão
+  (`Could not go back: ...`, `Could not switch timeline: ...`) e a lista recarrega; a mensagem
+  de agendamento some ao recarregar/fechar a tela, e o pendente some quando o servidor para e
+  aplica (ou o admin corrige/remove o arquivo).
+
 ## Alternativas descartadas
 
+- **Switch remoto como restore pelo topo da lateral:** descartado; não consome a lateral
+  escolhida e a deixaria viva como lateral duplicada (ADR 0009).
+- **Auto-restart do servidor ao agendar:** descartado; o mod não derruba o servidor (kick de
+  jogadores, depende do Crafty); o restart segue manual/Crafty como na Etapa 1.
+- **Segundo arquivo de pendente para Switch:** descartado; dois pendentes poderiam disputar o
+  stop; o formato v2 no mesmo arquivo lê o v1.
 - **Restore ao vivo com o servidor rodando:** o mundo está carregado e segura o `session.lock`;
   trocar arquivos por baixo do servidor corrompe chunks/mundo e o próprio store recusa com o
   lock. Descartado; o Restart do Crafty fecha o mundo e o `SERVER_STOPPED` aplica com o mundo
@@ -134,8 +194,18 @@ e não tem como rodar no servidor.
 - Pending de restore fica fora do mundo e não é copiado pelo commit; um erro persistente mantém
   o arquivo e a tentativa se repete a cada parada graciosa até alguém corrigir/remover. Se o
   servidor for morto sem parada graciosa, é preciso outra parada (mais um Restart) para aplicar.
-- A Etapa 2 (tela remota) ainda não existe: no multiplayer o botão **Checkpoints** do menu de
-  pausa continua ausente; a tela inicial continua listando só mundos locais.
+- A tela remota cobre listar/Save (4b-1) e Go back/Switch agendados (4b-2); no servidor
+  dedicado, mudar o mundo exige um stop/restart gracioso, e o último pedido de op antes do stop
+  vence o pendente. Rename/Delete remotos e miniaturas/screenshot remotos ainda não existem; a
+  tela inicial continua listando só mundos locais.
+- O pendente só é aplicado numa parada graciosa (`SERVER_STOPPED`): crash/kill não aplica e deixa
+  o arquivo armado para a próxima parada graciosa (o start avisa no log). Um `SAVE` feito entre
+  o agendamento e o stop muda a Main e, com isso, a lateral preservada/criada e o
+  `alreadyAtTarget` do Go back são decididos no stop, não na confirmação. Se a ação for aplicada
+  mas o delete do pendente falhar, o arquivo fica: no stop seguinte um `switch` falha
+  (`Could not find timeline ...`, pois a lateral foi consumida) e um `restore` pode reaplicar o
+  alvo antigo, revertendo checkpoints salvos depois (preservando o topo atual como lateral); o
+  admin deve inspecionar o mundo e remover o arquivo antes de parar de novo.
 
 ## Não verificado
 
@@ -158,6 +228,17 @@ e não tem como rodar no servidor.
   `LIST`/`SAVE` em repo/mundo grandes na thread do servidor, payload de 1 MiB real na rede,
   vários ops simultâneos, `ServerData.isLan()` em todos os tipos de servidor, servidor sem o mod
   e cliente com mod, e o caminho de `RemoteSaveCheckpointScreen` (nome/Salvamento) na tela.
+- Fatia 4b-2: nada do fluxo Go back/Switch remotos no Crafty/Prism real (canal Fabric,
+  botões/confirmação/agendamento, restart aplicando e mensagem; P-10); a tela
+  (`CheckpointTimelineScreen` remota) e a fiação Fabric só têm compilação/CI e leitura;
+  protocolo/serviço/applier/pendente/textos têm JUnit. Não medidos: resposta perdida/timeout
+  depois de o servidor gravar o pendente, dois ops sobrescrevendo o pendente, aplicar
+  restore/switch em mundo grande no stop, e cliente/servidor em versões diferentes no jogo real.
+  Durabilidade sem `fsync` do temp/diretório (herdada do v1; queda de energia pode perder o
+  pendente), repo SHA-256 (o hash do pendente só aceita 40 hex), e as mensagens de
+  confirmação/resultado dizem "when it restarts"/"Restart the server to apply it." mesmo quando
+  a aplicação acontece em qualquer parada graciosa (não em crash/kill), decisão de texto do
+  dono registrada na Sessão 20.
   Também não medidos: timeout de 30 s do `LIST` contado do `begin` (e versão incompatível, que
   o servidor ignora e o cliente só descobre pelo timeout), botão Back no `SAVE` em andamento
   (o servidor pode terminar e commitar depois sem aviso; a tela volta à lista antiga sem

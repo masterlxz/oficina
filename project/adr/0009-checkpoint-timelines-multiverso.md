@@ -194,6 +194,14 @@ comandos `/checkpoint`.
   de mundos. Fora desta fatia: Go back/Switch remotos (pendente no stop), Rename/Delete
   remotos, miniaturas/screenshot remotos e esconder o botão de não-op.
 
+## Decisão (Fatia 4b-2, este PR)
+
+- No servidor dedicado, **Go back** e **Switch** remotos (ADR 0004) apenas agendam no
+  `pending-restore.txt` v2 (`action=restore`/`action=switch`); no `SERVER_STOPPED` o applier
+  chama `restoreCheckpointByHash` ou `switchTimeline`, com as mesmas regras do ADR 0009
+  (preservar o topo da Main como lateral, consumir a lateral no Switch, rollback/fail-closed).
+  Rename/Delete remotos ficam para 4b-3.
+
 ## Alternativas descartadas
 
 - **Excluir timeline como botão próprio:** o dono preferiu só excluir commits em cascata; apagar
@@ -241,6 +249,8 @@ comandos `/checkpoint`.
   excluir commits, o limite de 32 MiB/pixels, o custo real do decode em mundo grande e a troca
   concorrente (TOCTOU) de `checkpoint-meta`/`screenshots` por outro processo local não são
   medidos em mundo real.
+- Fatia 4b-2: nada do Go back/Switch remotos no Crafty/Prism real (agendamento, restart e
+  aplicação no stop; ver ADR 0004 e P-10); protocolo/applier/pendente têm JUnit.
 - Fatia 4a: nada do fluxo no Prism 26.4.1 (sair, aplicar, reabrir e mensagem no chat; tela de
   erro com Open world/Back to title); a fiação (`disconnectFromWorld`, `createWorldOpenFlows`,
   evento de tick do Fabric API, `LocalPlayer.sendSystemMessage`) só tem compilação/CI e leitura

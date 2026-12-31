@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
@@ -14,19 +15,67 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-/** Pending restore saved outside the world so the next server start reads the restored files. */
-public record PendingRestore(String hash) {
-	private static final String HEADER = "version=1";
+/**
+ * Pending checkpoint action saved outside the world so the next server stop applies it.
+ * Symlink checks cover only config/ and checkpoint/ below the server directory (not
+ * ancestor symlinks, so a server path through a symlink keeps working). File operations
+ * are by path, so replacing those directories between the check and the I/O is a known
+ * local-window limit.
+ */
+public record PendingRestore(Action action, String target) {
+	public enum Action {
+		RESTORE("restore"),
+		SWITCH("switch");
+
+		private final String fileValue;
+
+		Action(String fileValue) {
+			this.fileValue = fileValue;
+		}
+
+		public String fileValue() {
+			return fileValue;
+		}
+
+		static Action fromFileValue(String value) {
+			for (Action action : values()) {
+				if (action.fileValue.equals(value)) {
+					return action;
+				}
+			}
+			throw new IllegalArgumentException("Invalid pending action file.");
+		}
+	}
+
+	private static final String HEADER_V1 = "version=1";
+	private static final String HEADER_V2 = "version=2";
 	private static final String HASH_PREFIX = "hash=";
+	private static final String ACTION_PREFIX = "action=";
+	private static final String TIMELINE_PREFIX = "timeline=";
 	private static final Pattern HASH_PATTERN = Pattern.compile("[0-9a-f]{40}");
 	private static final String FILE_NAME = "pending-restore.txt";
 	private static final String TEMP_SUFFIX = ".tmp";
 	private static final int MAX_FILE_BYTES = 256;
 
 	public PendingRestore {
-		if (hash == null || !HASH_PATTERN.matcher(hash).matches()) {
-			throw new IllegalArgumentException("Invalid checkpoint hash for pending restore.");
+		if (action == null) {
+			throw new IllegalArgumentException("Invalid pending action.");
 		}
+		if (action == Action.RESTORE) {
+			if (target == null || !HASH_PATTERN.matcher(target).matches()) {
+				throw new IllegalArgumentException("Invalid checkpoint hash for pending restore.");
+			}
+		} else if (!CheckpointStore.isValidTimelineId(target)) {
+			throw new IllegalArgumentException("Invalid timeline id for pending switch.");
+		}
+	}
+
+	public static PendingRestore restore(String hash) {
+		return new PendingRestore(Action.RESTORE, hash);
+	}
+
+	public static PendingRestore switchTimeline(String timelineId) {
+		return new PendingRestore(Action.SWITCH, timelineId);
 	}
 
 	public static Path path(Path serverDirectory) {
@@ -34,27 +83,34 @@ public record PendingRestore(String hash) {
 	}
 
 	public static void write(Path file, String hash) throws IOException {
-		PendingRestore pending = new PendingRestore(hash);
-		Path parent = file.getParent();
+		write(file, restore(hash));
+	}
+
+	public static void write(Path file, PendingRestore pending) throws IOException {
+		if (pending == null) {
+			throw new IllegalArgumentException("Missing pending action.");
+		}
+		Path target = file.toAbsolutePath().normalize();
+		Path parent = target.getParent();
 		if (parent != null) {
-			Files.createDirectories(parent);
+			ensureParentDirectory(parent);
 		}
-		if (isUnsafeExisting(file)) {
-			throw new IllegalArgumentException("The pending restore file is not a normal file.");
+		if (isUnsafeExisting(target)) {
+			throw new IllegalArgumentException("The pending action file is not a normal file.");
 		}
-		Path temp = file.resolveSibling(file.getFileName() + TEMP_SUFFIX);
+		Path temp = target.resolveSibling(target.getFileName() + TEMP_SUFFIX);
 		if (isUnsafeExisting(temp)) {
-			throw new IllegalArgumentException("The pending restore temp file is not a normal file.");
+			throw new IllegalArgumentException("The pending action temp file is not a normal file.");
 		}
-		String content = HEADER + "\n" + HASH_PREFIX + pending.hash() + "\n";
+		String content = serialize(pending);
 		try {
 			Files.writeString(temp, content, StandardCharsets.UTF_8,
 					StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE,
 					LinkOption.NOFOLLOW_LINKS);
 			try {
-				Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+				Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
 			} catch (AtomicMoveNotSupportedException e) {
-				Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+				Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
 			}
 		} finally {
 			try {
@@ -65,6 +121,70 @@ public record PendingRestore(String hash) {
 		}
 	}
 
+	private static String serialize(PendingRestore pending) {
+		if (pending.action() == Action.RESTORE) {
+			return HEADER_V2 + "\n" + ACTION_PREFIX + Action.RESTORE.fileValue() + "\n"
+					+ HASH_PREFIX + pending.target() + "\n";
+		}
+		return HEADER_V2 + "\n" + ACTION_PREFIX + Action.SWITCH.fileValue() + "\n"
+				+ TIMELINE_PREFIX + pending.target() + "\n";
+	}
+
+	private static void ensureParentDirectory(Path parent) throws IOException {
+		Path configDir = parent.getParent();
+		if (configDir == null) {
+			ensureDirectory(parent);
+			return;
+		}
+		if (Files.exists(configDir, LinkOption.NOFOLLOW_LINKS)) {
+			if (isUnsafeDirectory(configDir)) {
+				throw new IllegalArgumentException("The pending action folder is not a normal directory.");
+			}
+		} else {
+			Path serverDir = configDir.getParent();
+			if (serverDir != null && !Files.exists(serverDir)) {
+				Files.createDirectories(serverDir);
+			}
+			ensureDirectory(configDir);
+		}
+		ensureDirectory(parent);
+	}
+
+	private static void ensureDirectory(Path directory) throws IOException {
+		if (Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
+			if (isUnsafeDirectory(directory)) {
+				throw new IllegalArgumentException("The pending action folder is not a normal directory.");
+			}
+			return;
+		}
+		try {
+			Files.createDirectory(directory);
+		} catch (FileAlreadyExistsException e) {
+			if (isUnsafeDirectory(directory)) {
+				throw new IllegalArgumentException("The pending action folder is not a normal directory.");
+			}
+		}
+	}
+
+	private static void checkExistingParentDirectories(Path target) {
+		Path checkpointDir = target.getParent();
+		if (checkpointDir == null) {
+			return;
+		}
+		Path configDir = checkpointDir.getParent();
+		if (configDir != null && Files.exists(configDir, LinkOption.NOFOLLOW_LINKS)
+				&& isUnsafeDirectory(configDir)) {
+			throw new IllegalArgumentException("The pending action folder is not a normal directory.");
+		}
+		if (Files.exists(checkpointDir, LinkOption.NOFOLLOW_LINKS) && isUnsafeDirectory(checkpointDir)) {
+			throw new IllegalArgumentException("The pending action folder is not a normal directory.");
+		}
+	}
+
+	private static boolean isUnsafeDirectory(Path path) {
+		return Files.isSymbolicLink(path) || !Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS);
+	}
+
 	private static boolean isUnsafeExisting(Path path) {
 		if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
 			return false;
@@ -73,40 +193,59 @@ public record PendingRestore(String hash) {
 	}
 
 	public static Optional<PendingRestore> read(Path file) throws IOException {
+		Path target = file.toAbsolutePath().normalize();
+		checkExistingParentDirectories(target);
 		BasicFileAttributes attributes;
 		try {
-			attributes = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+			attributes = Files.readAttributes(target, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
 		} catch (NoSuchFileException e) {
 			return Optional.empty();
 		}
 		if (attributes.isSymbolicLink() || !attributes.isRegularFile()) {
-			throw new IllegalArgumentException("The pending restore file is not a normal file.");
+			throw new IllegalArgumentException("The pending action file is not a normal file.");
 		}
 		byte[] bytes;
-		try (InputStream in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+		try (InputStream in = Files.newInputStream(target, LinkOption.NOFOLLOW_LINKS)) {
 			bytes = in.readNBytes(MAX_FILE_BYTES + 1);
 			if (bytes.length > MAX_FILE_BYTES || in.read() != -1) {
-				throw new IllegalArgumentException("The pending restore file is too big.");
+				throw new IllegalArgumentException("The pending action file is too big.");
 			}
 		}
 		String content = new String(bytes, StandardCharsets.UTF_8);
 		String[] lines = content.split("\n", -1);
-		if (lines.length != 3 || !lines[2].isEmpty() || !HEADER.equals(lines[0]) || !lines[1].startsWith(HASH_PREFIX)) {
-			throw new IllegalArgumentException("Invalid pending restore file.");
+		if (lines.length == 3 && lines[2].isEmpty() && HEADER_V1.equals(lines[0])
+				&& lines[1].startsWith(HASH_PREFIX)) {
+			return Optional.of(restore(lines[1].substring(HASH_PREFIX.length())));
 		}
-		return Optional.of(new PendingRestore(lines[1].substring(HASH_PREFIX.length())));
+		if (lines.length == 4 && lines[3].isEmpty() && HEADER_V2.equals(lines[0])
+				&& lines[1].startsWith(ACTION_PREFIX)) {
+			Action action = Action.fromFileValue(lines[1].substring(ACTION_PREFIX.length()));
+			if (action == Action.RESTORE) {
+				if (!lines[2].startsWith(HASH_PREFIX)) {
+					throw new IllegalArgumentException("Invalid pending action file.");
+				}
+				return Optional.of(restore(lines[2].substring(HASH_PREFIX.length())));
+			}
+			if (!lines[2].startsWith(TIMELINE_PREFIX)) {
+				throw new IllegalArgumentException("Invalid pending action file.");
+			}
+			return Optional.of(switchTimeline(lines[2].substring(TIMELINE_PREFIX.length())));
+		}
+		throw new IllegalArgumentException("Invalid pending action file.");
 	}
 
 	public static void delete(Path file) throws IOException {
+		Path target = file.toAbsolutePath().normalize();
+		checkExistingParentDirectories(target);
 		BasicFileAttributes attributes;
 		try {
-			attributes = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+			attributes = Files.readAttributes(target, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
 		} catch (NoSuchFileException e) {
 			return;
 		}
 		if (attributes.isSymbolicLink() || !attributes.isRegularFile()) {
-			throw new IllegalArgumentException("The pending restore file is not a normal file.");
+			throw new IllegalArgumentException("The pending action file is not a normal file.");
 		}
-		Files.delete(file);
+		Files.delete(target);
 	}
 }

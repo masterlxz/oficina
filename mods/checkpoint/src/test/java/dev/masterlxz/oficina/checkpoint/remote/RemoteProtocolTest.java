@@ -59,6 +59,47 @@ class RemoteProtocolTest {
 	}
 
 	@Test
+	void actionRequestsRoundTripWithNewKinds() {
+		RemoteProtocol.Request goBack = RemoteProtocol.decodeRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.GO_BACK, CHECKPOINT.hash()));
+		assertEquals(RemoteProtocol.Kind.GO_BACK, goBack.kind());
+		assertEquals(CHECKPOINT.hash(), goBack.argument());
+
+		RemoteProtocol.Request switchTimeline = RemoteProtocol.decodeRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SWITCH, "t12"));
+		assertEquals(RemoteProtocol.Kind.SWITCH, switchTimeline.kind());
+		assertEquals("t12", switchTimeline.argument());
+
+		assertEquals(RemoteProtocol.Kind.GO_BACK, RemoteProtocol.Kind.fromId((byte) 3));
+		assertEquals(RemoteProtocol.Kind.SWITCH, RemoteProtocol.Kind.fromId((byte) 4));
+	}
+
+	@Test
+	void scheduledActionResponsesRoundTripWithoutPayload() {
+		RemoteProtocol.Response goBack = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.scheduled(RemoteProtocol.Kind.GO_BACK)));
+		assertTrue(goBack.ok());
+		assertNull(goBack.error());
+		assertEquals(RemoteProtocol.Kind.GO_BACK, goBack.kind());
+		assertEquals(List.of(), goBack.timelines());
+		assertEquals(List.of(), goBack.checkpoints());
+		assertNull(goBack.mainTopHash());
+		assertNull(goBack.saveHash());
+
+		RemoteProtocol.Response switchTimeline = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.scheduled(RemoteProtocol.Kind.SWITCH)));
+		assertTrue(switchTimeline.ok());
+		assertEquals(RemoteProtocol.Kind.SWITCH, switchTimeline.kind());
+		assertNull(switchTimeline.saveHash());
+
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.Response.scheduled(RemoteProtocol.Kind.LIST));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.Response.scheduled(RemoteProtocol.Kind.SAVE));
+		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.Response.scheduled(null));
+	}
+
+	@Test
 	void responseRoundTripsListSaveAndError() {
 		List<Timeline> timelines = List.of(
 				new Timeline("main", "Main", true),
@@ -119,6 +160,10 @@ class RemoteProtocolTest {
 		assertEquals("Response is too large.", oversized.getMessage());
 		byte[] badStringLength = new byte[] {1, 0, 0, 0, 8, 1};
 		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.decodeResponse(badStringLength));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeResponse(new byte[] {1, 1, 5}));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeResponse(new byte[] {1, 1, 3, 0}));
 		byte[] tooManyTimelines = new byte[] {1, 1, 1, 0, 0, 0, 0, 0, 0, 4, 1};
 		assertThrows(IllegalArgumentException.class,
 				() -> RemoteProtocol.decodeResponse(tooManyTimelines));
