@@ -8,7 +8,7 @@ package dev.masterlxz.oficina.checkpoint.client;
 public final class CheckpointColors {
 	public static final int WHITE = 0xFFEDE7D9; // --paper
 	public static final int GRAY = 0xFF9AA6AF; // --muted
-	public static final int DARK_GRAY = 0xFF7C8993; // --muted dimmed for secondary hints
+	public static final int DARK_GRAY = 0xFF4A545C; // --muted dimmed for secondary hints
 	public static final int RED = 0xFFE08A74; // --danger
 	public static final int YELLOW = 0xFFE6D475; // --node
 	public static final int GREEN = 0xFF78DD8F; // --current
