@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-31 (Sessão 31: P-20 residual — URL da API do Modrinth compartilhada e endurecida)
+> Última atualização: 2026-12-31 (Sessão 32: P-16 — ordenar contêineres em linhas ou colunas no simplebutbetter)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -94,7 +94,12 @@ Sessão 31 (PR #425) `tools/mrpack.py` e `tools/modrinth_publish.py` passaram a 
 compartilhada `tools/modrinth_url.py` (HTTPS em `api.modrinth.com/v2`, sem query/fragment,
 `.`/`..`, `%` no path, `\` ou não-ASCII/controle); `_fetch_version` valida a URL inicial antes do
 `Request` e `ModrinthApi` valida a `base_url` pela mesma regra; o setup real e o job `publish`
-continuam em P-20.**
+continuam em P-20. Na Sessão 32 (PR #443) o `simplebutbetter` ganhou o ordenador de contêineres
+(P-16, ADR 0012): payload booleano `simplebutbetter:sort`, `SortRules`/`SortServer` autoritativos
+(merge por item+componentes, ordem por id, linhas/colunas, grade 9×N/9×3/5×1/3×3), dois botões
+20×20 (`⇄`/`⇅`) acima da moldura com fallback à direita/topo, testes JUnit e `MinecraftTestSupport`
+ligando componentes de item no bootstrap; conferência visual e limites (sem cooldown, subclasse
+modada, fiação `register`/`onInitialize`/outros viewers) em P-16/P-12/P-13.**
 
 ## O que é
 
@@ -153,8 +158,11 @@ automaticamente no Prism Launcher. Um mesmo repositório guarda o núcleo e vár
   legado); na Sessão 22 (Fatia 4b-4b) o Save remoto ganhou screenshot opcional (preview
   320×180 ≤ 256 KiB) e a lista remota ganhou miniaturas 32×18 (`THUMBNAILS`). Falta exercitar
   no Prism/Crafty (P-06/P-10).
-- **Mod próprio `simplebutbetter` (ADR 0005, ADR 0006):** `mods/simplebutbetter/`, Fabric
-  26.4.1/Java 25; três botões 20x20 na coluna direita da tela de troca (`⇄` manual, modo
+- **Mod próprio `simplebutbetter` (ADR 0005, ADR 0006, ADR 0012):** `mods/simplebutbetter/`, Fabric
+  26.4.1/Java 25; nas telas de `ChestMenu`/`ShulkerBoxMenu`/`HopperMenu`/`DispenserMenu`, dois
+  botões 20×20 (`⇄` linhas, `⇅` colunas) ordenam o conteúdo do contêiner no servidor (merge por
+  item+componentes, id crescente estável, grade 9×N/9×3/5×1/3×3; inventário do jogador e menus
+  modados fora; conferência visual no Prism em P-16). Na tela de troca, três botões 20x20 na coluna direita (`⇄` manual, modo
   `=`/`≤`/`*`, auto `▶`/`■`, tooltips literais em inglês, sem keybind/config/mensagens). Rerola
   ofertas vanilhas de villager (profissão válida, nível 1, XP 0, nenhuma oferta usada) e
   wandering trader (nenhuma oferta usada) antes da primeira troca, devolve itens das slots,

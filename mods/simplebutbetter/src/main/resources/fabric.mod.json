@@ -3,7 +3,7 @@
   "id": "simplebutbetter",
   "version": "${version}",
   "name": "Oficina — SimpleButBetter",
-  "description": "Small conveniences that keep Minecraft's mechanics: reroll trades of a villager or wandering trader before the first trade, without breaking a workstation.",
+  "description": "Small conveniences that keep Minecraft's mechanics: reroll trades of a villager or wandering trader before the first trade, and sort storage containers with one click.",
   "authors": ["masterlxz"],
   "contact": {
     "sources": "https://github.com/masterlxz/oficina"

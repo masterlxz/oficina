@@ -48,7 +48,11 @@ cada abertura; pedidos de mudança são feitos pelo chat e viram edições no re
    rerolar ofertas vanilhas de villager/wandering trader antes da primeira troca, mais os
    controles de modo (`=`/`≤`/`*`) e auto-reroll (`▶`/`■`) com alvo na oferta selecionada (ADR
    0006; sem quebrar bancada, some quando travado, tooltips literais em inglês, sem keybind/
-   config/mensagens). O workflow `Pack` compila os dois mods, publica os artefatos
+   config/mensagens); e, na Sessão 32 (ADR 0012), dois botões `⇄` linhas/`⇅` colunas nas telas
+   de contêineres de armazenamento (`ChestMenu`, `ShulkerBoxMenu`, `HopperMenu`,
+   `DispenserMenu`), com ordenação no servidor que agrupa por item+componentes, ordena por id e
+   preenche em linhas ou colunas, sem tocar o inventário do jogador. O workflow `Pack` compila
+   os dois mods, publica os artefatos
    (`checkpoint-jar`, `simplebutbetter-jar`) e passa `--mod-jar <id>=<caminho>` ao compositor,
    que valida o jar (`zip`, `fabric.mod.json` com `id` igual à pasta e `version` igual a
    `mod_version` de `gradle.properties`, nome `<id>-<versao>.jar`, teto de tamanho/entradas,
