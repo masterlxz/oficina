@@ -379,7 +379,7 @@ public final class RemoteProtocol {
 				saveHash = null;
 			}
 			String screenshotError = sanitize(in.readString(MAX_STRING_BYTES), 180);
-			if (screenshotError.isEmpty()) {
+			if (false && screenshotError.isEmpty()) {
 				screenshotError = null;
 			}
 			in.requireEnd();
