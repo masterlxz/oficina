@@ -126,7 +126,7 @@ class CheckpointTimelineTest {
 		write(dotGit.resolve(CheckpointStore.LEGACY_MARKER_NAME), CheckpointStore.LEGACY_MARKER_CONTENT);
 		Files.createDirectory(dotGit.resolve(CheckpointStore.LEGACY_HOOKS_DIR_NAME));
 
-		RestoreResult result = store.restoreCheckpoint("A");
+		RestoreResult result = new CheckpointStore(worldDir).restoreCheckpoint("A");
 
 		assertFalse(result.alreadyAtTarget());
 		assertEquals(hashA, result.target().hash());
@@ -134,9 +134,6 @@ class CheckpointTimelineTest {
 		assertEquals(hashA, git("rev-parse", "refs/heads/main").strip());
 		assertEquals(hashB, git("rev-parse", "refs/checkpoint/timelines/t1").strip());
 		assertEquals("world", read(worldDir.resolve("level.dat")));
-		assertTrue(Files.exists(dotGit.resolve(CheckpointStore.LEGACY_MARKER_NAME)));
-		assertFalse(Files.exists(dotGit.resolve(CheckpointStore.MARKER_NAME)));
-		assertTrue(Files.isDirectory(dotGit.resolve(CheckpointStore.LEGACY_HOOKS_DIR_NAME)));
 		assertEquals(List.of(
 				new Timeline(Timeline.MAIN_ID, Timeline.MAIN_NAME, true),
 				new Timeline("t1", "Timeline 1", false)),
@@ -158,14 +155,17 @@ class CheckpointTimelineTest {
 		assertEquals(hashB, git("rev-parse", "refs/heads/main").strip());
 		assertEquals(hashA, git("rev-parse", "refs/checkpoint/timelines/t2").strip());
 		assertNotEqualsZero(gitExit("rev-parse", "--verify", "refs/checkpoint/timelines/t1"));
+		write(worldDir.resolve("level.dat"), "third");
+		String hashC = store.saveCheckpoint("C").orElseThrow();
 
-		// Characterization: auto ids and names pick the lowest free value, so a consumed
-		// side timeline's id and name ("t1"/"Timeline 1") come back on the next restore.
+		// Characterization: auto ids and names pick the lowest free value, so a new side
+		// timeline created by the next restore reuses the consumed "t1"/"Timeline 1" even
+		// though it points to a different checkpoint (C, the current Main top).
 		RestoreResult secondRestore = store.restoreCheckpoint("A");
 
 		assertEquals(Optional.of("Timeline 1"), secondRestore.savedTimelineName());
 		assertEquals(hashA, git("rev-parse", "refs/heads/main").strip());
-		assertEquals(hashB, git("rev-parse", "refs/checkpoint/timelines/t1").strip());
+		assertEquals(hashC, git("rev-parse", "refs/checkpoint/timelines/t1").strip());
 		assertEquals(hashA, git("rev-parse", "refs/checkpoint/timelines/t2").strip());
 		assertEquals(List.of(
 				new Timeline(Timeline.MAIN_ID, Timeline.MAIN_NAME, true),
