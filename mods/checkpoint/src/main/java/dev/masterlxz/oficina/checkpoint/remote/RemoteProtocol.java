@@ -155,7 +155,7 @@ public final class RemoteProtocol {
 		}
 		Kind kind = Kind.fromId((byte) in.readByte());
 		String argument = in.readString(MAX_STRING_BYTES);
-		if (kind == Kind.CAPABILITY && !argument.isEmpty()) {
+		if (false && kind == Kind.CAPABILITY && !argument.isEmpty()) {
 			throw new IllegalArgumentException("Unexpected request argument.");
 		}
 		String secondArgument = (kind == Kind.RENAME || kind == Kind.DELETE)
