@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-31 (Sessão 30: modpack renomeado para Vanilla But Better — ADR 0011; P-22 CurseForge anotado)
+> Última atualização: 2026-12-31 (Sessão 31: P-20 residual — URL da API do Modrinth compartilhada e endurecida)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -89,7 +89,12 @@ publicador do Modrinth foram endurecidos: host/redirect do CDN e da API pinados
 (64 MiB, somado entre `.pw.toml`), respostas JSON da API limitadas a 4 MiB, nomes reservados/ilegais
 de Windows recusados em `.pw.toml`, erros de HTTP/JSON/rede classificados em `MrpackError`/
 `PublishError` (404 separado de auth/rede), e todos os artefatos/nomes de upload validados antes de
-qualquer publicação; o setup real do Modrinth (projetos/environment/secret) segue em P-20.**
+qualquer publicação; o setup real do Modrinth (projetos/environment/secret) segue em P-20. Na
+Sessão 31 (PR #425) `tools/mrpack.py` e `tools/modrinth_publish.py` passaram a usar a validação
+compartilhada `tools/modrinth_url.py` (HTTPS em `api.modrinth.com/v2`, sem query/fragment,
+`.`/`..`, `%` no path, `\` ou não-ASCII/controle); `_fetch_version` valida a URL inicial antes do
+`Request` e `ModrinthApi` valida a `base_url` pela mesma regra; o setup real e o job `publish`
+continuam em P-20.**
 
 ## O que é
 
