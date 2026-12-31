@@ -433,10 +433,30 @@ class RemoteCheckpointServiceTest {
 		assertEquals(List.of("Main", "Casa antiga", "Timeline 2"),
 				store.listTimelines().stream().map(Timeline::name).toList());
 
-		RemoteProtocol.Response duplicate = requestRename(worldDir, "t2", "casa antiga", true);
+		RemoteProtocol.Response duplicate = requestRename(worldDir, "t2", "CASA ANTIGA", true);
 		assertFalse(duplicate.ok());
 		assertEquals("There is already a timeline named \"Casa antiga\".", duplicate.error());
 		assertEquals(List.of("Main", "Casa antiga", "Timeline 2"),
+				store.listTimelines().stream().map(Timeline::name).toList());
+	}
+
+	@Test
+	void opRenameTruncatesLongDuplicateMessage() throws Exception {
+		createSideTimeline(worldDir);
+		write(worldDir.resolve("level.dat"), "other");
+		CheckpointStore store = new CheckpointStore(worldDir);
+		store.saveCheckpoint("Other").orElseThrow();
+		store.restoreCheckpoint("Base");
+		String longName = "N".repeat(200);
+		assertTrue(requestRename(worldDir, "t1", longName, true).ok());
+
+		RemoteProtocol.Response duplicate = requestRename(worldDir, "t2", longName, true);
+
+		assertFalse(duplicate.ok());
+		assertEquals(180, duplicate.error().codePointCount(0, duplicate.error().length()));
+		assertTrue(duplicate.error().startsWith("There is already a timeline named \""));
+		assertTrue(duplicate.error().endsWith("…"));
+		assertEquals(List.of("Main", longName, "Timeline 2"),
 				store.listTimelines().stream().map(Timeline::name).toList());
 	}
 
