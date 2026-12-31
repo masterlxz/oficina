@@ -113,6 +113,47 @@ class RemoteProtocolTest {
 	}
 
 	@Test
+	void capabilityRequestsAndResponsesRoundTripWithFeatures() {
+		RemoteProtocol.Request request = RemoteProtocol.decodeRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.CAPABILITY, ""));
+		assertEquals(RemoteProtocol.Kind.CAPABILITY, request.kind());
+		assertEquals("", request.argument());
+		assertEquals(RemoteProtocol.Kind.CAPABILITY, RemoteProtocol.Kind.fromId((byte) 7));
+
+		RemoteProtocol.Response allowed = RemoteProtocol.decodeResponse(
+				RemoteProtocol.encodeResponse(RemoteProtocol.Response.capability(true, 5)));
+		assertTrue(allowed.ok());
+		assertNull(allowed.error());
+		assertEquals(RemoteProtocol.Kind.CAPABILITY, allowed.kind());
+		assertTrue(allowed.allowed());
+		assertEquals(5, allowed.features());
+		assertEquals(List.of(), allowed.timelines());
+		assertEquals(List.of(), allowed.checkpoints());
+		assertNull(allowed.saveHash());
+
+		RemoteProtocol.Response denied = RemoteProtocol.decodeResponse(
+				RemoteProtocol.encodeResponse(RemoteProtocol.Response.capability(false, 0)));
+		assertTrue(denied.ok());
+		assertFalse(denied.allowed());
+		assertEquals(0, denied.features());
+
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.Response.capability(true, -1));
+
+		byte[] encoded = RemoteProtocol.encodeResponse(RemoteProtocol.Response.capability(true, 5));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeResponse(Arrays.copyOf(encoded, encoded.length - 1)));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeResponse(Arrays.copyOf(encoded, encoded.length + 1)));
+		byte[] badBoolean = encoded.clone();
+		badBoolean[3] = 2;
+		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.decodeResponse(badBoolean));
+		byte[] negativeFeatures = encoded.clone();
+		negativeFeatures[4] = (byte) 0x80;
+		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.decodeResponse(negativeFeatures));
+	}
+
+	@Test
 	void scheduledActionResponsesRoundTripWithoutPayload() {
 		RemoteProtocol.Response goBack = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
 				RemoteProtocol.Response.scheduled(RemoteProtocol.Kind.GO_BACK)));
@@ -170,7 +211,7 @@ class RemoteProtocolTest {
 		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.Response.deleted(0, false));
 		assertThrows(IllegalArgumentException.class,
 				() -> RemoteProtocol.encodeResponse(new RemoteProtocol.Response(true, null,
-						RemoteProtocol.Kind.DELETE, List.of(), List.of(), null, null, 0, false)));
+						RemoteProtocol.Kind.DELETE, List.of(), List.of(), null, null, 0, false, false, 0)));
 
 		byte[] encoded = RemoteProtocol.encodeResponse(RemoteProtocol.Response.deleted(2, true));
 		assertThrows(IllegalArgumentException.class,

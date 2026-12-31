@@ -121,6 +121,39 @@ class RemoteCheckpointServiceTest {
 	}
 
 	@Test
+	void capabilityReportsAllowedAndFeaturesWithoutSideEffects() throws Exception {
+		AtomicInteger saves = new AtomicInteger();
+		RemoteProtocol.Response op = RemoteProtocol.decodeResponse(
+				RemoteCheckpointService.handleRequest(
+						RemoteProtocol.encodeRequest(RemoteProtocol.Kind.CAPABILITY, ""),
+						true, true, worldDir, pendingFile, saves::incrementAndGet));
+		assertNotNull(op);
+		assertTrue(op.ok());
+		assertNull(op.error());
+		assertEquals(RemoteProtocol.Kind.CAPABILITY, op.kind());
+		assertTrue(op.allowed());
+		assertEquals(RemoteCheckpointService.FEATURES, op.features());
+
+		RemoteProtocol.Response nonOp = RemoteProtocol.decodeResponse(
+				RemoteCheckpointService.handleRequest(
+						RemoteProtocol.encodeRequest(RemoteProtocol.Kind.CAPABILITY, ""),
+						true, false, worldDir, pendingFile, saves::incrementAndGet));
+		assertNotNull(nonOp);
+		assertTrue(nonOp.ok());
+		assertNull(nonOp.error());
+		assertEquals(RemoteProtocol.Kind.CAPABILITY, nonOp.kind());
+		assertFalse(nonOp.allowed());
+		assertEquals(RemoteCheckpointService.FEATURES, nonOp.features());
+
+		assertEquals(0, saves.get());
+		assertFalse(Files.exists(worldDir.resolve(".git")));
+		assertFalse(Files.exists(pendingFile));
+		assertNull(RemoteCheckpointService.handleRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.CAPABILITY, ""),
+				false, true, worldDir, pendingFile, saves::incrementAndGet));
+	}
+
+	@Test
 	void integratedServerRequestIsIgnoredWithoutTouchingWorld() {
 		AtomicInteger saves = new AtomicInteger();
 		assertNull(RemoteCheckpointService.handleRequest(

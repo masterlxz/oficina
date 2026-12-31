@@ -227,6 +227,68 @@ class RemoteRequestRegistryTest {
 	}
 
 	@Test
+	void capabilityRequestsExpireAtShortTimeoutQuickly() {
+		AtomicLong now = new AtomicLong(0);
+		RemoteRequestRegistry registry = new RemoteRequestRegistry(now::get,
+				RemoteRequestRegistry.LIST_TIMEOUT_NANOS, 0);
+		List<String> errors = new ArrayList<>();
+		int capability = registry.begin(RemoteProtocol.Kind.CAPABILITY, (response, error) -> errors.add(error));
+		int list = registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> errors.add(error));
+		now.set(RemoteRequestRegistry.CAPABILITY_TIMEOUT_NANOS - 1);
+		registry.expire();
+		assertTrue(registry.isPending(capability));
+		assertTrue(registry.isPending(list));
+		assertTrue(errors.isEmpty());
+		now.set(RemoteRequestRegistry.CAPABILITY_TIMEOUT_NANOS);
+		registry.expire();
+		assertFalse(registry.isPending(capability));
+		assertTrue(registry.isPending(list));
+		assertEquals(List.of(CheckpointText.error(null)), errors);
+	}
+
+	@Test
+	void deliversCapabilityResponsesAndRejectsDifferentKind() {
+		RemoteRequestRegistry registry = new RemoteRequestRegistry();
+		List<RemoteProtocol.Response> responses = new ArrayList<>();
+		List<String> errors = new ArrayList<>();
+		int allowed = registry.begin(RemoteProtocol.Kind.CAPABILITY, (response, error) -> {
+			responses.add(response);
+			errors.add(error);
+		});
+		List<byte[]> allowedChunks = RemoteProtocol.splitChunks(
+				RemoteProtocol.encodeResponse(RemoteProtocol.Response.capability(true, 3)));
+		for (int i = 0; i < allowedChunks.size(); i++) {
+			registry.accept(allowed, i, allowedChunks.size(), allowedChunks.get(i));
+		}
+		assertEquals(1, responses.size());
+		assertTrue(responses.get(0).ok());
+		assertTrue(responses.get(0).allowed());
+		assertEquals(3, responses.get(0).features());
+		assertEquals(RemoteProtocol.Kind.CAPABILITY, responses.get(0).kind());
+		assertNull(errors.get(0));
+
+		List<RemoteProtocol.Response> deniedResponses = new ArrayList<>();
+		int denied = registry.begin(RemoteProtocol.Kind.CAPABILITY, (response, error) -> deniedResponses.add(response));
+		List<byte[]> deniedChunks = RemoteProtocol.splitChunks(
+				RemoteProtocol.encodeResponse(RemoteProtocol.Response.capability(false, 0)));
+		for (int i = 0; i < deniedChunks.size(); i++) {
+			registry.accept(denied, i, deniedChunks.size(), deniedChunks.get(i));
+		}
+		assertEquals(1, deniedResponses.size());
+		assertTrue(deniedResponses.get(0).ok());
+		assertFalse(deniedResponses.get(0).allowed());
+
+		List<String> mismatchErrors = new ArrayList<>();
+		int mismatch = registry.begin(RemoteProtocol.Kind.CAPABILITY, (response, error) -> mismatchErrors.add(error));
+		List<byte[]> saveChunks = RemoteProtocol.splitChunks(
+				RemoteProtocol.encodeResponse(RemoteProtocol.Response.save("abc")));
+		for (int i = 0; i < saveChunks.size(); i++) {
+			registry.accept(mismatch, i, saveChunks.size(), saveChunks.get(i));
+		}
+		assertEquals(List.of(CheckpointText.error(null)), mismatchErrors);
+	}
+
+	@Test
 	void deliversScheduledActionResultForGoBack() {
 		RemoteRequestRegistry registry = new RemoteRequestRegistry();
 		List<RemoteProtocol.Response> responses = new ArrayList<>();
