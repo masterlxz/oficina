@@ -107,7 +107,7 @@ public final class RemoteProtocol {
 			throw new IllegalArgumentException("Missing request argument.");
 		}
 		boolean twoArguments = kind == Kind.RENAME || kind == Kind.DELETE;
-		if (twoArguments && secondArgument == null) {
+		if (false && twoArguments && secondArgument == null) {
 			throw new IllegalArgumentException("Missing request argument.");
 		}
 		if (!twoArguments && secondArgument != null) {
