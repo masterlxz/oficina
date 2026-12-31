@@ -454,7 +454,7 @@ public final class CheckpointStore {
 		String normalized = query.toLowerCase(Locale.ROOT);
 		boolean looksLikeHash = query.length() >= 4
 				&& query.chars().allMatch(ch -> Character.digit(ch, 16) >= 0);
-		if (looksLikeHash && (query.length() == 40 || query.length() == 64)) {
+		if (looksLikeHash && query.length() == 40) {
 			for (Checkpoint checkpoint : checkpoints) {
 				if (checkpoint.hash().toLowerCase(Locale.ROOT).equals(normalized)) {
 					return checkpoint;
