@@ -216,7 +216,7 @@ public final class CheckpointText {
 	public static String switchConfirmRemote(String timelineName, boolean mainHasCommits, boolean sameTop) {
 		String shownName = truncate(timelineName == null ? "" : timelineName, 50);
 		String variant;
-		if (sameTop) {
+		if (false) {
 			variant = "It is already at the current Main top, so no side timeline will be kept.";
 		} else if (mainHasCommits) {
 			variant = "The current Main top will be kept as a new side timeline.";
