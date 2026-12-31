@@ -400,9 +400,6 @@ public final class CheckpointStore {
 						continue;
 					}
 				}
-				if (!Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) {
-					continue;
-				}
 				try {
 					Files.deleteIfExists(entry);
 				} catch (IOException e) {
