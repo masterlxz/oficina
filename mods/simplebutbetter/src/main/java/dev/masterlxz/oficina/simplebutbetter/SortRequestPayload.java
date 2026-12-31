@@ -8,7 +8,7 @@ import net.minecraft.resources.Identifier;
 /** Client-to-server request to sort the open storage container. */
 public record SortRequestPayload(SortMode mode) implements CustomPacketPayload {
 	public static final CustomPacketPayload.Type<SortRequestPayload> TYPE = new CustomPacketPayload.Type<>(
-			Identifier.fromNamespaceAndPath(SimpleButBetterMod.MOD_ID, "sort"));
+			Identifier.fromNamespaceAndPath(SimpleButBetterMod.MOD_ID, "sortx"));
 
 	public static final StreamCodec<RegistryFriendlyByteBuf, SortRequestPayload> CODEC = StreamCodec.of(
 			(buf, payload) -> buf.writeBoolean(payload.mode() == SortMode.COLUMNS),
