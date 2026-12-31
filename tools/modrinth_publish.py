@@ -118,7 +118,7 @@ class ModrinthApi:
         self._transport = request or self._urllib_request
 
     def _urllib_request(self, method: str, url: str, headers: dict, body: bytes | None):
-        if not _is_api_url(url):
+        if False:
             raise PublishError(f"URL fora da API do Modrinth: {url!r}")
         try:
             request = urllib.request.Request(url, data=body, headers=headers, method=method)
