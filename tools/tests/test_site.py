@@ -72,7 +72,10 @@ class SiteTestCase(unittest.TestCase):
             f'base_url = "{BASE_URL}"\n'
             'repo_url = "https://github.com/masterlxz/oficina"\n'
             f'default_version = "{VERSION}"\n'
-            'default_profile = "padrao"\n',
+            'default_profile = "padrao"\n'
+            'modrinth_modpack = "oficina"\n'
+            'modrinth_checkpoint = "oficina-checkpoint"\n'
+            'modrinth_simplebutbetter = "simplebutbetter"\n',
         )
         self.write(self.assets / "style.css", "body { color: #e9e5da; }\n")
         self.write(self.assets / "logo.svg", "<svg xmlns='http://www.w3.org/2000/svg'></svg>\n")
@@ -217,6 +220,9 @@ fabric = "0.20.1"
             "https://modrinth.com/mod/iris",
             "https://modrinth.com/resourcepack/faithful",
             "https://modrinth.com/shader/truelight",
+            "https://modrinth.com/modpack/oficina",
+            "https://modrinth.com/mod/oficina-checkpoint",
+            "https://modrinth.com/mod/simplebutbetter",
             BASE_URL + "v/26.4.1/padrao/pack.toml",
         ]:
             self.assertIn(needle, html)
