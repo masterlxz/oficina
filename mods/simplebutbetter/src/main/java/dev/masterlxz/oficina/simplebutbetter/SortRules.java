@@ -44,7 +44,7 @@ public final class SortRules {
 		if (menu instanceof DispenserMenu) {
 			return new ContainerScope(9, 3, 3);
 		}
-		return null;
+		return new ContainerScope(9, 9, 1);
 	}
 
 	public static List<ItemStack> sort(List<ItemStack> stacks, ContainerScope scope, SortMode mode) {
