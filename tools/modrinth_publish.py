@@ -12,14 +12,14 @@ import secrets
 import sys
 import tomllib
 import urllib.error
-import urllib.parse
 import urllib.request
 import zipfile
 import zlib
 from pathlib import Path
 
+from modrinth_url import build_api_opener, is_api_url
+
 API_BASE = "https://api.modrinth.com/v2"
-API_HOST = "api.modrinth.com"
 MAX_API_BYTES = 4 * 1024 * 1024  # teto da resposta JSON da API; mesmo valor em mrpack.py
 USER_AGENT = "masterlxz-oficina-modrinth-publish/1.0"
 FILE_RE = re.compile(r"^[A-Za-z0-9._+-]+$")
@@ -38,34 +38,7 @@ class _HttpStatusError(PublishError):
         super().__init__(f"Modrinth respondeu {status} em {method} {path}: {detail}")
 
 
-# Mesma checagem existe em mrpack.py; manter as duas em sincronia.
-def _is_api_url(url: str) -> bool:
-    if not isinstance(url, str):
-        return False
-    try:
-        parts = urllib.parse.urlsplit(url)
-        port = parts.port
-    except ValueError:
-        return False
-    return (
-        parts.scheme == "https"
-        and parts.hostname == API_HOST
-        and parts.username is None
-        and parts.password is None
-        and port in (None, 443)
-        and parts.path.startswith("/")
-    )
-
-
-class _ApiRedirectHandler(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        target = urllib.parse.urljoin(req.full_url, newurl)
-        if not _is_api_url(target):
-            raise PublishError(f"redirect para fora da API do Modrinth: {target!r}")
-        return super().redirect_request(req, fp, code, msg, headers, target)
-
-
-_API_OPENER = urllib.request.build_opener(_ApiRedirectHandler())
+_API_OPENER = build_api_opener(PublishError)
 
 
 def _decode_json(payload: bytes, where: str):
@@ -113,18 +86,18 @@ class ModrinthApi:
             raise PublishError("token do Modrinth ausente (secret MODRINTH_TOKEN)")
         self.token = token
         self.base_url = base_url.rstrip("/")
-        if not _is_api_url(self.base_url + "/"):
+        if not is_api_url(self.base_url + "/"):
             raise PublishError(f"base_url do Modrinth inválida: {base_url!r}")
         self._transport = request or self._urllib_request
 
     def _urllib_request(self, method: str, url: str, headers: dict, body: bytes | None):
-        if not _is_api_url(url):
+        if not is_api_url(url):
             raise PublishError(f"URL fora da API do Modrinth: {url!r}")
         try:
             request = urllib.request.Request(url, data=body, headers=headers, method=method)
             with _API_OPENER.open(request, timeout=60) as response:
                 final_url = response.geturl()
-                if not _is_api_url(final_url):
+                if not is_api_url(final_url):
                     raise PublishError(f"redirect para fora da API do Modrinth: {final_url!r}")
                 data = response.read(MAX_API_BYTES + 1)
                 if len(data) > MAX_API_BYTES:
@@ -305,7 +278,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             with zipfile.ZipFile(mrpack_path) as archive:
                 manifest = json.loads(archive.read("modrinth.index.json").decode("utf-8"))
-        except (zipfile.BadZipFile, KeyError, ValueError, OSError, zlib.error, RuntimeError, NotImplementedError) as exc:
+        except (zipfile.BadZipFile, KeyError, ValueError, OSError, zlib.error, RuntimeError) as exc:
             raise PublishError(f".mrpack inválido {mrpack_path}: {exc}") from exc
         if not isinstance(manifest, dict):
             raise PublishError(f".mrpack inválido {mrpack_path}: manifest não é objeto")

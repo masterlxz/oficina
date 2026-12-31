@@ -21,6 +21,7 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
 import modrinth_publish  # noqa: E402
+import modrinth_url  # noqa: E402
 import mrpack  # noqa: E402
 
 MC = "26.4.1"
@@ -775,8 +776,8 @@ class MrpackDownloadTest(unittest.TestCase):
 
     def test_fetch_api_opener_uses_redirect_handler_and_is_api_url(self) -> None:
         handlers = mrpack._API_OPENER.handlers
-        self.assertTrue(any(isinstance(handler, mrpack._ApiRedirectHandler) for handler in handlers))
-        self.assertTrue(mrpack._is_api_url("https://api.modrinth.com/v2/version/v1"))
+        self.assertTrue(any(isinstance(handler, modrinth_url.ApiRedirectHandler) for handler in handlers))
+        self.assertTrue(modrinth_url.is_api_url("https://api.modrinth.com/v2/version/v1"))
         for url in (
             "http://api.modrinth.com/v2/version/v1",
             "https://api.modrinth.com.evil.test/v2/x",
@@ -787,13 +788,15 @@ class MrpackDownloadTest(unittest.TestCase):
             "https://api.modrinth.com/",
             "https://api.modrinth.com/v1/version/v1",
             "https://api.modrinth.com/v2evil/version/v1",
+            "https://api.modrinth.com/v2/../v1/version/v1",
+            "https://api.modrinth.com/v2/%2e%2e/v1/version/v1",
             "https://api.modrinth.com/v2/version/v1?x=1",
             "https://api.modrinth.com/v2/version/v1#x",
             "not-a-url",
         ):
             with self.subTest(url=url):
-                self.assertFalse(mrpack._is_api_url(url))
-        handler = mrpack._ApiRedirectHandler()
+                self.assertFalse(modrinth_url.is_api_url(url))
+        handler = modrinth_url.ApiRedirectHandler(mrpack.MrpackError)
         request = urllib.request.Request("https://api.modrinth.com/v2/version/v1")
         with self.assertRaises(mrpack.MrpackError) as ctx:
             handler.redirect_request(request, None, 302, "Found", {}, "https://evil.test/v2/version/v1")
@@ -956,14 +959,15 @@ class PublishTest(unittest.TestCase):
 
     def test_api_opener_uses_redirect_handler_and_rejects_other_hosts(self) -> None:
         handlers = modrinth_publish._API_OPENER.handlers
-        self.assertTrue(any(isinstance(handler, modrinth_publish._ApiRedirectHandler) for handler in handlers))
-        handler = modrinth_publish._ApiRedirectHandler()
+        self.assertTrue(any(isinstance(handler, modrinth_url.ApiRedirectHandler) for handler in handlers))
+        handler = modrinth_url.ApiRedirectHandler(modrinth_publish.PublishError)
         request = urllib.request.Request("https://api.modrinth.com/v2/project/oficina")
         for target in (
             "https://evil.test/steal",
             "http://api.modrinth.com/v2/project/outra",
             "//evil.test/v2/project/outra",
             "https://api.modrinth.com/v1/project/outra",
+            "https://api.modrinth.com/v2/../v1/project/outra",
             "https://api.modrinth.com/v2/project/outra?x=1",
             "https://api.modrinth.com/v2/project/outra#x",
         ):
@@ -986,6 +990,9 @@ class PublishTest(unittest.TestCase):
             "https://api.modrinth.com",
             "https://api.modrinth.com/v1",
             "https://api.modrinth.com/v2extra",
+            "https://api.modrinth.com/v2/..",
+            "https://api.modrinth.com/v2/../v2",
+            "https://api.modrinth.com/v2/%2e%2e",
             "https://api.modrinth.com/v2?x=1",
             "https://api.modrinth.com/v2#frag",
         ):
@@ -1005,8 +1012,8 @@ class PublishTest(unittest.TestCase):
         self.assertEqual([], opener.calls)
 
     def test_is_api_url_rejects_other_hosts_and_userinfo(self) -> None:
-        self.assertTrue(modrinth_publish._is_api_url("https://api.modrinth.com/v2/project/oficina"))
-        self.assertTrue(modrinth_publish._is_api_url("https://api.modrinth.com/v2"))
+        self.assertTrue(modrinth_url.is_api_url("https://api.modrinth.com/v2/project/oficina"))
+        self.assertTrue(modrinth_url.is_api_url("https://api.modrinth.com/v2"))
         for url in (
             "http://api.modrinth.com/v2/x",
             "https://api.modrinth.com.evil.test/v2/x",
@@ -1017,12 +1024,14 @@ class PublishTest(unittest.TestCase):
             "https://api.modrinth.com/",
             "https://api.modrinth.com/v1/x",
             "https://api.modrinth.com/v2evil/x",
+            "https://api.modrinth.com/v2/../x",
+            "https://api.modrinth.com/v2/project/./oficina",
             "https://api.modrinth.com/v2/project/oficina?x=1",
             "https://api.modrinth.com/v2/project/oficina#x",
             "not-a-url",
         ):
             with self.subTest(url=url):
-                self.assertFalse(modrinth_publish._is_api_url(url))
+                self.assertFalse(modrinth_url.is_api_url(url))
 
     def test_urllib_request_rejects_final_url_outside_api(self) -> None:
         api = modrinth_publish.ModrinthApi("token-123")
