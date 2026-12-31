@@ -79,7 +79,7 @@ public final class SortRules {
 			}
 			match.total += stack.getCount();
 		}
-		groups.sort(Comparator.comparing(group -> itemId(group.prototype)));
+		groups.sort(Comparator.comparing(group -> itemId(group.prototype)).reversed());
 
 		List<ItemStack> filled = new ArrayList<>();
 		for (Group group : groups) {
