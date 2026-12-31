@@ -219,7 +219,7 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 	}
 
 	static int[] controlsFrame(int guiLeft, int guiTop) {
-		int padding = 3;
+		int padding = 1;
 		int x = guiLeft + BUTTON_X - padding;
 		int y = guiTop + MANUAL_BUTTON_Y - padding;
 		int width = BUTTON_SIZE + 2 * padding;
