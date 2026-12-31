@@ -187,12 +187,20 @@ desde a Fatia 1 do multiverso (ADR 0009) **os comandos `/checkpoint` foram remov
 Fatia 4b-1 (Etapa 2 do ADR 0004), conectado a um servidor dedicado com o mod (fora de LAN), o
 menu de pausa ganha **Checkpoints**: quem tem cheats/op vê as timelines/checkpoints do mundo do
 servidor (abas, `Current`, 3 por página, sem miniaturas de screenshot) e pode **Save
-checkpoint** (sem screenshot; o servidor salva o mundo e commita) ou apenas fechar nas laterais
-(laterais são leitura nesta fatia). Quem não é op vê `You need cheats to use Checkpoints.` no
-padrão de erro da tela. Go back/Switch/Rename/Delete remotos (com `PendingRestore` aplicado no
-`SERVER_STOPPED` e Restart do Crafty) ficam para as próximas fatias; `PendingRestore`/
-`CheckpointServer` continuam no repositório. A instalação segue exigindo **Fabric 26.4.1 +
-Fabric API**, o jar em `mods/` e `git` no `PATH`.
+checkpoint** (sem screenshot; o servidor salva o mundo e commita). Na Fatia 4b-2 a `Main` com
+checkpoint selecionado ganhou **Go back to this checkpoint** e as laterais **Switch to this
+timeline**, com confirmação: o servidor só **agenda** a ação em
+`config/checkpoint/pending-restore.txt` (v2 com `action=restore` ou `action=switch`; o v1 antigo
+continua aceito) e mostra `Going back to "<nome>" scheduled. Restart the server to apply it.`
+ou `Switch to "<nome>" scheduled. Restart the server to apply it.`. A ação é aplicada no
+`SERVER_STOPPED` (mundo fechado/`session.lock` liberado) como no singleplayer — Go back preserva
+o topo atual da Main como lateral; Switch consome a lateral escolhida e preserva o topo atual
+como lateral nova — e o próximo start lê o mundo trocado; reinicie pelo Crafty. Um pedido novo
+sobrescreve o pendente anterior (o último vence); falha no apply mantém o arquivo e registra a
+causa no log do servidor. Quem não é op vê `You need cheats to use Checkpoints.` no padrão de
+erro da tela. Rename/Delete remotos e miniaturas/screenshot remotos ficam para as próximas
+fatias. A instalação segue exigindo **Fabric 26.4.1 + Fabric API**, o jar em `mods/` e `git` no
+`PATH`.
 
 ## Como o projeto é organizado
 

@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-30 (Sessão 19)
+> Última atualização: 2026-12-30 (Sessão 20)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -12,9 +12,9 @@ o `checkpoint-jar` da `main` funcionou no Prism 12.0.0 (sem detalhar cada passo 
 Falta o primeiro uso do pack no Prism (P-01), as medições do mod (P-06/P-07) e a conferência do
 nome para publicação (P-09). O mesmo jar roda em servidor dedicado Fabric (`environment: "*"`):
 desde a Sessão 19 (Fatia 4b-1) o menu de pausa em servidor dedicado com o mod abre a tela remota
-de listagem/Save para op (payloads Fabric, sem comandos); `PendingRestore`/`CheckpointServer`
-continuam para Go back/Switch remotos e o `SERVER_STOPPED` com mundo fechado/lock liberado e
-Restart do Crafty (falta testar no Crafty real, P-10). Na Sessão
+de listagem/Save para op (payloads Fabric, sem comandos); na Sessão 20 (Fatia 4b-2) Go back e
+Switch remotos agendam restore/switch no `pending-restore.txt` v2, aplicado no `SERVER_STOPPED`
+com mundo fechado/lock liberado e Restart do Crafty (falta testar no Crafty real, P-10). Na Sessão
 7 o módulo
 `performance` ganhou FerriteCore e BadOptimizations (licenças permissivas, sem dependências
 extras); a medição em jogo e os candidatos adiados ficam no P-11. A Sessão 8 criou o mod próprio
@@ -53,8 +53,11 @@ título (salvando o mundo), aplicam com o mundo fechado, reabrem o mundo e mostr
 chat; falha na aplicação deixa uma tela de erro com **Open world**/**Back to title**. Na Sessão
 19 saiu a Fatia 4b-1: no servidor dedicado com o mod, o menu de pausa ganha **Checkpoints** para
 op listar timelines/checkpoints remotamente (payloads Fabric em chunks) e **Save checkpoint**
-(sem screenshot), sem comandos; o resto do servidor dedicado (Go back/Switch/Rename/Delete
-remotos) fica para as próximas fatias.**
+(sem screenshot), sem comandos. Na Sessão 20 saiu a Fatia 4b-2: **Go back to this checkpoint**
+na Main e **Switch to this timeline** nas laterais só agendam restore/switch no
+`pending-restore.txt` v2, aplicado no `SERVER_STOPPED` (preserva/consome laterais como no
+singleplayer) e o jogador reinicia o servidor; Rename/Delete remotos e miniaturas/screenshot
+remotos ficam para as próximas fatias.**
 
 ## O que é
 
@@ -101,8 +104,10 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
   abrindo. No servidor dedicado (Fatia 4b-1), a tela remota no menu de pausa lista
   timelines/checkpoints e oferece Save para op via payloads Fabric (sem comandos; permissão
   `COMMANDS_GAMEMASTER` em cada pedido; lista em chunks com teto; singleplayer/LAN local
-  intactos); Go back/Switch/Rename/Delete remotos ficam para as próximas fatias. Falta exercitar
-  no Prism/Crafty (P-06/P-10).
+  intactos). Na Sessão 20 (Fatia 4b-2) Go back/Switch remotos agendam restore/switch no
+  `pending-restore.txt` v2 aplicado no `SERVER_STOPPED`; Rename/Delete remotos e miniaturas/
+  screenshot remotos ficam para as próximas fatias. Falta exercitar no Prism/Crafty
+  (P-06/P-10).
 - **Mod próprio `simplebutbetter` (ADR 0005, ADR 0006):** `mods/simplebutbetter/`, Fabric
   26.4.1/Java 25; três botões 20x20 na coluna direita da tela de troca (`⇄` manual, modo
   `=`/`≤`/`*`, auto `▶`/`■`, tooltips literais em inglês, sem keybind/config/mensagens). Rerola
