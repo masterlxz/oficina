@@ -171,6 +171,7 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
 
 ## Fora de escopo agora
 
-`.mrpack`, zip pronto de instância Prism, texturas próprias (resource pack nosso como pasta), outras versões do
-Minecraft; publicar os mods próprios no Modrinth; restaurar direto pelo menu de
+`zip pronto de instância Prism, texturas próprias (resource pack nosso como pasta), outras versões do
+Minecraft; publicar recursos de terceiros no Modrinth (o `.mrpack` e os mods próprios saem pelo job
+`publish` do `Pack`; ver ADR 0010, README e P-20); restaurar direto pelo menu de
 pausa sem sair do mundo; hospedagem gerenciada/outro loader.
