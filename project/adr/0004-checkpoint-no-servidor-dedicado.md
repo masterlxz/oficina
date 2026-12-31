@@ -300,15 +300,19 @@ e não tem como rodar no servidor.
   callback de evicção vira erro do novo pedido sem log próprio, e a fila/`tick` não têm teste
   extraído.
 - Fatia 4b-3: nada do fluxo Rename/Delete remotos no Crafty/Prism real (canal Fabric, botões,
-  confirmação/resultado, rename aplicado e lista atualizada; P-10); a tela (incluindo
-  `RenameTimelineScreen` em modo remoto) e a fiação Fabric só têm compilação/CI e leitura;
-  protocolo/serviço/registry têm JUnit (inclui o Delete com topo velho recusado por
-  `LIST_CHANGED`). Não medidos: resposta perdida/timeout depois de o servidor renomear/excluir
-  (o cliente fica em erro/timeout e a lista antiga pode ficar até recarregar), Rename
-  concorrente entre dois ops (a checagem de duplicado do serviço é fora do lock do store; o
-  store revalida e devolve erro genérico se houver corrida), Delete com o servidor salvando no
-  mesmo instante (o handler remoto é serializado na thread do servidor; a checagem de topo e o
-  delete não são uma operação atômica única no store), Delete do alvo de um Go back armado
-  (falha a cada stop até o admin remover o pendente; documentado acima) e repo SHA-256 com
-  checkpoint nomeado com o hash de outro (o `resolve` agora testa 64 hex como hash antes do
-  nome, coberto por `CheckpointStoreTest`, mas repo SHA-256 real não medido).
+  confirmação/resultado, rename aplicado, lista atualizada e recusa de lista velha com
+  `LIST_CHANGED`; P-10); a tela (incluindo `RenameTimelineScreen` em modo remoto) e a fiação
+  Fabric só têm compilação/CI e leitura; protocolo/serviço/registry têm JUnit (inclui o Delete
+  com topo velho/vazio e Main vazia recusados por `LIST_CHANGED`, e o `mainTopHash` vindo do
+  LIST aceito pelo DELETE). Não medidos: resposta perdida/timeout depois de o servidor
+  renomear/excluir (o cliente fica em erro/timeout e a lista antiga pode ficar até recarregar),
+  Rename concorrente entre dois ops (a checagem de duplicado do serviço é fora do lock do
+  store; o store revalida e devolve erro genérico se houver corrida), Delete com o store sendo
+  chamado por outra thread/processo entre a checagem do topo e o delete (hoje os handlers
+  remotos rodam na thread do servidor; a checagem e o delete são duas chamadas ao store, não
+  uma operação atômica única), Delete do alvo de um Go back armado (falha a cada stop até o
+  admin remover o pendente; documentado acima), Go back remoto em repo SHA-256 (continua
+  recusado porque `PendingRestore` só aceita hash de 40 hex, herdado da 4b-2; LIST/SAVE/
+  RENAME/DELETE usam o hash canônico da lista, 40/64 hex) e repo SHA-256 com checkpoint
+  nomeado com o hash de outro (o `resolve` agora testa 64 hex como hash antes do nome, coberto
+  por `CheckpointStoreTest`, mas repo SHA-256 real não medido).

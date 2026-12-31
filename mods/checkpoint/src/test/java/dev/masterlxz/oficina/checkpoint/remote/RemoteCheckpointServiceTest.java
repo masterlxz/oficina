@@ -600,10 +600,37 @@ class RemoteCheckpointServiceTest {
 		RemoteProtocol.Response response = requestDelete(worldDir, baseHash, staleTop, true);
 
 		assertFalse(response.ok());
-		assertEquals(RemoteCheckpointService.LIST_CHANGED, response.error());
+		assertEquals("The checkpoint list changed. Reopen Checkpoints and try again.", response.error());
 		assertEquals(List.of("Newer", "Later", "Base"),
 				store.listCheckpoints().stream().map(Checkpoint::message).toList());
 		assertEquals("third", read(worldDir.resolve("level.dat")));
+
+		RemoteProtocol.Response emptyTop = requestDelete(worldDir, baseHash, "", true);
+		assertFalse(emptyTop.ok());
+		assertEquals("The checkpoint list changed. Reopen Checkpoints and try again.", emptyTop.error());
+		assertEquals(List.of("Newer", "Later", "Base"),
+				store.listCheckpoints().stream().map(Checkpoint::message).toList());
+		assertEquals("third", read(worldDir.resolve("level.dat")));
+	}
+
+	@Test
+	void opDeleteAcceptsMainTopFromListResponseAndRejectsEmptyMain() throws Exception {
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String baseHash = store.saveCheckpoint("Base").orElseThrow();
+		RemoteProtocol.Response list = requestList(worldDir, "main", () -> {});
+		assertTrue(list.ok());
+		assertEquals(baseHash, list.mainTopHash());
+
+		RemoteProtocol.Response deleted = requestDelete(worldDir, baseHash, list.mainTopHash(), true);
+		assertTrue(deleted.ok());
+		assertEquals(1, deleted.deletedCount());
+		assertTrue(deleted.emptied());
+		assertTrue(store.listCheckpoints().isEmpty());
+
+		RemoteProtocol.Response emptyMain = requestDelete(worldDir, baseHash, list.mainTopHash(), true);
+		assertFalse(emptyMain.ok());
+		assertEquals("The checkpoint list changed. Reopen Checkpoints and try again.", emptyMain.error());
+		assertTrue(store.listCheckpoints().isEmpty());
 	}
 
 	@Test
