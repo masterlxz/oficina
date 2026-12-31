@@ -388,7 +388,7 @@ public final class CheckpointStore {
 					continue;
 				}
 				if (suffix.equals(".png")) {
-					if (!reachableFailed && reachable == null) {
+					if (reachable == null) {
 						try {
 							reachable = new HashSet<>(run("rev-list", "--all").stdout().lines().toList());
 						} catch (RuntimeException e) {
