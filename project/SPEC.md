@@ -38,8 +38,8 @@ abertura; pedidos de mudança são feitos pelo chat e viram edições no reposit
    a Fatia 4b-2 acrescentou Go back/Switch remotos, que agendam restore/switch no
    `pending-restore.txt` v2 e são aplicados no `SERVER_STOPPED`/Restart do Crafty; a Fatia 4b-3
    acrescentou Rename/Delete remotos, executados na hora no servidor (refs/metadado, sem
-   restart); miniaturas/screenshot remotos e esconder o botão de não-op ficam para as próximas
-   fatias). O segundo é
+   restart); a Fatia 4b-4a escondeu o botão Checkpoints de não-op via handshake `CAPABILITY`;
+   miniaturas/screenshot remotos ficam para a próxima fatia). O segundo é
    `mods/simplebutbetter/` (Fabric 26.4.1, Java 25): botão-símbolo `⇄` na tela de troca para
    rerolar ofertas vanilhas de villager/wandering trader antes da primeira troca, mais os
    controles de modo (`=`/`≤`/`*`) e auto-reroll (`▶`/`■`) com alvo na oferta selecionada (ADR
@@ -59,8 +59,8 @@ abertura; pedidos de mudança são feitos pelo chat e viram edições no reposit
   do Minecraft além de 26.4.1, hospedagem gerenciada/outro loader.
 - Publicar os mods próprios no Modrinth (os jars próprios já saem pelo pack/Pages; o artefato do
   CI continua disponível para o servidor/instalação manual).
-- Miniaturas/screenshot remotos, esconder o botão de não-op, auto-restart do servidor e
-  restore/troca ao vivo sem restart (Etapa 2; ADR 0004).
+- Miniaturas/screenshot remotos, auto-restart do servidor e restore/troca ao vivo sem restart
+  (Etapa 2; ADR 0004).
 - Pausa de saves automáticos via mixin, compactação/`git gc` e recuperação automática de
   `.git/index.lock` antigo (decisões em P-07).
 - Verificação em CI de que o Minecraft inicia ou de que os mods não conflitam (depende de

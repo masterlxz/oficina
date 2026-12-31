@@ -17,6 +17,10 @@ timeline lateral (metadado) e exclui commits da Main (refs) na hora, sem pendent
 DELETE exige o topo da Main visto na lista e recusa se a Main mudou desde então;
 miniaturas/screenshot remotos e esconder o botão de não-op ficam para a próxima fatia. Decisão
 abaixo.
+**Nota (Sessão 22):** a Fatia 4b-4a escondeu o botão **Checkpoints** de não-op no servidor
+dedicado via handshake `CAPABILITY` (o servidor responde `allowed` + `features`; o cliente só
+mostra o botão depois de `allowed=true`; timeout de 5 s cai em modo legado para servidor
+antigo). Miniaturas/screenshot remotos ficam para a 4b-4b. Decisão abaixo.
 
 ## Contexto
 
@@ -205,8 +209,45 @@ e não tem como rodar no servidor.
 - **Fora da Fatia 4b-3:** miniaturas/screenshot remotos e esconder o botão de não-op (ficam para
   a próxima fatia).
 
+## Decisão (Etapa 2 / Fatia 4b-4a, este PR)
+
+- **Handshake `CAPABILITY`:** nova kind de pedido `CAPABILITY` (id 7, corpo com string vazia) e
+  resposta de sucesso com o mesmo kind, `bool allowed` e `int features` (máscara de features
+  do servidor; `FEATURES = 0` nesta fatia, bits reservados para a 4b-4b). `VERSION` continua 1
+  e os kinds 1–6 ficam byte a byte iguais. O servidor responde `CAPABILITY` **antes** do portão
+  de `NEED_CHEATS`: op recebe `allowed=true` e não-op recebe `ok=true` com `allowed=false` (não
+  é erro) sem nenhum efeito (não abre repo, não grava pending, não chama `saveEverything`);
+  integrado/LAN é ignorado e pedido malformado é ignorado, como nos outros kinds. `features`
+  negativo é recusado no encode/decode; o cliente ignora bits desconhecidos.
+- **Timeout curto da capability:** `CAPABILITY` expira em 5 s (`CAPABILITY_TIMEOUT_NANOS`),
+  não nos 30 s de LIST e ações; `SAVE` continua sem timeout. O resto do registry (limite de
+  pendências, descarte de resposta de kind diferente, expiração no tick) é o mesmo.
+- **Botão só para op no cliente:** ao abrir o menu de pausa num servidor dedicado com o mod
+  (mesmas condições do botão antigo: `canSend`, servidor não nulo e fora de LAN), o cliente pede
+  `CAPABILITY` e **só adiciona** o botão **Checkpoints** quando a resposta permite (`allowed=true`)
+  ou quando o pedido falha por timeout/rede (`LEGACY`: servidor antigo que não conhece o kind,
+  cai no comportamento anterior com o botão visível e sem features). Resposta de erro do
+  servidor novo (`ok=false`) é tratada como negada (sem botão). O estado é
+  `UNKNOWN -> ALLOWED/DENIED/LEGACY` (`RemoteCapability`, puro), zera no disconnect e é
+  re-pedido a cada abertura da pausa (op/deop no meio da sessão vale na próxima abertura; o
+  botão já desenhado numa pausa aberta só some ao fechar/reabrir, e o clique continua recusado
+  pelo servidor com `NEED_CHEATS`). O botão entra depois da resposta (assíncrono); um resize
+  re-pede e não duplica o botão (dedup pelo rótulo `Checkpoints`). Singleplayer, LAN e a tela
+  inicial não mudam.
+- **Compatibilidade:** cliente antigo × servidor novo segue igual (cliente antigo não pede
+  `CAPABILITY` e vê o botão como antes; kinds 1–6 intactos; o não-op continua recebendo
+  `You need cheats to use Checkpoints.` ao clicar). Cliente novo × servidor antigo: o servidor
+  ignora `CAPABILITY` (kind desconhecido) e o cliente espera 5 s até o fallback `LEGACY` mostrar
+  o botão; não medido em jogo.
+
 ## Alternativas descartadas
 
+- **Checar permissão só no cliente (sem handshake):** descartado; o cliente não tem o conjunto
+  de permissões do servidor e o API antigo `hasPermissions(int)` não existe no 26.4 (ver acima).
+- **Mandar capability num push no join:** descartado; não refresca op/deop no meio da sessão
+  sem outro evento, e pedir na abertura da pausa é sempre fresco e simples.
+- **Subir `VERSION` para 2:** descartado; quebraria cliente antigo × servidor novo em LIST/SAVE,
+  que hoje são compatíveis.
 - **Switch remoto como restore pelo topo da lateral:** descartado; não consome a lateral
   escolhida e a deixaria viva como lateral duplicada (ADR 0009).
 - **Auto-restart do servidor ao agendar:** descartado; o mod não derruba o servidor (kick de
@@ -239,9 +280,11 @@ e não tem como rodar no servidor.
   o arquivo e a tentativa se repete a cada parada graciosa até alguém corrigir/remover. Se o
   servidor for morto sem parada graciosa, é preciso outra parada (mais um Restart) para aplicar.
 - A tela remota cobre listar/Save (4b-1), Go back/Switch agendados (4b-2) e Rename/Delete
-  imediatos (4b-3); no servidor dedicado, mudar o mundo exige um stop/restart gracioso, e o
-  último pedido de op antes do stop vence o pendente. Miniaturas/screenshot remotos e esconder
-  o botão de não-op ainda não existem; a tela inicial continua listando só mundos locais. Um
+  imediatos (4b-3) e, na 4b-4a, o botão **Checkpoints** só aparece depois do handshake
+  `CAPABILITY` permitir (não-op não vê o botão); no servidor dedicado, mudar o mundo exige um
+  stop/restart gracioso, e o último pedido de op antes do stop vence o pendente. Miniaturas e
+  screenshot remotos ainda não existem (ficam para a 4b-4b); a tela inicial continua listando
+  só mundos locais. Um
   SAVE remoto entre o agendamento e o stop pode mudar a lateral preservada/criada e o
   `alreadyAtTarget` que o stop decide; um Delete remoto do alvo de um Go back armado (ou de um
   commit mais antigo, que leva o alvo junto) faz o restore falhar no stop (`Could not find
@@ -278,6 +321,12 @@ e não tem como rodar no servidor.
   `LIST`/`SAVE` em repo/mundo grandes na thread do servidor, payload de 1 MiB real na rede,
   vários ops simultâneos, `ServerData.isLan()` em todos os tipos de servidor, servidor sem o mod
   e cliente com mod, e o caminho de `RemoteSaveCheckpointScreen` (nome/Salvamento) na tela.
+- Fatia 4b-4a: nada da fiação do cliente no Prism/Crafty real (P-10): pedido de `CAPABILITY` ao
+  abrir a pausa, botão ausente para não-op e presente para op (depois da resposta), re-pedido a
+  cada pausa, fallback `LEGACY` de 5 s com servidor antigo, dedup em resize e
+  `getMessage`/`Screens.getWidgets` só têm compilação/CI e leitura; protocolo/serviço/registry e
+  `RemoteCapability` têm JUnit. Não medidos: cliente antigo × servidor novo em jogo, op/deop no
+  meio da sessão e corrida de resize com resposta em voo.
 - Fatia 4b-2: nada do fluxo Go back/Switch remotos no Crafty/Prism real (canal Fabric,
   botões/confirmação/agendamento, restart aplicando e mensagem; P-10); a tela
   (`CheckpointTimelineScreen` remota) e a fiação Fabric só têm compilação/CI e leitura;

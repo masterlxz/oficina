@@ -185,9 +185,11 @@ publica o artefato `checkpoint-jar` e inclui o jar no pack).
 O mesmo jar `checkpoint-*.jar` funciona no cliente e no servidor (`environment: "*"`), mas
 desde a Fatia 1 do multiverso (ADR 0009) **os comandos `/checkpoint` foram removidos**. Na
 Fatia 4b-1 (Etapa 2 do ADR 0004), conectado a um servidor dedicado com o mod (fora de LAN), o
-menu de pausa ganha **Checkpoints**: quem tem cheats/op vê as timelines/checkpoints do mundo do
-servidor (abas, `Current`, 3 por página, sem miniaturas de screenshot) e pode **Save
-checkpoint** (sem screenshot; o servidor salva o mundo e commita). Na Fatia 4b-2 a `Main` com
+menu de pausa ganha **Checkpoints** para quem tem cheats/op: o cliente pergunta ao servidor por
+handshake (`CAPABILITY`) e só mostra o botão quando a permissão é confirmada (não-op não vê o
+botão; quem clicar por outro caminho recebe `You need cheats to use Checkpoints.`). O op vê as
+timelines/checkpoints do mundo do servidor (abas, `Current`, 3 por página, sem miniaturas de
+screenshot) e pode **Save checkpoint** (sem screenshot; o servidor salva o mundo e commita). Na Fatia 4b-2 a `Main` com
 checkpoint selecionado ganhou **Go back to this checkpoint** e as laterais **Switch to this
 timeline**, com confirmação: o servidor só **agenda** a ação em
 `config/checkpoint/pending-restore.txt` (v2 com `action=restore` ou `action=switch`; o v1 antigo
@@ -212,9 +214,10 @@ lista mostrou e é recusado com `The checkpoint list changed. Reopen Checkpoints
 se o topo da `Main` mudou desde que a lista foi carregada (por exemplo, outro op salvou ou
 excluiu; nada é apagado). Cuidado: um **Delete** do alvo de
 um **Go back** já agendado faz a aplicação falhar na parada e deixa o pendente armado até o
-admin remover o arquivo (renomear lateral não afeta Switch). Quem não é op vê `You need cheats to use
-Checkpoints.` no padrão de erro da tela. Miniaturas/screenshot remotos e esconder o botão de
-não-op ficam para as próximas fatias. A instalação segue exigindo **Fabric 26.4.1 + Fabric
+admin remover o arquivo (renomear lateral não afeta Switch). Quem não é op não vê o botão
+**Checkpoints** (handshake `CAPABILITY` negado); se tentar por outro caminho, recebe `You need
+cheats to use Checkpoints.` no padrão de erro da tela. Miniaturas/screenshot remotos ficam para
+a próxima fatia. A instalação segue exigindo **Fabric 26.4.1 + Fabric
 API**, o jar em `mods/` e `git` no `PATH`.
 
 ## Como o projeto é organizado

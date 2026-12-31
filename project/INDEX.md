@@ -31,8 +31,9 @@
   timelines/checkpoints e faz Save no servidor dedicado, sem screenshot; na Sessão 20 (Fatia
   4b-2) Go back/Switch remotos agendam restore/switch no `pending-restore.txt` v2, aplicado no
   `SERVER_STOPPED`; na Sessão 21 (Fatia 4b-3) Rename e Delete remotos executam na hora no
-  servidor (metadado/refs, sem pendente/restart; protocolo v1 com kinds RENAME/DELETE);
-  miniaturas/screenshot remotos e esconder o botão de não-op ficam para as próximas fatias.
+  servidor (metadado/refs, sem pendente/restart; protocolo v1 com kinds RENAME/DELETE); na
+  Sessão 22 (Fatia 4b-4a) o botão **Checkpoints** só aparece para op via handshake
+  `CAPABILITY`; miniaturas/screenshot remotos ficam para a 4b-4b.
 - ADR 0009: `checkpoint` multiverso: na Fatia 1, `main` é sempre a timeline atual; voltar para
   checkpoint antigo preserva o topo antigo como timeline lateral (`Timeline N`) e move `Main`,
   sem commits automáticos; trocar timeline consome a lateral; renomear só laterais; excluir
@@ -48,8 +49,8 @@
   checkpoints e fazer **Save** via payloads Fabric em chunks, sem comandos; na Fatia 4b-2
   (Sessão 20) Go back/Switch remotos agendam restore/switch no pendente v2 aplicado no
   `SERVER_STOPPED`; na Sessão 21 (Fatia 4b-3) Rename e Delete remotos executam na hora no
-  servidor (metadado/refs); miniaturas/screenshot remotos e esconder o botão de não-op ficam
-  para as próximas fatias.
+  servidor (metadado/refs); na Sessão 22 (Fatia 4b-4a) o botão **Checkpoints** só aparece para
+  op via handshake `CAPABILITY`; miniaturas/screenshot remotos ficam para a 4b-4b.
 - ADR 0005: mod `simplebutbetter` (`mods/simplebutbetter/`), interface mínima com botão-símbolo
   `⇄` na tela de troca para rerolar ofertas vanilhas de villager/wandering trader antes da
   primeira troca; some quando travado. A distribuição do jar foi mudada pelo ADR 0008: ele vai
