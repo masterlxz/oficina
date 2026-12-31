@@ -152,7 +152,7 @@ class ModrinthApi:
         try:
             payload = self._request("GET", f"/project/{slug}")
         except _HttpStatusError as exc:
-            if exc.status == 404:
+            if exc.status in (401, 404):
                 raise PublishError(
                     f"projeto não encontrado no Modrinth: {slug} (crie-o uma vez no site): {exc}"
                 ) from exc
