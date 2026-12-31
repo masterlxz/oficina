@@ -180,8 +180,6 @@ def _load_pw_item(path: Path, profile_dir: Path, origins: dict[str, str]) -> dic
         raise SiteError(f"{rel}: falta update.modrinth")
     mod_id = _require_str(modrinth, "mod-id", f"{rel} [update.modrinth]")
     version_id = _require_str(modrinth, "version", f"{rel} [update.modrinth]")
-    if not MODRINTH_ID_RE.fullmatch(mod_id):
-        raise SiteError(f"{rel}: mod-id do Modrinth inválido: {mod_id!r}")
     kind = path.parent.name
     if kind not in KIND_INFO:
         raise SiteError(f"{rel}: pasta de metadado desconhecida")
