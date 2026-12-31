@@ -759,6 +759,20 @@ class MrpackDownloadTest(unittest.TestCase):
                 mrpack._fetch_version("v1")
         self.assertIn("API", str(ctx.exception))
 
+    def test_fetch_version_rejects_initial_url_outside_api_before_opening(self) -> None:
+        for base in (
+            "https://evil.test/v2",
+            "https://api.modrinth.com/v1",
+            "https://api.modrinth.com/v2?x=1",
+        ):
+            with self.subTest(base=base):
+                opener = FakeOpener(FakeResponse(b"{}", "https://api.modrinth.com/v2/version/v1"))
+                with mock.patch.object(mrpack, "API_BASE", base), mock.patch.object(mrpack, "_API_OPENER", opener):
+                    with self.assertRaises(mrpack.MrpackError) as ctx:
+                        mrpack._fetch_version("v1")
+                self.assertIn("API", str(ctx.exception))
+                self.assertEqual([], opener.calls)
+
     def test_fetch_api_opener_uses_redirect_handler_and_is_api_url(self) -> None:
         handlers = mrpack._API_OPENER.handlers
         self.assertTrue(any(isinstance(handler, mrpack._ApiRedirectHandler) for handler in handlers))
@@ -770,6 +784,11 @@ class MrpackDownloadTest(unittest.TestCase):
             "https://user:pass@api.modrinth.com/v2/x",
             "https://api.modrinth.com:8443/v2/x",
             "https://api.modrinth.com",
+            "https://api.modrinth.com/",
+            "https://api.modrinth.com/v1/version/v1",
+            "https://api.modrinth.com/v2evil/version/v1",
+            "https://api.modrinth.com/v2/version/v1?x=1",
+            "https://api.modrinth.com/v2/version/v1#x",
             "not-a-url",
         ):
             with self.subTest(url=url):
@@ -944,6 +963,9 @@ class PublishTest(unittest.TestCase):
             "https://evil.test/steal",
             "http://api.modrinth.com/v2/project/outra",
             "//evil.test/v2/project/outra",
+            "https://api.modrinth.com/v1/project/outra",
+            "https://api.modrinth.com/v2/project/outra?x=1",
+            "https://api.modrinth.com/v2/project/outra#x",
         ):
             with self.subTest(target=target):
                 with self.assertRaises(modrinth_publish.PublishError) as ctx:
@@ -957,7 +979,16 @@ class PublishTest(unittest.TestCase):
         self.assertEqual("https://api.modrinth.com/v2/project/relativa", relative.full_url)
 
     def test_api_rejects_base_url_outside_modrinth(self) -> None:
-        for base_url in ("https://evil.test", "http://api.modrinth.com/v2", "https://api.modrinth.com@evil.test/v2"):
+        for base_url in (
+            "https://evil.test",
+            "http://api.modrinth.com/v2",
+            "https://api.modrinth.com@evil.test/v2",
+            "https://api.modrinth.com",
+            "https://api.modrinth.com/v1",
+            "https://api.modrinth.com/v2extra",
+            "https://api.modrinth.com/v2?x=1",
+            "https://api.modrinth.com/v2#frag",
+        ):
             with self.subTest(base_url=base_url):
                 with self.assertRaises(modrinth_publish.PublishError) as ctx:
                     modrinth_publish.ModrinthApi("token-123", base_url=base_url)
@@ -975,6 +1006,7 @@ class PublishTest(unittest.TestCase):
 
     def test_is_api_url_rejects_other_hosts_and_userinfo(self) -> None:
         self.assertTrue(modrinth_publish._is_api_url("https://api.modrinth.com/v2/project/oficina"))
+        self.assertTrue(modrinth_publish._is_api_url("https://api.modrinth.com/v2"))
         for url in (
             "http://api.modrinth.com/v2/x",
             "https://api.modrinth.com.evil.test/v2/x",
@@ -982,6 +1014,11 @@ class PublishTest(unittest.TestCase):
             "https://user:pass@api.modrinth.com/v2/x",
             "https://api.modrinth.com:8443/v2/x",
             "https://api.modrinth.com",
+            "https://api.modrinth.com/",
+            "https://api.modrinth.com/v1/x",
+            "https://api.modrinth.com/v2evil/x",
+            "https://api.modrinth.com/v2/project/oficina?x=1",
+            "https://api.modrinth.com/v2/project/oficina#x",
             "not-a-url",
         ):
             with self.subTest(url=url):
