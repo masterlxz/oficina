@@ -387,7 +387,7 @@ public final class CheckpointStore {
 				if (!COMMIT_HASH_PATTERN.matcher(hash).matches()) {
 					continue;
 				}
-				if (suffix.equals(".png")) {
+				if (!suffix.isEmpty()) {
 					if (!reachableFailed && reachable == null) {
 						try {
 							reachable = new HashSet<>(run("rev-list", "--all").stdout().lines().toList());
