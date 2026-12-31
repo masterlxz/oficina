@@ -153,7 +153,7 @@ public final class RemoteCheckpointService {
 			if (canonical == null) {
 				return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(TIMELINE_NOT_FOUND));
 			}
-			PendingRestore.write(pendingFile, PendingRestore.switchTimeline(canonical));
+			PendingRestore.write(pendingFile, PendingRestore.restore(canonical));
 			return RemoteProtocol.encodeResponse(RemoteProtocol.Response.scheduled(RemoteProtocol.Kind.SWITCH));
 		} catch (Throwable t) {
 			LOGGER.warn("Remote checkpoint switch failed for {}", worldDir, t);
