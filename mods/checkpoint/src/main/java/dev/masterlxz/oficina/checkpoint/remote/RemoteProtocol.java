@@ -227,7 +227,6 @@ public final class RemoteProtocol {
 			return new Response(true, null, Kind.SAVE, List.of(), List.of(), null, saveHash);
 		}
 		if (kind == Kind.GO_BACK || kind == Kind.SWITCH) {
-			in.requireEnd();
 			return new Response(true, null, kind, List.of(), List.of(), null, null);
 		}
 		throw new IllegalArgumentException("Unknown response kind.");
