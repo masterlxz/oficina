@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-31 (Sessão 26, site oficial no Pages)
+> Última atualização: 2026-12-31 (Sessão 27, Modrinth: .mrpack e publicação)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -76,7 +76,11 @@ Sessão 24 (P-07, fatia de limpeza) excluir commits passou a apagar os PNGs de s
 hashes que não sobraram em nenhuma timeline (`rev-list --all`); na Sessão 25 (PR #359) excluir
 commits também apaga os temporários `.png.tmp` deixados por crash, mesmo com hash vivo. Na
 Sessão 26 saiu o site oficial no Pages (`tools/site.py` + `site/`, gerado no CI a partir do
-`_site` composto, determinístico; ADR 0010).**
+`_site` composto, determinístico; ADR 0010). Na Sessão 27 saíram o `.mrpack` determinístico
+(`tools/mrpack.py`), a publicação idempotente no Modrinth (`tools/modrinth_publish.py`; job
+`publish` no `Pack` atrás de `MODRINTH_ENABLED=true` + environment `modrinth` com
+`MODRINTH_TOKEN`) e os links do Modrinth no site; os projetos ainda precisam ser criados
+manualmente (P-20).**
 
 ## O que é
 
@@ -167,6 +171,7 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
 
 ## Fora de escopo agora
 
-`.mrpack`, zip pronto de instância Prism, texturas próprias (resource pack nosso como pasta), outras versões do
-Minecraft; publicar os mods próprios no Modrinth; restaurar direto pelo menu de
+zip pronto de instância Prism, texturas próprias (resource pack nosso como pasta), outras versões do
+Minecraft; publicar recursos de terceiros no Modrinth (o `.mrpack` e os mods próprios saem pelo job
+`publish` do `Pack`; ver ADR 0010, README e P-20); restaurar direto pelo menu de
 pausa sem sair do mundo; hospedagem gerenciada/outro loader.

@@ -66,12 +66,20 @@ def _load_config(assets_dir: Path) -> dict[str, str]:
         path = assets_dir / name
         if path.is_symlink() or not path.is_file():
             raise SiteError(f"asset do site ausente ou symlink: {path}")
-    return {
+    result = {
         "base_url": base_url,
         "repo_url": repo_url,
         "default_version": default_version,
         "default_profile": default_profile,
     }
+    for key in ("modrinth_modpack", "modrinth_checkpoint", "modrinth_simplebutbetter"):
+        value = config.get(key)
+        if value is None:
+            continue
+        if not isinstance(value, str) or not MODRINTH_ID_RE.fullmatch(value.strip()):
+            raise SiteError(f"site/config.toml: {key} inválido")
+        result[key] = value.strip()
+    return result
 
 
 def _source_origins(repo_root: Path, mc_version: str, modules: list[str]) -> dict[str, str]:
@@ -366,7 +374,7 @@ def _render_profiles(profiles: list[dict]) -> str:
     return "".join(parts)
 
 
-def _render_own_mods(own_mods: dict[str, dict[str, str]], profiles: list[dict]) -> str:
+def _render_own_mods(own_mods: dict[str, dict[str, str]], profiles: list[dict], config: dict[str, str]) -> str:
     jars_by_mod: dict[str, list[dict[str, str]]] = {mod_id: [] for mod_id in own_mods}
     for entry in profiles:
         for jar in entry["own_jars"]:
@@ -383,10 +391,18 @@ def _render_own_mods(own_mods: dict[str, dict[str, str]], profiles: list[dict]) 
                 f'{_esc(jar["mc"])}/{_esc(jar["profile"])} · {_esc(jar["filename"])}</span>'
                 "</li>"
             )
+        modrinth_slug = config.get(f"modrinth_{mod_id}")
+        modrinth_link = ""
+        if modrinth_slug:
+            modrinth_link = (
+                f'<p class="mod-links"><a class="item-link" href="'
+                f'https://modrinth.com/mod/{_esc(modrinth_slug)}">Ver no Modrinth</a></p>'
+            )
         cards.append(
             f'<article class="card" id="mod-{_esc(mod_id)}">'
             f'<h3>{_esc(info["name"])}</h3>'
             f'<p>{_esc(info["description"])}</p>'
+            f'{modrinth_link}'
             '<ul class="download-list">'
             + "".join(downloads)
             + "</ul></article>"
@@ -478,6 +494,12 @@ def _render_html(
         '--bootstrap-main-jar packwiz-installer.jar ' + pack_url_raw
     )
     pack_name = latest["pack_name"]
+    modrinth_hero = ""
+    if config.get("modrinth_modpack"):
+        modrinth_hero = (
+            f'<a class="button button-ghost" href="https://modrinth.com/modpack/'
+            f'{_esc(config["modrinth_modpack"])}">Modrinth</a>'
+        )
     return f"""<!doctype html>
 <html lang="pt-BR">
 <head>
@@ -505,7 +527,7 @@ def _render_html(
     <div class="hero-copy">
       <h1>oficina</h1>
       <p class="lede">Um modpack modular para Minecraft Java com Fabric: um núcleo enxuto, módulos que você liga no perfil e dois mods próprios feitos para a oficina.</p>
-      <p class="hero-links"><a class="button" href="#modpack">Ver o modpack</a><a class="button button-ghost" href="{repo_url_esc}">Código no GitHub</a></p>
+      <p class="hero-links"><a class="button" href="#modpack">Ver o modpack</a>{modrinth_hero}<a class="button button-ghost" href="{repo_url_esc}">Código no GitHub</a></p>
     </div>
     <aside class="ticket" aria-label="Estado atual">
       <p class="ticket-title">ordem de serviço</p>
@@ -529,7 +551,7 @@ def _render_html(
       <h2>Mods da oficina</h2>
       <p>Os mods próprios são compilados no CI e saem no próprio pack. Dá para baixar o jar de cada um direto daqui.</p>
       <div class="card-grid">
-      {_render_own_mods(own_mods, profiles)}
+      {_render_own_mods(own_mods, profiles, config)}
       </div>
     </section>
 

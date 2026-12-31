@@ -573,3 +573,7 @@ main {
     scroll-behavior: auto;
   }
 }
+
+.mod-links {
+  margin: 0 0 10px;
+}
