@@ -18,6 +18,8 @@ final class RemoteCheckpointClient {
 	private static final RemoteCapability CAPABILITY = new RemoteCapability();
 	private static final Queue<Runnable> DEFERRED = new ArrayDeque<>();
 	private static volatile boolean clearRequested;
+	private static int capabilityRequestId = -1;
+	private static int capabilityGeneration;
 
 	private RemoteCheckpointClient() {
 	}
@@ -27,30 +29,23 @@ final class RemoteCheckpointClient {
 	}
 
 	static int requestCapability(BiConsumer<RemoteProtocol.Response, String> callback) {
-		return send(RemoteProtocol.Kind.CAPABILITY, "", (response, error) -> {
-			if (error == null && response != null) {
-				if (response.ok()) {
-					if (response.allowed()) {
-						CAPABILITY.allow(response.features());
-					} else {
-						CAPABILITY.deny(response.features());
-					}
-				} else {
-					CAPABILITY.deny(0);
-				}
-			} else {
-				CAPABILITY.legacy();
+		if (capabilityRequestId >= 0) {
+			REGISTRY.cancel(capabilityRequestId);
+		}
+		int generation = ++capabilityGeneration;
+		int requestId = send(RemoteProtocol.Kind.CAPABILITY, "", (response, error) -> {
+			if (generation != capabilityGeneration) {
+				return;
 			}
+			CAPABILITY.apply(response, error);
 			callback.accept(response, error);
 		});
+		capabilityRequestId = requestId;
+		return requestId;
 	}
 
 	static boolean capabilityVisible() {
 		return CAPABILITY.visible();
-	}
-
-	static boolean hasFeature(int feature) {
-		return CAPABILITY.hasFeature(feature);
 	}
 
 	static int list(String timelineId, BiConsumer<RemoteProtocol.Response, String> callback) {
@@ -155,6 +150,8 @@ final class RemoteCheckpointClient {
 	private static void clear() {
 		DEFERRED.clear();
 		REGISTRY.clear();
+		capabilityRequestId = -1;
+		capabilityGeneration++;
 		CAPABILITY.reset();
 	}
 }

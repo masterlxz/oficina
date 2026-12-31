@@ -247,6 +247,20 @@ class RemoteRequestRegistryTest {
 	}
 
 	@Test
+	void capabilityStillExpiresWhenListTimeoutIsDisabled() {
+		AtomicLong now = new AtomicLong(0);
+		RemoteRequestRegistry registry = new RemoteRequestRegistry(now::get, 0);
+		List<String> errors = new ArrayList<>();
+		int capability = registry.begin(RemoteProtocol.Kind.CAPABILITY, (response, error) -> errors.add(error));
+		int list = registry.begin(RemoteProtocol.Kind.LIST, (response, error) -> errors.add(error));
+		now.set(RemoteRequestRegistry.CAPABILITY_TIMEOUT_NANOS);
+		registry.expire();
+		assertFalse(registry.isPending(capability));
+		assertTrue(registry.isPending(list));
+		assertEquals(List.of(CheckpointText.error(null)), errors);
+	}
+
+	@Test
 	void deliversCapabilityResponsesAndRejectsDifferentKind() {
 		RemoteRequestRegistry registry = new RemoteRequestRegistry();
 		List<RemoteProtocol.Response> responses = new ArrayList<>();

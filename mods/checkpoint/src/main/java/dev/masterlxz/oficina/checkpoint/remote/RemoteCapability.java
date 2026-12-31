@@ -32,12 +32,20 @@ public final class RemoteCapability {
 		features = 0;
 	}
 
-	public Access access() {
-		return access;
+	public void apply(RemoteProtocol.Response response, String error) {
+		if (error != null || response == null) {
+			legacy();
+		} else if (!response.ok()) {
+			deny(0);
+		} else if (response.allowed()) {
+			allow(response.features());
+		} else {
+			deny(response.features());
+		}
 	}
 
-	public boolean decided() {
-		return access != Access.UNKNOWN;
+	public Access access() {
+		return access;
 	}
 
 	public boolean visible() {

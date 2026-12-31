@@ -139,6 +139,10 @@ class RemoteProtocolTest {
 
 		assertThrows(IllegalArgumentException.class,
 				() -> RemoteProtocol.Response.capability(true, -1));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.CAPABILITY, "x"));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(new byte[] {1, 7, 0, 0, 0, 1, 'x'}));
 
 		byte[] encoded = RemoteProtocol.encodeResponse(RemoteProtocol.Response.capability(true, 5));
 		assertThrows(IllegalArgumentException.class,

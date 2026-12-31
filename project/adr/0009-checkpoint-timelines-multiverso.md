@@ -209,10 +209,10 @@ comandos `/checkpoint`.
   em cascata na Main (hash canônico; exige o `mainTopHash` visto no LIST e recusa com
   `The checkpoint list changed. Reopen Checkpoints and try again.` se a Main mudou desde a
   lista); os dois executam na hora no servidor, sem pendente/restart, porque não tocam nos
-  arquivos do mundo (refs/metadado). Miniaturas/screenshot remotos e esconder o botão de não-op
-  ficam para a próxima fatia. Na Fatia 4b-4a (este PR) o botão **Checkpoints** do menu de pausa
-  só aparece para op, depois do handshake `CAPABILITY` (ADR 0004); miniaturas/screenshot
-  remotos ficam para a 4b-4b.
+  arquivos do mundo (refs/metadado). Miniaturas/screenshot remotos ficavam para a próxima
+  fatia; o esconder o botão de não-op saiu na Fatia 4b-4a (este PR): o botão **Checkpoints** do
+  menu de pausa só aparece para op, depois do handshake `CAPABILITY` (ADR 0004); miniaturas/
+  screenshot remotos ficam para a 4b-4b.
 
 ## Alternativas descartadas
 

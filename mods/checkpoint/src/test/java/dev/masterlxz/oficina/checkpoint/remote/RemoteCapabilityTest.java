@@ -11,32 +11,27 @@ class RemoteCapabilityTest {
 	void startsUnknownAndBecomesVisibleOnlyWhenAllowedOrLegacy() {
 		RemoteCapability capability = new RemoteCapability();
 		assertEquals(RemoteCapability.Access.UNKNOWN, capability.access());
-		assertFalse(capability.decided());
 		assertFalse(capability.visible());
 		assertFalse(capability.hasFeature(1));
 
 		capability.allow(0);
 		assertEquals(RemoteCapability.Access.ALLOWED, capability.access());
-		assertTrue(capability.decided());
 		assertTrue(capability.visible());
 		assertFalse(capability.hasFeature(1));
 
 		capability.deny(1);
 		assertEquals(RemoteCapability.Access.DENIED, capability.access());
-		assertTrue(capability.decided());
 		assertFalse(capability.visible());
 		assertFalse(capability.hasFeature(1));
 
 		capability.legacy();
 		assertEquals(RemoteCapability.Access.LEGACY, capability.access());
-		assertTrue(capability.decided());
 		assertTrue(capability.visible());
 		assertFalse(capability.hasFeature(1));
 
 		capability.allow(1);
 		capability.reset();
 		assertEquals(RemoteCapability.Access.UNKNOWN, capability.access());
-		assertFalse(capability.decided());
 		assertFalse(capability.visible());
 		assertFalse(capability.hasFeature(1));
 	}
@@ -59,5 +54,38 @@ class RemoteCapabilityTest {
 
 		capability.allow(-1);
 		assertFalse(capability.hasFeature(1));
+	}
+
+	@Test
+	void applyMapsResponsesAndErrorsToTheAccessState() {
+		RemoteCapability capability = new RemoteCapability();
+		capability.apply(RemoteProtocol.Response.capability(true, 5), null);
+		assertEquals(RemoteCapability.Access.ALLOWED, capability.access());
+		assertTrue(capability.visible());
+		assertTrue(capability.hasFeature(1 | 4));
+		assertFalse(capability.hasFeature(2));
+
+		capability.apply(RemoteProtocol.Response.capability(false, 3), null);
+		assertEquals(RemoteCapability.Access.DENIED, capability.access());
+		assertFalse(capability.visible());
+		assertFalse(capability.hasFeature(1));
+
+		capability.apply(RemoteProtocol.Response.error("You need cheats to use Checkpoints."), null);
+		assertEquals(RemoteCapability.Access.DENIED, capability.access());
+		assertFalse(capability.visible());
+		assertFalse(capability.hasFeature(1));
+
+		capability.apply(RemoteProtocol.Response.error("unknown error"), "unknown error");
+		assertEquals(RemoteCapability.Access.LEGACY, capability.access());
+		assertTrue(capability.visible());
+		assertFalse(capability.hasFeature(1));
+
+		capability.apply(null, null);
+		assertEquals(RemoteCapability.Access.LEGACY, capability.access());
+		assertTrue(capability.visible());
+
+		capability.apply(null, "timeout");
+		assertEquals(RemoteCapability.Access.LEGACY, capability.access());
+		assertTrue(capability.visible());
 	}
 }

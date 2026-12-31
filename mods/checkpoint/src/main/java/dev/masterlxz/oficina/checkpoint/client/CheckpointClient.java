@@ -76,6 +76,9 @@ public final class CheckpointClient implements ClientModInitializer {
 						}
 						addRemoteCheckpointsButton(client, screen, titleName);
 					});
+					if (RemoteCheckpointClient.capabilityVisible()) {
+						addRemoteCheckpointsButton(client, screen, titleName);
+					}
 				}
 			}
 		});

@@ -761,6 +761,9 @@ class RemoteCheckpointServiceTest {
 				new byte[] {1, 6, 0, 0, 0, 1, 'a', 0},
 				new byte[] {1, 6, 0, 0, 0, 1, 'a', 0, 0, 0, 1, 'b', 0},
 				new byte[] {1, 9, 0, 0, 0, 0},
+				new byte[] {1, 7, 0, 0, 0, 1, 'x'},
+				new byte[] {1, 7, 0, 0, 0, 0, 0},
+				new byte[] {1, 8, 0, 0, 0, 0},
 				new byte[] {2, 3, 0, 0, 0, 0});
 		for (byte[] data : malformed) {
 			assertNull(RemoteCheckpointService.handleRequest(data, true, true, worldDir, pendingFile, () -> {}));

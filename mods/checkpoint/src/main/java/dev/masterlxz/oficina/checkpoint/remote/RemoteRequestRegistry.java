@@ -70,7 +70,7 @@ public final class RemoteRequestRegistry {
 		long now = nowNanos.getAsLong();
 		long timeout = switch (kind) {
 			case SAVE -> saveTimeoutNanos;
-			case CAPABILITY -> Math.min(listTimeoutNanos, CAPABILITY_TIMEOUT_NANOS);
+			case CAPABILITY -> CAPABILITY_TIMEOUT_NANOS;
 			case LIST, GO_BACK, SWITCH, RENAME, DELETE -> listTimeoutNanos;
 		};
 		long deadline = timeout <= 0 || now > Long.MAX_VALUE - timeout ? Long.MAX_VALUE : now + timeout;

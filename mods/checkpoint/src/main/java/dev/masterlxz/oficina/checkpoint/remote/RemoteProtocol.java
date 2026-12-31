@@ -124,6 +124,9 @@ public final class RemoteProtocol {
 		if (!twoArguments && secondArgument != null) {
 			throw new IllegalArgumentException("Unexpected request argument.");
 		}
+		if (kind == Kind.CAPABILITY && !argument.isEmpty()) {
+			throw new IllegalArgumentException("Unexpected request argument.");
+		}
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
 		out.write(VERSION & 0xFF);
 		out.write(kind.id() & 0xFF);
@@ -152,6 +155,9 @@ public final class RemoteProtocol {
 		}
 		Kind kind = Kind.fromId((byte) in.readByte());
 		String argument = in.readString(MAX_STRING_BYTES);
+		if (kind == Kind.CAPABILITY && !argument.isEmpty()) {
+			throw new IllegalArgumentException("Unexpected request argument.");
+		}
 		String secondArgument = (kind == Kind.RENAME || kind == Kind.DELETE)
 				? in.readString(MAX_STRING_BYTES) : null;
 		in.requireEnd();
