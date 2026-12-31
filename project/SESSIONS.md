@@ -53,7 +53,7 @@
   perfis, pastas de metadados/mods/jars); `OSError` → `SiteError`; `modules` do perfil validado
   (regex/duplicata/ausente); mensagem de `.pw.toml` sem origem; `h3` nos módulos, skip link com
   `tabindex=-1`, rótulo de download com mc/perfil, remoção de dead code; testes de default
-  distinguindo versão, comando isolado, sem JS/CSS externo + logo, `SYNTH` hash seed, symlink.
+  distinguindo versão, comando isolado, sem JS/CSS externo + logo, `PYTHONHASHSEED`, symlink.
   Ficou como limite conhecido (baixo, registrado em P-19): symlink em componentes intermediários
   de `mods/<id>/src/...` e `versions/<mc>/...` (o compose recusa no fluxo do CI); teste do logo
   SVG não usa parser XML.
