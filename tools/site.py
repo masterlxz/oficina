@@ -209,7 +209,7 @@ def _format_size(size: int) -> str:
 
 
 def _esc(value: object) -> str:
-    return html.escape(str(value), quote=True)
+    return html.escape(str(value), quote=False)
 
 
 def _collect(repo_root: Path, site_root: Path) -> tuple[dict[str, str], list[dict]]:
