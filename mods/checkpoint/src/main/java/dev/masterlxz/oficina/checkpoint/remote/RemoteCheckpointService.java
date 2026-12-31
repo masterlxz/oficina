@@ -153,8 +153,7 @@ public final class RemoteCheckpointService {
 
 	static String screenshotErrorMessage(RuntimeException e) {
 		String message = e.getMessage();
-		if ("The checkpoint screenshot is too big.".equals(message)
-				|| "The checkpoint screenshot is not a valid PNG image.".equals(message)) {
+		if (message != null) {
 			return message;
 		}
 		return CheckpointText.error(null);
