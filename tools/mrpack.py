@@ -93,7 +93,7 @@ class _CdnRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         target = urllib.parse.urljoin(req.full_url, newurl)
         if not _is_cdn_url(target):
-            raise _CdnUrlError(f"redirect para fora do CDN do Modrinth: {target!r}")
+            raise MrpackError(f"redirect para fora do CDN do Modrinth: {target!r}")
         return super().redirect_request(req, fp, code, msg, headers, target)
 
 
