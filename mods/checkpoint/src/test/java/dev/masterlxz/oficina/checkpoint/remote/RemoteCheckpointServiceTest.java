@@ -209,11 +209,15 @@ class RemoteCheckpointServiceTest {
 		write(worldDir.resolve("level.dat"), "named");
 		store.saveCheckpoint(hexName).orElseThrow();
 		assertTrue(store.listCheckpoints().stream().anyMatch(checkpoint -> checkpoint.hash().equals(baseHash)));
+		String upperHash = baseHash.toUpperCase(java.util.Locale.ROOT);
+		if (upperHash.equals(baseHash)) {
+			upperHash = "A" + baseHash.substring(1);
+		}
 
 		List<String> rejected = List.of(
 				"",
 				"abc",
-				baseHash.toUpperCase(),
+				upperHash,
 				baseHash + "0",
 				"g" + "0".repeat(39),
 				"deadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
@@ -397,7 +401,7 @@ class RemoteCheckpointServiceTest {
 	void malformedActionRequestsAreIgnored() {
 		List<byte[]> malformed = List.of(
 				new byte[] {1, 3},
-				new byte[] {1, 3, 0, 0, 0, 1, 't'},
+				new byte[] {1, 3, 0, 0, 0, 5, 't'},
 				new byte[] {1, 4, 0, 0, 0, 2, 't', '1', 'x'},
 				new byte[] {1, 9, 0, 0, 0, 0},
 				new byte[] {2, 3, 0, 0, 0, 0});

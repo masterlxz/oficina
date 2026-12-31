@@ -100,7 +100,7 @@ class PendingRestoreApplierTest {
 		assertEquals(Optional.of("Timeline 2"), result.savedTimelineName());
 		assertEquals("later", read(worldDir.resolve("level.dat")));
 		assertFalse(Files.exists(pendingFile));
-		assertEquals(List.of("Later"), store.listCheckpoints().stream().map(Checkpoint::message).toList());
+		assertEquals(List.of("Later", "Base"), store.listCheckpoints().stream().map(Checkpoint::message).toList());
 		List<Timeline> timelines = store.listTimelines();
 		assertEquals(List.of("Main", "Timeline 2"), timelines.stream().map(Timeline::name).toList());
 		assertEquals(Timeline.MAIN_ID, timelines.get(0).id());

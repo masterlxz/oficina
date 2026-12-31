@@ -96,7 +96,7 @@ class CheckpointServerTest {
 		assertEquals(Optional.of("Timeline 2"), result.savedTimelineName());
 		assertFalse(Files.exists(pendingFile));
 		assertEquals("later", read(worldDir.resolve("level.dat")));
-		assertEquals(List.of("Later"),
+		assertEquals(List.of("Later", "Base"),
 				store.listCheckpoints().stream().map(Checkpoint::message).toList());
 		assertEquals(List.of("Main", "Timeline 2"),
 				store.listTimelines().stream().map(Timeline::name).toList());

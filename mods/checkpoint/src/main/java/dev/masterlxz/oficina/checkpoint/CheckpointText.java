@@ -204,19 +204,37 @@ public final class CheckpointText {
 	}
 
 	public static String restoreConfirmRemote(String checkpointName, boolean olderCheckpoint) {
-		return "";
+		String shownName = truncate(checkpointName == null ? "" : checkpointName, 50);
+		String prompt = "Go back to checkpoint \"" + shownName + "\"? The server will apply it when it restarts. "
+				+ "Unsaved changes will be discarded.";
+		if (olderCheckpoint) {
+			prompt += " The current Main timeline will be kept as a side timeline.";
+		}
+		return prompt;
 	}
 
 	public static String switchConfirmRemote(String timelineName, boolean mainHasCommits, boolean sameTop) {
-		return "";
+		String shownName = truncate(timelineName == null ? "" : timelineName, 50);
+		String variant;
+		if (sameTop) {
+			variant = "It is already at the current Main top, so no side timeline will be kept.";
+		} else if (mainHasCommits) {
+			variant = "The current Main top will be kept as a new side timeline.";
+		} else {
+			variant = "The Main timeline is empty, so nothing is kept as a side timeline.";
+		}
+		return "Switch to \"" + shownName + "\"? The server will apply it when it restarts. "
+				+ variant + " Unsaved changes will be discarded.";
 	}
 
 	public static String restoreScheduled(String checkpointName) {
-		return "";
+		return "Going back to \"" + truncate(checkpointName == null ? "" : checkpointName, 50)
+				+ "\" scheduled. Restart the server to apply it.";
 	}
 
 	public static String switchScheduled(String timelineName) {
-		return "";
+		return "Switch to \"" + truncate(timelineName == null ? "" : timelineName, 50)
+				+ "\" scheduled. Restart the server to apply it.";
 	}
 
 	public static String restoreResult(String checkpointName, RestoreResult restored) {

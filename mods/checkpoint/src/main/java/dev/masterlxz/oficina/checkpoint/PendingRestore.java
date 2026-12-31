@@ -83,9 +83,6 @@ public record PendingRestore(Action action, String target) {
 		if (pending == null) {
 			throw new IllegalArgumentException("Missing pending restore.");
 		}
-		if (pending.action() != Action.RESTORE) {
-			throw new IllegalStateException("Switch pending is not implemented yet.");
-		}
 		Path parent = file.getParent();
 		if (parent != null) {
 			Files.createDirectories(parent);
@@ -118,9 +115,10 @@ public record PendingRestore(Action action, String target) {
 
 	private static String serialize(PendingRestore pending) {
 		if (pending.action() == Action.RESTORE) {
-			return HEADER_V1 + "\n" + HASH_PREFIX + pending.target() + "\n";
+			return HEADER_V2 + "\n" + ACTION_PREFIX + Action.RESTORE.fileValue() + "\n"
+					+ HASH_PREFIX + pending.target() + "\n";
 		}
-		return HEADER_V2 + "\n" + ACTION_PREFIX + pending.action().fileValue() + "\n"
+		return HEADER_V2 + "\n" + ACTION_PREFIX + Action.SWITCH.fileValue() + "\n"
 				+ TIMELINE_PREFIX + pending.target() + "\n";
 	}
 
@@ -150,10 +148,25 @@ public record PendingRestore(Action action, String target) {
 		}
 		String content = new String(bytes, StandardCharsets.UTF_8);
 		String[] lines = content.split("\n", -1);
-		if (lines.length != 3 || !lines[2].isEmpty() || !HEADER_V1.equals(lines[0]) || !lines[1].startsWith(HASH_PREFIX)) {
-			throw new IllegalArgumentException("Invalid pending restore file.");
+		if (lines.length == 3 && lines[2].isEmpty() && HEADER_V1.equals(lines[0])
+				&& lines[1].startsWith(HASH_PREFIX)) {
+			return Optional.of(restore(lines[1].substring(HASH_PREFIX.length())));
 		}
-		return Optional.of(restore(lines[1].substring(HASH_PREFIX.length())));
+		if (lines.length == 4 && lines[3].isEmpty() && HEADER_V2.equals(lines[0])
+				&& lines[1].startsWith(ACTION_PREFIX)) {
+			Action action = Action.fromFileValue(lines[1].substring(ACTION_PREFIX.length()));
+			if (action == Action.RESTORE) {
+				if (!lines[2].startsWith(HASH_PREFIX)) {
+					throw new IllegalArgumentException("Invalid pending restore file.");
+				}
+				return Optional.of(restore(lines[2].substring(HASH_PREFIX.length())));
+			}
+			if (!lines[2].startsWith(TIMELINE_PREFIX)) {
+				throw new IllegalArgumentException("Invalid pending restore file.");
+			}
+			return Optional.of(switchTimeline(lines[2].substring(TIMELINE_PREFIX.length())));
+		}
+		throw new IllegalArgumentException("Invalid pending restore file.");
 	}
 
 	public static void delete(Path file) throws IOException {

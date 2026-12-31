@@ -3,6 +3,7 @@ package dev.masterlxz.oficina.checkpoint.remote;
 import dev.masterlxz.oficina.checkpoint.Checkpoint;
 import dev.masterlxz.oficina.checkpoint.CheckpointStore;
 import dev.masterlxz.oficina.checkpoint.CheckpointText;
+import dev.masterlxz.oficina.checkpoint.PendingRestore;
 import dev.masterlxz.oficina.checkpoint.Timeline;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,7 +41,8 @@ public final class RemoteCheckpointService {
 		return switch (request.kind()) {
 			case LIST -> handleList(request.argument(), worldDir);
 			case SAVE -> handleSave(request.argument(), worldDir, saveWorld);
-			case GO_BACK, SWITCH -> genericError();
+			case GO_BACK -> handleGoBack(request.argument(), worldDir, pendingFile);
+			case SWITCH -> handleSwitch(request.argument(), worldDir, pendingFile);
 		};
 	}
 
@@ -101,6 +103,60 @@ public final class RemoteCheckpointService {
 			return encodeOrTooLarge(RemoteProtocol.Response.save(hash.orElse(null)));
 		} catch (Throwable t) {
 			LOGGER.warn("Remote checkpoint save failed for {}", worldDir, t);
+			return genericError();
+		}
+	}
+
+	private static byte[] handleGoBack(String rawHash, Path worldDir, Path pendingFile) {
+		PendingRestore requested;
+		try {
+			requested = PendingRestore.restore(rawHash);
+		} catch (IllegalArgumentException e) {
+			return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(CHECKPOINT_NOT_FOUND));
+		}
+		try {
+			CheckpointStore store = new CheckpointStore(worldDir);
+			String canonical = null;
+			for (Checkpoint checkpoint : store.listCheckpoints()) {
+				if (checkpoint.hash().equals(requested.target())) {
+					canonical = checkpoint.hash();
+					break;
+				}
+			}
+			if (canonical == null) {
+				return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(CHECKPOINT_NOT_FOUND));
+			}
+			PendingRestore.write(pendingFile, PendingRestore.restore(canonical));
+			return RemoteProtocol.encodeResponse(RemoteProtocol.Response.scheduled(RemoteProtocol.Kind.GO_BACK));
+		} catch (Throwable t) {
+			LOGGER.warn("Remote checkpoint go back failed for {}", worldDir, t);
+			return genericError();
+		}
+	}
+
+	private static byte[] handleSwitch(String rawTimelineId, Path worldDir, Path pendingFile) {
+		PendingRestore requested;
+		try {
+			requested = PendingRestore.switchTimeline(rawTimelineId);
+		} catch (IllegalArgumentException e) {
+			return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(TIMELINE_NOT_FOUND));
+		}
+		try {
+			CheckpointStore store = new CheckpointStore(worldDir);
+			String canonical = null;
+			for (Timeline timeline : store.listTimelines()) {
+				if (!timeline.current() && timeline.id().equals(requested.target())) {
+					canonical = timeline.id();
+					break;
+				}
+			}
+			if (canonical == null) {
+				return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(TIMELINE_NOT_FOUND));
+			}
+			PendingRestore.write(pendingFile, PendingRestore.switchTimeline(canonical));
+			return RemoteProtocol.encodeResponse(RemoteProtocol.Response.scheduled(RemoteProtocol.Kind.SWITCH));
+		} catch (Throwable t) {
+			LOGGER.warn("Remote checkpoint switch failed for {}", worldDir, t);
 			return genericError();
 		}
 	}

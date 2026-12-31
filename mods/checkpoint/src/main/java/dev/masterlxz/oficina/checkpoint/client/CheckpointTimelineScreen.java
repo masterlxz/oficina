@@ -224,10 +224,24 @@ public final class CheckpointTimelineScreen extends Screen {
 				if (!state.canSave()) {
 					return;
 				}
-				addButtonRow(new String[] {"Save checkpoint", "Close"},
-						new Runnable[] {this::openSave, this::onClose}, new int[] {60, 40});
+				if (state.canGoBack()) {
+					addButtonRow(
+							new String[] {"Save checkpoint", "Go back to this checkpoint", "Close"},
+							new Runnable[] {this::openSave,
+									() -> requestConfirm(TimelineUiState.Confirm.RESTORE), this::onClose},
+							new int[] {30, 46, 24});
+				} else {
+					addButtonRow(new String[] {"Save checkpoint", "Close"},
+							new Runnable[] {this::openSave, this::onClose}, new int[] {50, 50});
+				}
 			} else {
-				addButtonRow(new String[] {"Close"}, new Runnable[] {this::onClose}, new int[] {100});
+				if (!state.canSwitch()) {
+					return;
+				}
+				addButtonRow(
+						new String[] {"Switch to this timeline", "Close"},
+						new Runnable[] {() -> requestConfirm(TimelineUiState.Confirm.SWITCH), this::onClose},
+						new int[] {60, 40});
 			}
 			return;
 		}
@@ -301,7 +315,10 @@ public final class CheckpointTimelineScreen extends Screen {
 	}
 
 	private void requestConfirm(TimelineUiState.Confirm kind) {
-		if (remote || busy) {
+		if (busy) {
+			return;
+		}
+		if (remote && kind != TimelineUiState.Confirm.RESTORE && kind != TimelineUiState.Confirm.SWITCH) {
 			return;
 		}
 		if (state.beginConfirm(kind)) {
@@ -328,7 +345,21 @@ public final class CheckpointTimelineScreen extends Screen {
 
 	private void confirmPending() {
 		TimelineUiState.Confirm kind = state.confirm();
-		if (remote || busy || kind == null || kind == TimelineUiState.Confirm.NONE) {
+		if (busy || kind == null || kind == TimelineUiState.Confirm.NONE) {
+			return;
+		}
+		if (remote) {
+			if (kind == TimelineUiState.Confirm.RESTORE) {
+				Checkpoint target = selectedCheckpoint();
+				if (target != null) {
+					confirmRemoteGoBack(target);
+				}
+			} else if (kind == TimelineUiState.Confirm.SWITCH) {
+				Timeline viewed = viewedTimeline();
+				if (viewed != null && !viewed.current()) {
+					confirmRemoteSwitch(viewed);
+				}
+			}
 			return;
 		}
 		if (kind == TimelineUiState.Confirm.RESTORE) {
@@ -727,6 +758,70 @@ public final class CheckpointTimelineScreen extends Screen {
 		screenshotTextures = Map.of();
 	}
 
+	private void confirmRemoteGoBack(Checkpoint target) {
+		if (busy || target == null) {
+			return;
+		}
+		state.cancelConfirm();
+		busy = true;
+		message = CheckpointText.goingBack(target.message());
+		messageError = false;
+		rebuildWidgets();
+		Minecraft client = this.minecraft;
+		remoteRequestId = RemoteCheckpointClient.goBack(target.hash(), (response, error) -> {
+			if (client.gui.screen() != this) {
+				return;
+			}
+			remoteRequestId = -1;
+			String result;
+			boolean resultError = false;
+			if (error != null) {
+				result = "Could not go back: " + error;
+				resultError = true;
+			} else if (response == null || !response.ok()) {
+				String serverError = response == null || response.error() == null
+						? "unknown error" : response.error();
+				result = "Could not go back: " + serverError;
+				resultError = true;
+			} else {
+				result = CheckpointText.restoreScheduled(target.message());
+			}
+			client.setScreenAndShow(new CheckpointTimelineScreen(parent, worldName, result, resultError));
+		});
+	}
+
+	private void confirmRemoteSwitch(Timeline timeline) {
+		if (busy || timeline == null || timeline.current()) {
+			return;
+		}
+		state.cancelConfirm();
+		busy = true;
+		message = CheckpointText.switchingTo(timeline.name());
+		messageError = false;
+		rebuildWidgets();
+		Minecraft client = this.minecraft;
+		remoteRequestId = RemoteCheckpointClient.switchTimeline(timeline.id(), (response, error) -> {
+			if (client.gui.screen() != this) {
+				return;
+			}
+			remoteRequestId = -1;
+			String result;
+			boolean resultError = false;
+			if (error != null) {
+				result = "Could not switch timeline: " + error;
+				resultError = true;
+			} else if (response == null || !response.ok()) {
+				String serverError = response == null || response.error() == null
+						? "unknown error" : response.error();
+				result = "Could not switch timeline: " + serverError;
+				resultError = true;
+			} else {
+				result = CheckpointText.switchScheduled(timeline.name());
+			}
+			client.setScreenAndShow(new CheckpointTimelineScreen(parent, worldName, result, resultError));
+		});
+	}
+
 	private void confirmRestore(Checkpoint target) {
 		if (remote || busy || target == null) {
 			return;
@@ -915,7 +1010,9 @@ public final class CheckpointTimelineScreen extends Screen {
 	private String confirmPrompt(TimelineUiState.Confirm confirm, Timeline viewed) {
 		Checkpoint selectedCheckpoint = selectedCheckpoint();
 		if (confirm == TimelineUiState.Confirm.RESTORE && selectedCheckpoint != null) {
-			return CheckpointText.restoreConfirm(selectedCheckpoint.message(), state.selected() > 0, !worldClosed);
+			return remote
+					? CheckpointText.restoreConfirmRemote(selectedCheckpoint.message(), state.selected() > 0)
+					: CheckpointText.restoreConfirm(selectedCheckpoint.message(), state.selected() > 0, !worldClosed);
 		}
 		if (confirm == TimelineUiState.Confirm.DELETE && selectedCheckpoint != null) {
 			return CheckpointText.deleteConfirm(selectedCheckpoint.message(), state.selected() + 1, checkpoints.size());
@@ -923,7 +1020,9 @@ public final class CheckpointTimelineScreen extends Screen {
 		if (confirm == TimelineUiState.Confirm.SWITCH && viewed != null) {
 			String sideTop = checkpoints.isEmpty() ? null : checkpoints.get(0).hash();
 			boolean sameTop = mainTopHash != null && mainTopHash.equals(sideTop);
-			return CheckpointText.switchConfirm(viewed.name(), mainTopHash != null, sameTop, !worldClosed);
+			return remote
+					? CheckpointText.switchConfirmRemote(viewed.name(), mainTopHash != null, sameTop)
+					: CheckpointText.switchConfirm(viewed.name(), mainTopHash != null, sameTop, !worldClosed);
 		}
 		return null;
 	}

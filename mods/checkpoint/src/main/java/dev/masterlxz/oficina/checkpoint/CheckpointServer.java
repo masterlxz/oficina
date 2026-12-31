@@ -66,7 +66,7 @@ public final class CheckpointServer {
 			Optional<PendingRestore> pending = readPending(dedicated, pendingFile);
 			if (pending.isPresent()) {
 				CheckpointMod.LOGGER.warn(
-						"Pending checkpoint restore found at {}; it will be applied when this server stops",
+						"Pending checkpoint action found at {}; it will be applied when this server stops",
 						pendingFile);
 			}
 		} catch (IOException | RuntimeException t) {
@@ -84,8 +84,19 @@ public final class CheckpointServer {
 		try {
 			Optional<PendingRestoreApplier.Applied> result = applyPending(dedicated, worldDir, pendingFile);
 			if (result.isPresent()) {
-				RestoreResult restored = result.get().result();
-				if (restored.alreadyAtTarget()) {
+				PendingRestoreApplier.Applied applied = result.get();
+				RestoreResult restored = applied.result();
+				if (applied.pending().action() == PendingRestore.Action.SWITCH) {
+					if (restored.savedTimelineName().isPresent()) {
+						CheckpointMod.LOGGER.info(
+								"Pending switch applied: world is at checkpoint \"{}\"; the previous Main was kept as \"{}\"; it will be loaded on the next start",
+								restored.target().message(), restored.savedTimelineName().get());
+					} else {
+						CheckpointMod.LOGGER.info(
+								"Pending switch applied: world is at checkpoint \"{}\"; it will be loaded on the next start",
+								restored.target().message());
+					}
+				} else if (restored.alreadyAtTarget()) {
 					CheckpointMod.LOGGER.info("Pending restore: world is at checkpoint \"{}\"",
 							restored.target().message());
 				} else {

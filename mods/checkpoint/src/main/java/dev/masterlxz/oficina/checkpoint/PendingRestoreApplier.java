@@ -18,14 +18,16 @@ public final class PendingRestoreApplier {
 			return Optional.empty();
 		}
 		PendingRestore action = pending.get();
-		if (action.action() != PendingRestore.Action.RESTORE) {
-			return Optional.empty();
-		}
-		RestoreResult result = new CheckpointStore(worldDir).restoreCheckpointByHash(action.target());
+		CheckpointStore store = new CheckpointStore(worldDir);
+		RestoreResult result = switch (action.action()) {
+			case RESTORE -> store.restoreCheckpointByHash(action.target());
+			case SWITCH -> store.switchTimeline(action.target());
+		};
 		try {
 			PendingRestore.delete(pendingFile);
 		} catch (IOException | RuntimeException e) {
-			throw new IOException("Restore applied, but could not delete pending restore file "
+			String label = action.action() == PendingRestore.Action.SWITCH ? "Switch" : "Restore";
+			throw new IOException(label + " applied, but could not delete pending restore file "
 					+ pendingFile + ": " + e.getMessage(), e);
 		}
 		return Optional.of(new Applied(action, result));
