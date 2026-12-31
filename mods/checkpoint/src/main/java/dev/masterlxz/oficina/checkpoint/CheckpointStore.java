@@ -883,8 +883,7 @@ public final class CheckpointStore {
 	}
 
 	private static boolean isMainQuery(String query) {
-		String key = timelineNameKey(query);
-		return key.equals(timelineNameKey(Timeline.MAIN_ID)) || key.equals(timelineNameKey(Timeline.MAIN_NAME));
+		return query.equalsIgnoreCase(Timeline.MAIN_ID) || query.equalsIgnoreCase(Timeline.MAIN_NAME);
 	}
 
 	private static Map<String, String> readTimelineMetadata(Path dotGit) {
