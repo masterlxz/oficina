@@ -393,7 +393,7 @@ public final class CheckpointStore {
 							reachable = new HashSet<>(run("rev-list", "--all").stdout().lines().toList());
 						} catch (RuntimeException e) {
 							LOGGER.warn("Could not list reachable checkpoints to clean up screenshots in {}", dotGit, e);
-							reachableFailed = true;
+							reachable = new HashSet<>();
 						}
 					}
 					if (reachableFailed || reachable.contains(hash)) {
