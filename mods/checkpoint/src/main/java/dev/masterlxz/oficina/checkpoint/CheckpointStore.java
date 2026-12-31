@@ -778,7 +778,7 @@ public final class CheckpointStore {
 		if (query.isEmpty()) {
 			throw new IllegalArgumentException("Choose a timeline.");
 		}
-		if (isMainQuery(query)) {
+		if (query.equalsIgnoreCase(Timeline.MAIN_ID) || query.equalsIgnoreCase(Timeline.MAIN_NAME)) {
 			throw new IllegalArgumentException("You are already on the Main timeline.");
 		}
 		return findSideTimeline(sides, query);
