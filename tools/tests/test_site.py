@@ -404,27 +404,19 @@ fabric = "0.20.1"
 
     def test_site_rejects_invalid_inputs_with_clear_errors(self) -> None:
         profile = self.site_root / "v" / VERSION / "padrao"
-        cases: list[tuple[str, Path, str]] = []
+        ghost = profile / "mods" / "ghost.pw.toml"
+        self.write(ghost, mod_toml(name="Ghost", filename="ghost.jar", mod_id="ghost", version_id="v1"))
+        with self.assertRaises(site.SiteError) as ctx:
+            site.build_site(self.root, self.site_root)
+        self.assertIn("ghost.pw.toml", str(ctx.exception))
+        ghost.unlink()
 
-        def reset() -> None:
-            for extra in (profile / "mods" / "ghost.pw.toml", profile / "mods" / "unknown-1.0.jar"):
-                extra.unlink(missing_ok=True)
-            self.make_site()
-
-        self.write(profile / "mods" / "ghost.pw.toml", mod_toml(
-            name="Ghost", filename="ghost.jar", mod_id="ghost", version_id="v1"))
-        cases.append(("ghost.pw.toml", profile / "mods" / "ghost.pw.toml", "ghost.pw.toml"))
-        reset()
-        (profile / "mods" / "unknown-1.0.jar").write_bytes(b"x")
-        cases.append(("jar desconhecido", profile / "mods" / "unknown-1.0.jar", "unknown-1.0.jar"))
-        reset()
-
-        for label, _path, needle in cases:
-            with self.subTest(label=label):
-                with self.assertRaises(site.SiteError) as ctx:
-                    site.build_site(self.root, self.site_root)
-                self.assertIn(needle, str(ctx.exception))
-                reset()
+        unknown = profile / "mods" / "unknown-1.0.jar"
+        unknown.write_bytes(b"x")
+        with self.assertRaises(site.SiteError) as ctx:
+            site.build_site(self.root, self.site_root)
+        self.assertIn("unknown-1.0.jar", str(ctx.exception))
+        unknown.unlink()
 
         pack = profile / "pack.toml"
         original_pack = pack.read_text(encoding="utf-8")
