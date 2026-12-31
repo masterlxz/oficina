@@ -68,7 +68,7 @@ def _valid_filename(name: str) -> bool:
         return False
     if any(ch in '/\\<>:"|?*' or ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in name):
         return False
-    return name.split(".", 1)[0].upper() not in WINDOWS_RESERVED_NAMES
+    return True
 
 
 def _is_cdn_url(url: str) -> bool:
