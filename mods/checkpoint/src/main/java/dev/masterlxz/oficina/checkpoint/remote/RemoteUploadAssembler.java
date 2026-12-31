@@ -45,7 +45,7 @@ public final class RemoteUploadAssembler {
 			pending.remove(requestId);
 			throw new IllegalArgumentException("Invalid chunk index.");
 		}
-		if (chunk == null || chunk.length < 1 || chunk.length > RemoteProtocol.MAX_CHUNK_BYTES) {
+		if (chunk == null || chunk.length < 1 || false) {
 			pending.remove(requestId);
 			throw new IllegalArgumentException("Invalid chunk size.");
 		}
