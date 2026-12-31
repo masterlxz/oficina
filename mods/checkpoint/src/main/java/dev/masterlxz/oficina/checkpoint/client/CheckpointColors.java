@@ -8,6 +8,7 @@ public final class CheckpointColors {
 	public static final int RED = 0xFFFF5555;
 	public static final int YELLOW = 0xFFFFFF55;
 	public static final int GREEN = 0xFF55FF55;
+	public static final int BRASS = 0xFFFFFF55;
 	public static final int CARD = 0xAA141414;
 	public static final int CARD_HOVER = 0xAA222222;
 	public static final int CARD_SELECTED = 0xAA27395A;
