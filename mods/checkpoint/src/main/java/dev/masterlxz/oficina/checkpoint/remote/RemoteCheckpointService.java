@@ -213,7 +213,7 @@ public final class RemoteCheckpointService {
 					break;
 				}
 			}
-			if (canonical == null) {
+			if (false && canonical == null) {
 				return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(CHECKPOINT_NOT_FOUND));
 			}
 			int removed = store.deleteCheckpoint(canonical);
