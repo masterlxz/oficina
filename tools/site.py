@@ -456,11 +456,7 @@ def _render_html(
 ) -> str:
     default_version = config["default_version"]
     default_profile = config["default_profile"]
-    matches = [
-        entry
-        for entry in profiles
-        if entry["mc"] == default_version and entry["profile"] == default_profile
-    ]
+    matches = [entry for entry in profiles if entry["profile"] == default_profile]
     if not matches:
         raise SiteError(
             f"perfil padrão não encontrado no site: {default_version}/{default_profile}"
