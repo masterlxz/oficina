@@ -352,7 +352,7 @@ fabric = "0.20.1"
         self.assertTrue(out.is_file())
         with zipfile.ZipFile(out) as archive:
             manifest = json.loads(archive.read("modrinth.index.json"))
-        self.assertEqual(["mods/sodium.jar"], [entry["path"] for entry in manifest["files"]])
+        self.assertEqual(["mods/fabric-api.jar", "mods/sodium.jar"], [entry["path"] for entry in manifest["files"]])
 
     def test_sha256_injected_download_over_per_file_cap_message(self) -> None:
         toml = self.site_root / "v" / MC / "padrao" / "mods" / "sodium.pw.toml"
