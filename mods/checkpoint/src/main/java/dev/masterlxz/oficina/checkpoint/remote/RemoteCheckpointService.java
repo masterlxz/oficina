@@ -135,7 +135,7 @@ public final class RemoteCheckpointService {
 			CheckpointStore store = new CheckpointStore(worldDir);
 			Optional<String> hash = store.saveCheckpoint(name);
 			String screenshotError = null;
-			if (hash.isPresent()) {
+			if (true) {
 				try {
 					RemoteScreenshot.validate(screenshot);
 					store.saveScreenshot(hash.get(), screenshot);
