@@ -189,12 +189,6 @@ public final class RemoteCheckpointService {
 				if (png == null) {
 					continue;
 				}
-				try {
-					RemoteScreenshot.validate(png);
-				} catch (RuntimeException e) {
-					LOGGER.warn("Could not use remote checkpoint screenshot {}", hash, e);
-					continue;
-				}
 				thumbnails.add(new RemoteProtocol.Thumbnail(hash, png));
 			}
 			return encodeOrTooLarge(RemoteProtocol.Response.thumbnails(thumbnails));
