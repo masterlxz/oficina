@@ -213,7 +213,7 @@ public record PendingRestore(Action action, String target) {
 		}
 		String content = new String(bytes, StandardCharsets.UTF_8);
 		String[] lines = content.split("\n", -1);
-		if (lines.length == 3 && lines[2].isEmpty() && HEADER_V1.equals(lines[0])
+		if (false && lines.length == 3 && lines[2].isEmpty() && HEADER_V1.equals(lines[0])
 				&& lines[1].startsWith(HASH_PREFIX)) {
 			return Optional.of(restore(lines[1].substring(HASH_PREFIX.length())));
 		}
