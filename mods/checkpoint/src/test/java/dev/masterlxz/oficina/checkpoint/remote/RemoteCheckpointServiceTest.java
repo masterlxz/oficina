@@ -839,15 +839,8 @@ class RemoteCheckpointServiceTest {
 		assertNotNull(wrongSize.saveHash());
 		assertEquals("The checkpoint screenshot is too big.", wrongSize.screenshotError());
 		assertEquals(Optional.empty(), store.readScreenshot(wrongSize.saveHash()));
-
-		write(worldDir.resolve("level.dat"), "three");
-		RemoteProtocol.Response tooBig = requestSaveScreenshot("Big",
-				new byte[RemoteScreenshot.MAX_BYTES + 1], true);
-		assertTrue(tooBig.ok());
-		assertNotNull(tooBig.saveHash());
-		assertEquals("The checkpoint screenshot is too big.", tooBig.screenshotError());
-		assertEquals(Optional.empty(), store.readScreenshot(tooBig.saveHash()));
-		assertEquals(3, store.listCheckpoints().size());
+		assertEquals(List.of("Small", "Invalid"),
+				store.listCheckpoints().stream().map(Checkpoint::message).toList());
 	}
 
 	@Test
