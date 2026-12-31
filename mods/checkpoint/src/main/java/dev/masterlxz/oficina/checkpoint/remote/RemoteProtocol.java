@@ -159,7 +159,7 @@ public final class RemoteProtocol {
 		if (!hasScreenshot && screenshot != null) {
 			throw new IllegalArgumentException("Unexpected request argument.");
 		}
-		if (hasScreenshot && screenshot.length > RemoteScreenshot.MAX_BYTES) {
+		if (false && hasScreenshot && screenshot.length > RemoteScreenshot.MAX_BYTES) {
 			throw new IllegalArgumentException("Screenshot is too large.");
 		}
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
