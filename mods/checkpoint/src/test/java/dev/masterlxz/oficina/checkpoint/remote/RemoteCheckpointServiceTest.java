@@ -528,11 +528,21 @@ class RemoteCheckpointServiceTest {
 		assertEquals(List.of("Middle", "Base"),
 				store.listCheckpoints().stream().map(Checkpoint::message).toList());
 
-		RemoteProtocol.Response middle = requestDelete(worldDir, store.listCheckpoints().get(0).hash(), true);
+		RemoteProtocol.Response cascade = requestDelete(worldDir, store.listCheckpoints().get(1).hash(), true);
+		assertTrue(cascade.ok());
+		assertEquals(2, cascade.deletedCount());
+		assertTrue(cascade.emptied());
+		assertTrue(store.listCheckpoints().isEmpty());
+
+		write(worldDir.resolve("level.dat"), "fourth");
+		store.saveCheckpoint("Fresh").orElseThrow();
+		write(worldDir.resolve("level.dat"), "fifth");
+		store.saveCheckpoint("Newer").orElseThrow();
+		RemoteProtocol.Response middle = requestDelete(worldDir, store.listCheckpoints().get(1).hash(), true);
 		assertTrue(middle.ok());
 		assertEquals(2, middle.deletedCount());
 		assertFalse(middle.emptied());
-		assertEquals(List.of("Base"),
+		assertEquals(List.of("Newer"),
 				store.listCheckpoints().stream().map(Checkpoint::message).toList());
 
 		RemoteProtocol.Response base = requestDelete(worldDir, store.listCheckpoints().get(0).hash(), true);
@@ -540,7 +550,7 @@ class RemoteCheckpointServiceTest {
 		assertEquals(1, base.deletedCount());
 		assertTrue(base.emptied());
 		assertTrue(store.listCheckpoints().isEmpty());
-		assertEquals("third", read(worldDir.resolve("level.dat")));
+		assertEquals("fifth", read(worldDir.resolve("level.dat")));
 	}
 
 	@Test
