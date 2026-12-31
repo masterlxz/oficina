@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-31 (Sessão 28, UI in-game: paleta “oficina à noite” e painéis)
+> Última atualização: 2026-12-31 (Sessão 29, P-20: limites e endurecimento do Modrinth — download, API e publicação)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -83,7 +83,13 @@ Sessão 26 saiu o site oficial no Pages (`tools/site.py` + `site/`, gerado no CI
 manualmente (P-20). Na Sessão 28 (PR #382) as telas do `checkpoint` e os controles do
 `simplebutbetter` ganharam a paleta “oficina à noite” de `site/style.css` (validada por teste
 contra o CSS) e painéis/moldura sobre os widgets atuais, sem mudar layout, textos, fluxo nem
-hit-test; a conferência visual no Prism fica em P-21.**
+hit-test; a conferência visual no Prism fica em P-21. Na Sessão 29 (PR #391) o gerador e o
+publicador do Modrinth foram endurecidos: host/redirect do CDN e da API pinados
+(`cdn.modrinth.com`/`api.modrinth.com`), teto de download por arquivo (64 MiB) e total por build
+(64 MiB, somado entre `.pw.toml`), respostas JSON da API limitadas a 4 MiB, nomes reservados/ilegais
+de Windows recusados em `.pw.toml`, erros de HTTP/JSON/rede classificados em `MrpackError`/
+`PublishError` (404 separado de auth/rede), e todos os artefatos/nomes de upload validados antes de
+qualquer publicação; o setup real do Modrinth (projetos/environment/secret) segue em P-20.**
 
 ## O que é
 
