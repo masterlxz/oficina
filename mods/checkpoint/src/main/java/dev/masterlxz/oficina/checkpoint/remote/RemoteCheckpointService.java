@@ -208,7 +208,7 @@ public final class RemoteCheckpointService {
 			}
 			String canonical = null;
 			for (Checkpoint checkpoint : checkpoints) {
-				if (checkpoint.hash().equals(rawHash)) {
+				if (checkpoint.hash().startsWith(rawHash)) {
 					canonical = checkpoint.hash();
 					break;
 				}
