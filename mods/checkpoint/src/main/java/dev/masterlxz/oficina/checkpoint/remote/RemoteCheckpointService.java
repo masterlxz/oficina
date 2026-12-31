@@ -1,0 +1,136 @@
+package dev.masterlxz.oficina.checkpoint.remote;
+
+import dev.masterlxz.oficina.checkpoint.Checkpoint;
+import dev.masterlxz.oficina.checkpoint.CheckpointStore;
+import dev.masterlxz.oficina.checkpoint.CheckpointText;
+import dev.masterlxz.oficina.checkpoint.Timeline;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+/** Server-side validation and execution of remote checkpoint requests. */
+public final class RemoteCheckpointService {
+	public static final String NEED_CHEATS = "You need cheats to use Checkpoints.";
+	public static final String TOO_LARGE = "The checkpoint list is too large to show here.";
+	private static final Logger LOGGER = LoggerFactory.getLogger(RemoteCheckpointService.class);
+
+	private RemoteCheckpointService() {
+	}
+
+	public static byte[] handleRequest(byte[] requestData, boolean dedicated, boolean allowed, Path worldDir,
+			Runnable saveWorld) {
+		if (!dedicated) {
+			return null;
+		}
+		RemoteProtocol.Request request;
+		try {
+			request = RemoteProtocol.decodeRequest(requestData);
+		} catch (RuntimeException e) {
+			return null;
+		}
+		if (!allowed) {
+			return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(NEED_CHEATS));
+		}
+		return switch (request.kind()) {
+			case LIST -> handleList(request.argument(), worldDir);
+			case SAVE -> handleSave(request.argument(), worldDir, saveWorld);
+		};
+	}
+
+	static byte[] encodeOrTooLarge(RemoteProtocol.Response response) {
+		try {
+			return RemoteProtocol.encodeResponse(response);
+		} catch (RemoteProtocol.ResponseTooLargeException e) {
+			return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(TOO_LARGE));
+		}
+	}
+
+	private static byte[] handleList(String timelineArgument, Path worldDir) {
+		try {
+			CheckpointStore store = new CheckpointStore(worldDir);
+			List<Timeline> timelines = sanitizeTimelines(store.listTimelines());
+			String requested = timelineArgument == null ? "" : timelineArgument.strip();
+			String effective = Timeline.MAIN_ID;
+			for (Timeline timeline : timelines) {
+				if (timeline.id().equals(requested)) {
+					effective = timeline.id();
+					break;
+				}
+			}
+			List<Checkpoint> checkpoints = sanitizeCheckpoints(store.listCheckpoints(effective));
+			String mainTopHash = null;
+			if (Timeline.MAIN_ID.equals(effective)) {
+				if (!checkpoints.isEmpty()) {
+					mainTopHash = checkpoints.get(0).hash();
+				}
+			} else {
+				List<Checkpoint> mainCheckpoints = store.listCheckpoints(Timeline.MAIN_ID);
+				if (!mainCheckpoints.isEmpty()) {
+					mainTopHash = sanitize(mainCheckpoints.get(0).hash(), 128);
+				}
+			}
+			return encodeOrTooLarge(RemoteProtocol.Response.list(timelines, checkpoints, mainTopHash));
+		} catch (Throwable t) {
+			LOGGER.warn("Remote checkpoint list failed for {}", worldDir, t);
+			return genericError();
+		}
+	}
+
+	private static byte[] handleSave(String rawName, Path worldDir, Runnable saveWorld) {
+		String name;
+		try {
+			name = CheckpointStore.validateName(rawName);
+		} catch (IllegalArgumentException e) {
+			String message = e.getMessage() == null ? CheckpointText.error(null)
+					: e.getMessage().replace("\u00a7", "section sign");
+			return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(
+					CheckpointText.cleanDisplay(CheckpointText.truncate(message, 180))));
+		}
+		try {
+			if (saveWorld != null) {
+				saveWorld.run();
+			}
+			Optional<String> hash = new CheckpointStore(worldDir).saveCheckpoint(name);
+			return encodeOrTooLarge(RemoteProtocol.Response.save(hash.orElse(null)));
+		} catch (Throwable t) {
+			LOGGER.warn("Remote checkpoint save failed for {}", worldDir, t);
+			return genericError();
+		}
+	}
+
+	private static byte[] genericError() {
+		return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(CheckpointText.error(null)));
+	}
+
+	private static List<Timeline> sanitizeTimelines(List<Timeline> timelines) {
+		List<Timeline> sanitized = new ArrayList<>(timelines.size());
+		for (Timeline timeline : timelines) {
+			String id = sanitize(timeline.id(), 64);
+			String name = sanitize(timeline.name(), 200);
+			sanitized.add(new Timeline(id, name, timeline.current()));
+		}
+		return List.copyOf(sanitized);
+	}
+
+	private static List<Checkpoint> sanitizeCheckpoints(List<Checkpoint> checkpoints) {
+		List<Checkpoint> sanitized = new ArrayList<>(checkpoints.size());
+		for (Checkpoint checkpoint : checkpoints) {
+			String hash = sanitize(checkpoint.hash(), 128);
+			String date = sanitize(checkpoint.date(), 64);
+			String message = sanitize(checkpoint.message(), 200);
+			sanitized.add(new Checkpoint(hash, date, message));
+		}
+		return List.copyOf(sanitized);
+	}
+
+	private static String sanitize(String value, int maxCodePoints) {
+		if (value == null) {
+			return "";
+		}
+		return CheckpointText.truncate(CheckpointText.cleanDisplay(value), maxCodePoints);
+	}
+}

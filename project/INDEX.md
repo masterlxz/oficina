@@ -26,8 +26,10 @@
   os comandos e commits automáticos citados foram substituídos pelo ADR 0009.
 - ADR 0004: mod universal em servidor dedicado Fabric (permissão por cheats/op, `PendingRestore`
   fora do mundo aplicado no `SERVER_STOPPED` com mundo fechado/lock liberado e Restart do
-  Crafty); os comandos `/checkpoint` foram removidos no ADR 0009 e a tela remota/servidor fica
-  para uma fatia futura.
+  Crafty); os comandos `/checkpoint` foram removidos no ADR 0009. Na Fatia 4b-1 a Etapa 2
+  começou: tela remota no menu de pausa (payloads Fabric, usuário op) lista
+  timelines/checkpoints e faz Save no servidor dedicado, sem screenshot; Go back/Switch/Rename/
+  Delete remotos ficam para as próximas fatias.
 - ADR 0009: `checkpoint` multiverso: na Fatia 1, `main` é sempre a timeline atual; voltar para
   checkpoint antigo preserva o topo antigo como timeline lateral (`Timeline N`) e move `Main`,
   sem commits automáticos; trocar timeline consome a lateral; renomear só laterais; excluir
@@ -38,8 +40,10 @@
   por padrão com o mundo aberto; PNG em `.git/checkpoint-meta/screenshots/<hash>.png` fora do
   commit; miniatura 32×18 no cartão). Na Fatia 4a, voltar/trocar com o mundo aberto no
   singleplayer sai para o título, aplica com o mundo fechado, reabre o mundo e mostra o
-  resultado no chat (erro: tela com **Open world**/**Back to title**); o servidor dedicado
-  fica para a Fatia 4b.
+  resultado no chat (erro: tela com **Open world**/**Back to title**). Na Fatia 4b-1 o menu de
+  pausa em servidor dedicado com o mod ganha **Checkpoints** para op listar timelines/
+  checkpoints e fazer **Save** via payloads Fabric em chunks, sem comandos; Go back/Switch/
+  Rename/Delete remotos ficam para as próximas fatias.
 - ADR 0005: mod `simplebutbetter` (`mods/simplebutbetter/`), interface mínima com botão-símbolo
   `⇄` na tela de troca para rerolar ofertas vanilhas de villager/wandering trader antes da
   primeira troca; some quando travado. A distribuição do jar foi mudada pelo ADR 0008: ele vai

@@ -1,0 +1,220 @@
+package dev.masterlxz.oficina.checkpoint.remote;
+
+import dev.masterlxz.oficina.checkpoint.Checkpoint;
+import dev.masterlxz.oficina.checkpoint.Timeline;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class RemoteProtocolTest {
+	private static final Checkpoint CHECKPOINT = new Checkpoint("0123456789abcdef0123456789abcdef01234567",
+			"2026-12-30T12:00:00Z", "Before the house");
+
+	@Test
+	void requestRoundTripsAndRejectsMalformedData() {
+		RemoteProtocol.Request list = RemoteProtocol.decodeRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.LIST, "main"));
+		assertEquals(RemoteProtocol.Kind.LIST, list.kind());
+		assertEquals("main", list.argument());
+
+		RemoteProtocol.Request save = RemoteProtocol.decodeRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE, "Before the house"));
+		assertEquals(RemoteProtocol.Kind.SAVE, save.kind());
+		assertEquals("Before the house", save.argument());
+
+		assertEquals(RemoteProtocol.Kind.LIST, RemoteProtocol.Kind.fromId((byte) 1));
+		assertEquals(RemoteProtocol.Kind.SAVE, RemoteProtocol.Kind.fromId((byte) 2));
+		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.Kind.fromId((byte) 9));
+		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.encodeRequest(null, "main"));
+		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE, null));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE, "A".repeat(2000)));
+		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.decodeRequest(null));
+		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.decodeRequest(new byte[0]));
+		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.decodeRequest(new byte[] {2}));
+
+		byte[] valid = RemoteProtocol.encodeRequest(RemoteProtocol.Kind.LIST, "main");
+		byte[] trailing = Arrays.copyOf(valid, valid.length + 1);
+		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.decodeRequest(trailing));
+		byte[] truncated = Arrays.copyOf(valid, valid.length - 1);
+		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.decodeRequest(truncated));
+
+		String maxArgument = "A".repeat(RemoteProtocol.MAX_REQUEST_BYTES - 6);
+		RemoteProtocol.Request atLimit = RemoteProtocol.decodeRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE, maxArgument));
+		assertEquals(maxArgument, atLimit.argument());
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE, maxArgument + "A"));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(new byte[RemoteProtocol.MAX_REQUEST_BYTES + 1]));
+	}
+
+	@Test
+	void responseRoundTripsListSaveAndError() {
+		List<Timeline> timelines = List.of(
+				new Timeline("main", "Main", true),
+				new Timeline("t1", "Timeline 1", false));
+		List<Checkpoint> checkpoints = List.of(CHECKPOINT);
+
+		RemoteProtocol.Response list = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.list(timelines, checkpoints, CHECKPOINT.hash())));
+		assertTrue(list.ok());
+		assertNull(list.error());
+		assertEquals(RemoteProtocol.Kind.LIST, list.kind());
+		assertEquals(timelines, list.timelines());
+		assertEquals(checkpoints, list.checkpoints());
+		assertEquals(CHECKPOINT.hash(), list.mainTopHash());
+		assertNull(list.saveHash());
+
+		RemoteProtocol.Response noMain = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.list(timelines, List.of(), null)));
+		assertTrue(noMain.ok());
+		assertEquals(List.of(), noMain.checkpoints());
+		assertNull(noMain.mainTopHash());
+
+		RemoteProtocol.Response saved = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.save(CHECKPOINT.hash())));
+		assertTrue(saved.ok());
+		assertEquals(RemoteProtocol.Kind.SAVE, saved.kind());
+		assertEquals(CHECKPOINT.hash(), saved.saveHash());
+
+		RemoteProtocol.Response unchanged = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.save(null)));
+		assertTrue(unchanged.ok());
+		assertNull(unchanged.saveHash());
+
+		RemoteProtocol.Response error = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.error("You need cheats to use Checkpoints.")));
+		assertFalse(error.ok());
+		assertEquals("You need cheats to use Checkpoints.", error.error());
+		assertNull(error.kind());
+		assertEquals(List.of(), error.timelines());
+		assertEquals(List.of(), error.checkpoints());
+	}
+
+	@Test
+	void responseDecodeRejectsMalformedOrOversizedData() {
+		byte[] valid = RemoteProtocol.encodeResponse(RemoteProtocol.Response.error("x"));
+		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.decodeResponse(null));
+		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.decodeResponse(new byte[0]));
+		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.decodeResponse(new byte[] {2, 0}));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeResponse(Arrays.copyOf(valid, valid.length - 1)));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeResponse(Arrays.copyOf(valid, valid.length + 1)));
+		byte[] badStatus = valid.clone();
+		badStatus[1] = 9;
+		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.decodeResponse(badStatus));
+		IllegalArgumentException oversized = assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeResponse(new byte[RemoteProtocol.MAX_RESPONSE_BYTES + 1]));
+		assertEquals("Response is too large.", oversized.getMessage());
+		byte[] badStringLength = new byte[] {1, 0, 0, 0, 8, 1};
+		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.decodeResponse(badStringLength));
+		byte[] tooManyTimelines = new byte[] {1, 1, 1, 0, 0, 0, 0, 0, 0, 4, 1};
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeResponse(tooManyTimelines));
+	}
+
+	@Test
+	void responseDecodeSanitizesLongAndFormattedStrings() {
+		RemoteProtocol.Response formatted = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.error("bad\u00a7name\u202E")));
+		assertEquals("badname", formatted.error());
+
+		String longError = "E".repeat(2048);
+		RemoteProtocol.Response error = RemoteProtocol.decodeResponse(
+				RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(longError)));
+		assertEquals("E".repeat(179) + "…", error.error());
+
+		String longName = "A".repeat(2048);
+		String longHash = "b".repeat(2048);
+		RemoteProtocol.Response list = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.list(
+						List.of(new Timeline("t1", longName, false)),
+						List.of(new Checkpoint(longHash, longName, longName)),
+						longHash)));
+		assertEquals("A".repeat(199) + "…", list.timelines().get(0).name());
+		assertEquals("A".repeat(199) + "…", list.checkpoints().get(0).message());
+		assertEquals("A".repeat(63) + "…", list.checkpoints().get(0).date());
+		assertEquals("b".repeat(127) + "…", list.checkpoints().get(0).hash());
+		assertEquals("b".repeat(127) + "…", list.mainTopHash());
+
+		RemoteProtocol.Response save = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.save(longHash)));
+		assertEquals("b".repeat(127) + "…", save.saveHash());
+
+		String clean = "T\u00a7est\u202E" + "A".repeat(300);
+		RemoteProtocol.Response cleaned = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.list(
+						List.of(new Timeline("main", clean, true)), List.of(), null)));
+		assertEquals("Test" + "A".repeat(195) + "…", cleaned.timelines().get(0).name());
+	}
+
+	@Test
+	void encodeEnforcesTimelineAndStringLimits() {
+		List<Timeline> maxTimelines = new ArrayList<>();
+		for (int i = 0; i < RemoteProtocol.MAX_TIMELINES; i++) {
+			maxTimelines.add(new Timeline("main", "Main", i == 0));
+		}
+		RemoteProtocol.Response atLimit = RemoteProtocol.decodeResponse(
+				RemoteProtocol.encodeResponse(RemoteProtocol.Response.list(maxTimelines, List.of(), null)));
+		assertEquals(RemoteProtocol.MAX_TIMELINES, atLimit.timelines().size());
+
+		List<Timeline> tooManyTimelines = new ArrayList<>(maxTimelines);
+		tooManyTimelines.add(new Timeline("t1", "Timeline 1", false));
+		assertThrows(RemoteProtocol.ResponseTooLargeException.class,
+				() -> RemoteProtocol.encodeResponse(
+						RemoteProtocol.Response.list(tooManyTimelines, List.of(), null)));
+
+		RemoteProtocol.Response maxString = RemoteProtocol.Response.list(
+				List.of(new Timeline("main", "A".repeat(RemoteProtocol.MAX_STRING_BYTES), true)),
+				List.of(), null);
+		assertTrue(RemoteProtocol.encodeResponse(maxString).length > 0);
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeResponse(RemoteProtocol.Response.list(
+						List.of(new Timeline("main", "A".repeat(RemoteProtocol.MAX_STRING_BYTES + 1), true)),
+						List.of(), null)));
+	}
+
+	@Test
+	void responseSizeLimitAndChunkSplit() {
+		List<Checkpoint> many = new ArrayList<>();
+		String message = "A".repeat(200);
+		for (int i = 0; i < 6000; i++) {
+			many.add(new Checkpoint(String.format("%040x", i), "2026-12-30T12:00:00Z", message));
+		}
+		RemoteProtocol.Response tooLarge = RemoteProtocol.Response.list(
+				List.of(new Timeline("main", "Main", true)), many, null);
+		assertThrows(RemoteProtocol.ResponseTooLargeException.class,
+				() -> RemoteProtocol.encodeResponse(tooLarge));
+
+		byte[] small = RemoteProtocol.encodeResponse(RemoteProtocol.Response.error("x"));
+		List<byte[]> smallChunks = RemoteProtocol.splitChunks(small);
+		assertEquals(1, smallChunks.size());
+		assertArrayEquals(small, smallChunks.get(0));
+
+		byte[] exact = new byte[RemoteProtocol.MAX_RESPONSE_BYTES];
+		Arrays.fill(exact, (byte) 7);
+		List<byte[]> chunks = RemoteProtocol.splitChunks(exact);
+		assertEquals(RemoteProtocol.MAX_CHUNKS, chunks.size());
+		for (byte[] chunk : chunks) {
+			assertTrue(chunk.length <= RemoteProtocol.MAX_CHUNK_BYTES);
+		}
+		assertEquals(RemoteProtocol.MAX_RESPONSE_BYTES, chunks.stream().mapToInt(c -> c.length).sum());
+		assertThrows(RemoteProtocol.ResponseTooLargeException.class,
+				() -> RemoteProtocol.splitChunks(new byte[RemoteProtocol.MAX_RESPONSE_BYTES + 1]));
+		assertThrows(RemoteProtocol.ResponseTooLargeException.class,
+				() -> RemoteProtocol.encodeResponse(RemoteProtocol.Response.list(
+						List.of(new Timeline("main", "Main", true)),
+						java.util.Collections.nCopies(RemoteProtocol.MAX_CHECKPOINTS + 1, CHECKPOINT), null)));
+	}
+}

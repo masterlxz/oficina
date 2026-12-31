@@ -1,0 +1,108 @@
+package dev.masterlxz.oficina.checkpoint.client;
+
+import dev.masterlxz.oficina.checkpoint.CheckpointText;
+import dev.masterlxz.oficina.checkpoint.remote.RemoteProtocol;
+import dev.masterlxz.oficina.checkpoint.remote.RemoteRequestPayload;
+import dev.masterlxz.oficina.checkpoint.remote.RemoteRequestRegistry;
+import dev.masterlxz.oficina.checkpoint.remote.RemoteResponsePayload;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+
+import java.util.ArrayDeque;
+import java.util.Queue;
+import java.util.function.BiConsumer;
+
+/** Client side of the remote checkpoint requests (one pending callback per request id). */
+final class RemoteCheckpointClient {
+	private static final RemoteRequestRegistry REGISTRY = new RemoteRequestRegistry();
+	private static final Queue<Runnable> DEFERRED = new ArrayDeque<>();
+	private static volatile boolean clearRequested;
+
+	private RemoteCheckpointClient() {
+	}
+
+	static boolean isAvailable() {
+		return ClientPlayNetworking.canSend(RemoteRequestPayload.TYPE);
+	}
+
+	static int list(String timelineId, BiConsumer<RemoteProtocol.Response, String> callback) {
+		return send(RemoteProtocol.Kind.LIST, timelineId, callback);
+	}
+
+	static int save(String name, BiConsumer<RemoteProtocol.Response, String> callback) {
+		return send(RemoteProtocol.Kind.SAVE, name, callback);
+	}
+
+	private static int send(RemoteProtocol.Kind kind, String argument,
+			BiConsumer<RemoteProtocol.Response, String> callback) {
+		byte[] data;
+		try {
+			data = RemoteProtocol.encodeRequest(kind, argument);
+		} catch (RuntimeException e) {
+			String error = CheckpointText.error(e);
+			DEFERRED.add(() -> callback.accept(null, error));
+			return -1;
+		}
+		int requestId;
+		try {
+			requestId = REGISTRY.begin(kind, callback);
+		} catch (RuntimeException e) {
+			String error = CheckpointText.error(e);
+			DEFERRED.add(() -> callback.accept(null, error));
+			return -1;
+		}
+		try {
+			ClientPlayNetworking.send(new RemoteRequestPayload(requestId, data));
+		} catch (Throwable t) {
+			String error = CheckpointText.error(t);
+			DEFERRED.add(() -> REGISTRY.fail(requestId, error));
+		}
+		return requestId;
+	}
+
+	static void onResponse(RemoteResponsePayload payload) {
+		REGISTRY.accept(payload.requestId(), payload.chunkIndex(), payload.chunkCount(), payload.chunk());
+	}
+
+	static void tick() {
+		if (clearRequested) {
+			clearRequested = false;
+			clear();
+		}
+		RuntimeException failure = null;
+		Runnable task;
+		while ((task = DEFERRED.poll()) != null) {
+			try {
+				task.run();
+			} catch (RuntimeException e) {
+				if (failure == null) {
+					failure = e;
+				}
+			}
+		}
+		try {
+			REGISTRY.expire();
+		} catch (RuntimeException e) {
+			if (failure == null) {
+				failure = e;
+			}
+		}
+		if (failure != null) {
+			throw failure;
+		}
+	}
+
+	static void cancel(int requestId) {
+		if (requestId >= 0) {
+			REGISTRY.cancel(requestId);
+		}
+	}
+
+	static void requestClear() {
+		clearRequested = true;
+	}
+
+	private static void clear() {
+		DEFERRED.clear();
+		REGISTRY.clear();
+	}
+}

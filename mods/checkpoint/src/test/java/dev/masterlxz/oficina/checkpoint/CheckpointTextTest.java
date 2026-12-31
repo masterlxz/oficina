@@ -181,6 +181,17 @@ class CheckpointTextTest {
 	}
 
 	@Test
+	void saveResultShowsSavedHashOrUnchangedMessage() {
+		assertEquals("Nothing changed since the last checkpoint.",
+				CheckpointText.saveResult("Before", Optional.empty()));
+		assertEquals("Nothing changed since the last checkpoint.",
+				CheckpointText.saveResult("Before", null));
+		assertEquals("Checkpoint saved: \"Before the house\" (0123456).",
+				CheckpointText.saveResult("Before the house",
+						Optional.of("0123456789abcdef0123456789abcdef01234567")));
+	}
+
+	@Test
 	void screenshotFailureMessageUsesFirstLineAndHandlesNull() {
 		assertEquals("Checkpoint saved, but the screenshot could not be saved: disk full.",
 				CheckpointText.screenshotFailed(new RuntimeException("disk full\nmore")));

@@ -183,12 +183,16 @@ publica o artefato `checkpoint-jar` e inclui o jar no pack).
 ### No servidor dedicado (Fabric/Crafty)
 
 O mesmo jar `checkpoint-*.jar` funciona no cliente e no servidor (`environment: "*"`), mas
-desde a Fatia 1 do multiverso (ADR 0009) **os comandos `/checkpoint` foram removidos**; o
-gerenciamento no servidor fica para a fatia do servidor dedicado (tela remota via rede,
-permissão de op e `PendingRestore` aplicado no `SERVER_STOPPED` com Restart do Crafty). O
-código de `PendingRestore`/`CheckpointServer` continua no repositório para essa fatia, e a
-instalação segue exigindo **Fabric 26.4.1 + Fabric API**, o jar em `mods/` e `git` no `PATH`.
-Nesta fatia não há comando nem tela para salvar ou restaurar no servidor.
+desde a Fatia 1 do multiverso (ADR 0009) **os comandos `/checkpoint` foram removidos**. Na
+Fatia 4b-1 (Etapa 2 do ADR 0004), conectado a um servidor dedicado com o mod (fora de LAN), o
+menu de pausa ganha **Checkpoints**: quem tem cheats/op vê as timelines/checkpoints do mundo do
+servidor (abas, `Current`, 3 por página, sem miniaturas de screenshot) e pode **Save
+checkpoint** (sem screenshot; o servidor salva o mundo e commita) ou apenas fechar nas laterais
+(laterais são leitura nesta fatia). Quem não é op vê `You need cheats to use Checkpoints.` no
+padrão de erro da tela. Go back/Switch/Rename/Delete remotos (com `PendingRestore` aplicado no
+`SERVER_STOPPED` e Restart do Crafty) ficam para as próximas fatias; `PendingRestore`/
+`CheckpointServer` continuam no repositório. A instalação segue exigindo **Fabric 26.4.1 +
+Fabric API**, o jar em `mods/` e `git` no `PATH`.
 
 ## Como o projeto é organizado
 

@@ -181,6 +181,19 @@ comandos `/checkpoint`.
   timelines..." sai da tela.
 - **Fora da Fatia 4a:** servidor dedicado/tela remota (Fatia 4b).
 
+## Decisão (Fatia 4b-1, este PR)
+
+- **Servidor dedicado (Etapa 2, ADR 0004):** primeira fatia da tela remota sem comandos: no
+  menu de pausa, conectado a um servidor dedicado com o mod (e fora de LAN), **Checkpoints** abre
+  a timeline remota com abas/paginação do mesmo layout, listando timelines/checkpoints via
+  payloads Fabric (`LIST`) e oferecendo **Save checkpoint** (`SAVE`, sem screenshot) na `Main`;
+  laterais em leitura só com **Close**. Permissão `COMMANDS_GAMEMASTER` conferida no servidor a
+  cada pedido; `Save` chama `saveEverything` + `CheckpointStore.saveCheckpoint` na thread do
+  servidor; protocolo versionado/em chunks com tetos e `requestId` (respostas antigas ignoradas,
+  limpeza no disconnect). `worldClosed`/local/screenshots ficam iguais no singleplayer e na tela
+  de mundos. Fora desta fatia: Go back/Switch remotos (pendente no stop), Rename/Delete
+  remotos, miniaturas/screenshot remotos e esconder o botão de não-op.
+
 ## Alternativas descartadas
 
 - **Excluir timeline como botão próprio:** o dono preferiu só excluir commits em cascata; apagar
