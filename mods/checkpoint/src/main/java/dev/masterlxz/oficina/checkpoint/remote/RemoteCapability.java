@@ -33,7 +33,7 @@ public final class RemoteCapability {
 	}
 
 	public void apply(RemoteProtocol.Response response, String error) {
-		if (error != null || response == null) {
+		if (response == null) {
 			legacy();
 		} else if (!response.ok()) {
 			deny(0);
