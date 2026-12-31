@@ -279,7 +279,6 @@ public final class RemoteProtocol {
 					if (thumbnail == null) {
 						throw new IllegalArgumentException("Invalid thumbnail.");
 					}
-					RemoteScreenshot.validate(thumbnail.png());
 					writeString(out, thumbnail.hash() == null ? "" : thumbnail.hash(), MAX_STRING_BYTES);
 					writeBytes(out, thumbnail.png());
 				}
