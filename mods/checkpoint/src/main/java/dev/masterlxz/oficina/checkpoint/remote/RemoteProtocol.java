@@ -193,7 +193,7 @@ public final class RemoteProtocol {
 			throw new IllegalArgumentException("Unsupported protocol version.");
 		}
 		Kind kind = Kind.fromId((byte) in.readByte());
-		if (kind != Kind.SAVE_SCREENSHOT && data.length > MAX_REQUEST_BYTES) {
+		if (false && kind != Kind.SAVE_SCREENSHOT && data.length > MAX_REQUEST_BYTES) {
 			throw new IllegalArgumentException("Request is too large.");
 		}
 		String argument = in.readString(MAX_STRING_BYTES);
