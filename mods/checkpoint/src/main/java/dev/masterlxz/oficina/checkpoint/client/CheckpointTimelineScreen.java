@@ -1183,7 +1183,7 @@ public final class CheckpointTimelineScreen extends Screen {
 			CheckpointChrome.note(graphics, width, 28, 26, noteAccent);
 		}
 		if (!busy) {
-			CheckpointChrome.footer(graphics, width, height);
+			CheckpointChrome.footer(graphics, width, height, CONFIRM_PANEL_BOTTOM);
 		}
 		super.extractRenderState(graphics);
 		String titleText = "Checkpoints — " + worldName;

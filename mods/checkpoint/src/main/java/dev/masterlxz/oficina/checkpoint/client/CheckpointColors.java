@@ -15,7 +15,7 @@ public final class CheckpointColors {
 	public static final int BRASS = 0xFFD7A95A; // --brass
 	public static final int CARD = 0xDD171E24; // --panel
 	public static final int CARD_HOVER = 0xDD1D262D; // --panel-2
-	public static final int CARD_SELECTED = 0xDD334257; // --select blended over --panel-2
+	public static final int CARD_SELECTED = 0xDD334257; // --select (20%, floor per channel) over --panel-2
 	public static final int CARD_BORDER = 0xFF303B44; // --line
 	public static final int CARD_BORDER_SELECTED = 0xFF8FB3FF; // --select
 	public static final int CARD_BORDER_CURRENT = 0xFF78DD8F; // --current

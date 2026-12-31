@@ -72,16 +72,22 @@ class CheckpointColorsTest {
 	}
 
 	@Test
-	void derivedColorsKeepTextReadableAndFillsDistinct() throws IOException {
+	void textPaletteHasContrastOnOpaquePanel() throws IOException {
 		Map<String, Integer> css = siteColors();
-		int panel = css.get("panel") & 0xFFFFFF;
-		int panel2 = css.get("panel-2") & 0xFFFFFF;
-		int select = css.get("select") & 0xFFFFFF;
+		int panel = requiredColor(css, "panel");
+		// Cards are translucent over the game world; this checks the opaque --panel reference only (P-21).
 		for (int text : List.of(CheckpointColors.WHITE, CheckpointColors.GRAY, CheckpointColors.DARK_GRAY,
 				CheckpointColors.RED, CheckpointColors.YELLOW, CheckpointColors.GREEN)) {
 			assertTrue(contrast(text, panel) >= 4.5,
 					"text color " + Integer.toHexString(text) + " has low contrast on --panel");
 		}
+	}
+
+	@Test
+	void derivedColorsAreOpaqueAndFillsDistinct() throws IOException {
+		Map<String, Integer> css = siteColors();
+		int panel2 = requiredColor(css, "panel-2");
+		int select = requiredColor(css, "select");
 		assertEquals(0xFF, CheckpointColors.BRASS >>> 24);
 		assertEquals(0xFF, CheckpointColors.DARK_GRAY >>> 24);
 		assertNotEquals(CheckpointColors.GRAY, CheckpointColors.DARK_GRAY);
@@ -121,20 +127,24 @@ class CheckpointColorsTest {
 	}
 
 	private static void assertOpaqueFromCss(Map<String, Integer> css, String name, int actual) {
-		Integer expected = css.get(name);
-		assertTrue(expected != null, "missing CSS variable --" + name + " in site/style.css");
+		int expected = requiredColor(css, name);
 		assertEquals(0xFF, actual >>> 24, name + " must be opaque: " + Integer.toHexString(actual));
-		assertEquals(expected & 0xFFFFFF, actual & 0xFFFFFF,
+		assertEquals(expected, actual & 0xFFFFFF,
 				"--" + name + " of site/style.css does not match " + Integer.toHexString(actual));
 	}
 
 	private static void assertTranslucentFromCss(Map<String, Integer> css, String name, int actual) {
-		Integer expected = css.get(name);
-		assertTrue(expected != null, "missing CSS variable --" + name + " in site/style.css");
+		int expected = requiredColor(css, name);
 		int alpha = actual >>> 24;
 		assertTrue(alpha > 0 && alpha < 0xFF, name + " fill must keep its alpha: " + Integer.toHexString(actual));
-		assertEquals(expected & 0xFFFFFF, actual & 0xFFFFFF,
+		assertEquals(expected, actual & 0xFFFFFF,
 				"--" + name + " of site/style.css does not match " + Integer.toHexString(actual));
+	}
+
+	private static int requiredColor(Map<String, Integer> css, String name) {
+		Integer value = css.get(name);
+		assertTrue(value != null, "missing CSS variable --" + name + " in site/style.css");
+		return value & 0xFFFFFF;
 	}
 
 	private static Map<String, Integer> siteColors() throws IOException {
