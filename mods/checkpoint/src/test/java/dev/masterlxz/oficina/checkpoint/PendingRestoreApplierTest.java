@@ -35,7 +35,7 @@ class PendingRestoreApplierTest {
 		write(worldDir.resolve("session.lock"), "lock");
 	}
 
-	private CheckpointStore storeWithSideTimeline() {
+	private CheckpointStore storeWithSideTimeline() throws IOException {
 		CheckpointStore store = new CheckpointStore(worldDir);
 		store.saveCheckpoint("Base").orElseThrow();
 		write(worldDir.resolve("level.dat"), "later");
