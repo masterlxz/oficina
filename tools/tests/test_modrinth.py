@@ -1,13 +1,19 @@
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import http.client
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
+import urllib.error
+import urllib.request
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 TOOLS_DIR = Path(__file__).resolve().parents[1]
 if str(TOOLS_DIR) not in sys.path:
@@ -213,6 +219,531 @@ fabric = "0.20.1"
             self.build()
         self.assertIn("CDN", str(ctx.exception))
 
+    def test_rejects_symlinked_local_file(self) -> None:
+        target = self.root / "outside.txt"
+        target.write_text("fora", encoding="utf-8")
+        link = self.site_root / "v" / MC / "padrao" / "config" / "link.toml"
+        link.symlink_to(target)
+        with self.assertRaises(mrpack.MrpackError) as ctx:
+            self.build()
+        self.assertIn("symlink", str(ctx.exception))
+
+    def test_rejects_duplicate_output_path(self) -> None:
+        write(
+            self.site_root / "v" / MC / "padrao" / "mods" / "sodium-copy.pw.toml",
+            mod_toml("Sodium copy", "sodium.jar", "sodium", "v1", "client", "mods"),
+        )
+        with self.assertRaises(mrpack.MrpackError) as ctx:
+            self.build()
+        self.assertIn("repetido", str(ctx.exception))
+
+    def test_rejects_reserved_windows_filename(self) -> None:
+        toml = self.site_root / "v" / MC / "padrao" / "mods" / "sodium.pw.toml"
+        toml.write_text(
+            toml.read_text(encoding="utf-8").replace('filename = "sodium.jar"', 'filename = "CON.jar"'),
+            encoding="utf-8",
+        )
+        with self.assertRaises(mrpack.MrpackError) as ctx:
+            self.build()
+        self.assertIn("filename", str(ctx.exception))
+
+    def test_sha256_total_download_cap(self) -> None:
+        content = b"sha-content"
+        sha = hashlib.sha256(content).hexdigest()
+        toml = self.site_root / "v" / MC / "padrao" / "mods" / "sodium.pw.toml"
+        toml.write_text(
+            toml.read_text(encoding="utf-8")
+            .replace('hash-format = "sha512"', 'hash-format = "sha256"')
+            .replace(DIGEST, sha),
+            encoding="utf-8",
+        )
+        self.files["v1"]["files"] = [
+            {
+                "filename": "other.jar",
+                "url": "https://cdn.modrinth.com/data/sodium/versions/v1/other.jar",
+                "hashes": {"sha1": "a" * 40, "sha512": DIGEST},
+                "size": 5,
+            },
+            {
+                "filename": "sodium.jar",
+                "url": "https://cdn.modrinth.com/data/sodium/versions/v1/sodium.jar",
+                "hashes": {"sha1": "a" * 40, "sha512": DIGEST},
+                "size": len(content),
+            },
+        ]
+        downloaded = []
+
+        def download(url: str) -> bytes:
+            downloaded.append(url)
+            return b"12345"
+
+        with mock.patch.object(mrpack, "MAX_TOTAL_DOWNLOAD_BYTES", 8):
+            with self.assertRaises(mrpack.MrpackError) as ctx:
+                mrpack.build_mrpack(
+                    self.site_root, self.root / "shaout", self.fetch, MC, "padrao", download_bytes=download
+                )
+        self.assertIn("teto total", str(ctx.exception))
+        self.assertEqual(2, len(downloaded))
+
+    def test_sha256_total_cap_rejects_extra_candidate(self) -> None:
+        content = b"sha-content"
+        sha = hashlib.sha256(content).hexdigest()
+        toml = self.site_root / "v" / MC / "padrao" / "mods" / "sodium.pw.toml"
+        toml.write_text(
+            toml.read_text(encoding="utf-8")
+            .replace('hash-format = "sha512"', 'hash-format = "sha256"')
+            .replace(DIGEST, sha),
+            encoding="utf-8",
+        )
+        self.files["v1"]["files"] = [
+            {
+                "filename": "other.jar",
+                "url": "https://cdn.modrinth.com/data/sodium/versions/v1/other.jar",
+                "hashes": {"sha1": "a" * 40, "sha512": DIGEST},
+                "size": 5,
+            },
+            {
+                "filename": "sodium.jar",
+                "url": "https://cdn.modrinth.com/data/sodium/versions/v1/sodium.jar",
+                "hashes": {"sha1": "a" * 40, "sha512": DIGEST},
+                "size": len(content),
+            },
+        ]
+        downloaded = []
+
+        def download(url: str) -> bytes:
+            downloaded.append(url)
+            return b"1234"
+
+        with mock.patch.object(mrpack, "MAX_TOTAL_DOWNLOAD_BYTES", 4):
+            with self.assertRaises(mrpack.MrpackError) as ctx:
+                mrpack.build_mrpack(
+                    self.site_root, self.root / "shaout2", self.fetch, MC, "padrao", download_bytes=download
+                )
+        self.assertIn("teto total", str(ctx.exception))
+        self.assertEqual(["https://cdn.modrinth.com/data/sodium/versions/v1/other.jar"], downloaded)
+
+    def test_sha256_total_cap_sums_across_mods(self) -> None:
+        first = b"1" * 6
+        second = b"2" * 6
+        for meta_name, filename, version_id, content in (
+            ("fabric-api", "fabric-api.jar", "v2", first),
+            ("sodium", "sodium.jar", "v1", second),
+        ):
+            toml = self.site_root / "v" / MC / "padrao" / "mods" / f"{meta_name}.pw.toml"
+            toml.write_text(
+                toml.read_text(encoding="utf-8")
+                .replace('hash-format = "sha512"', 'hash-format = "sha256"')
+                .replace(DIGEST, hashlib.sha256(content).hexdigest()),
+                encoding="utf-8",
+            )
+
+        def download(url: str) -> bytes:
+            return first if url.endswith("fabric-api.jar") else second
+
+        with mock.patch.object(mrpack, "MAX_TOTAL_DOWNLOAD_BYTES", 10):
+            with self.assertRaises(mrpack.MrpackError) as ctx:
+                mrpack.build_mrpack(
+                    self.site_root, self.root / "acrossmods", self.fetch, MC, "padrao", download_bytes=download
+                )
+        self.assertIn("teto total", str(ctx.exception))
+
+    def test_sha256_exact_total_cap_is_accepted(self) -> None:
+        content = b"sha-content"
+        sha = hashlib.sha256(content).hexdigest()
+        toml = self.site_root / "v" / MC / "padrao" / "mods" / "sodium.pw.toml"
+        toml.write_text(
+            toml.read_text(encoding="utf-8")
+            .replace('hash-format = "sha512"', 'hash-format = "sha256"')
+            .replace(DIGEST, sha),
+            encoding="utf-8",
+        )
+        self.files["v1"]["files"] = [
+            {
+                "filename": "sodium.jar",
+                "url": "https://cdn.modrinth.com/data/sodium/versions/v1/sodium.jar",
+                "hashes": {"sha1": "a" * 40, "sha512": DIGEST},
+                "size": len(content),
+            }
+        ]
+
+        def download(url: str) -> bytes:
+            return content
+
+        with mock.patch.object(mrpack, "MAX_TOTAL_DOWNLOAD_BYTES", len(content)):
+            out = mrpack.build_mrpack(
+                self.site_root, self.root / "exactcap", self.fetch, MC, "padrao", download_bytes=download
+            )
+        self.assertTrue(out.is_file())
+        with zipfile.ZipFile(out) as archive:
+            manifest = json.loads(archive.read("modrinth.index.json"))
+        self.assertEqual(["mods/fabric-api.jar", "mods/sodium.jar"], [entry["path"] for entry in manifest["files"]])
+
+    def test_sha256_injected_download_over_per_file_cap_message(self) -> None:
+        toml = self.site_root / "v" / MC / "padrao" / "mods" / "sodium.pw.toml"
+        toml.write_text(
+            toml.read_text(encoding="utf-8")
+            .replace('hash-format = "sha512"', 'hash-format = "sha256"')
+            .replace(DIGEST, hashlib.sha256(b"12345").hexdigest()),
+            encoding="utf-8",
+        )
+
+        def download(url: str) -> bytes:
+            return b"12345"
+
+        with mock.patch.object(mrpack, "MAX_DOWNLOAD_BYTES", 4), mock.patch.object(
+            mrpack, "MAX_TOTAL_DOWNLOAD_BYTES", 100
+        ):
+            with self.assertRaises(mrpack.MrpackError) as ctx:
+                mrpack.build_mrpack(
+                    self.site_root, self.root / "perfile", self.fetch, MC, "padrao", download_bytes=download
+                )
+        self.assertIn("excede o teto de 4 bytes", str(ctx.exception))
+        self.assertNotIn("teto total", str(ctx.exception))
+
+    def test_sha256_over_per_file_limit_aborts_build(self) -> None:
+        toml = self.site_root / "v" / MC / "padrao" / "mods" / "sodium.pw.toml"
+        toml.write_text(
+            toml.read_text(encoding="utf-8")
+            .replace('hash-format = "sha512"', 'hash-format = "sha256"')
+            .replace(DIGEST, hashlib.sha256(b"12345").hexdigest()),
+            encoding="utf-8",
+        )
+        self.files["v1"]["files"] = [
+            {
+                "filename": "sodium.jar",
+                "url": "https://cdn.modrinth.com/data/sodium/versions/v1/sodium.jar",
+                "hashes": {"sha1": "a" * 40, "sha512": DIGEST},
+                "size": 5,
+            }
+        ]
+        opener = FakeOpener(FakeResponse(b"12345", "https://cdn.modrinth.com/data/sodium/versions/v1/sodium.jar"))
+        with mock.patch.object(mrpack, "MAX_DOWNLOAD_BYTES", 4), mock.patch.object(
+            mrpack, "MAX_TOTAL_DOWNLOAD_BYTES", 100
+        ), mock.patch.object(mrpack, "_DOWNLOAD_OPENER", opener):
+            with self.assertRaises(mrpack.MrpackError) as ctx:
+                self.build()
+        self.assertIn("excede o teto de 4 bytes", str(ctx.exception))
+
+    def test_sha256_redirect_outside_cdn_aborts_build(self) -> None:
+        toml = self.site_root / "v" / MC / "padrao" / "mods" / "sodium.pw.toml"
+        toml.write_text(
+            toml.read_text(encoding="utf-8")
+            .replace('hash-format = "sha512"', 'hash-format = "sha256"')
+            .replace(DIGEST, hashlib.sha256(b"content").hexdigest()),
+            encoding="utf-8",
+        )
+        self.files["v1"]["files"] = [
+            {
+                "filename": "sodium.jar",
+                "url": "https://cdn.modrinth.com/data/sodium/versions/v1/sodium.jar",
+                "hashes": {"sha1": "a" * 40, "sha512": DIGEST},
+                "size": 7,
+            }
+        ]
+        opener = FakeOpener(FakeResponse(b"content", "https://evil.test/sodium.jar"))
+        with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", opener):
+            with self.assertRaises(mrpack.MrpackError) as ctx:
+                self.build()
+        self.assertIn("CDN", str(ctx.exception))
+
+    def test_sha256_handler_redirect_outside_cdn_aborts_build(self) -> None:
+        toml = self.site_root / "v" / MC / "padrao" / "mods" / "sodium.pw.toml"
+        toml.write_text(
+            toml.read_text(encoding="utf-8")
+            .replace('hash-format = "sha512"', 'hash-format = "sha256"')
+            .replace(DIGEST, hashlib.sha256(b"content").hexdigest()),
+            encoding="utf-8",
+        )
+        self.files["v1"]["files"] = [
+            {
+                "filename": "sodium.jar",
+                "url": "https://cdn.modrinth.com/data/sodium/versions/v1/sodium.jar",
+                "hashes": {"sha1": "a" * 40, "sha512": DIGEST},
+                "size": 7,
+            }
+        ]
+
+        class RedirectingOpener:
+            def open(self, request, timeout=None):
+                mrpack._CdnRedirectHandler().redirect_request(
+                    request, None, 302, "Found", {}, "https://evil.test/sodium.jar"
+                )
+
+        with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", RedirectingOpener()):
+            with self.assertRaises(mrpack.MrpackError) as ctx:
+                self.build()
+        self.assertIn("CDN", str(ctx.exception))
+
+    def test_sha256_total_cap_with_real_downloader(self) -> None:
+        content = b"sha-content"
+        sha = hashlib.sha256(content).hexdigest()
+        toml = self.site_root / "v" / MC / "padrao" / "mods" / "sodium.pw.toml"
+        toml.write_text(
+            toml.read_text(encoding="utf-8")
+            .replace('hash-format = "sha512"', 'hash-format = "sha256"')
+            .replace(DIGEST, sha),
+            encoding="utf-8",
+        )
+        self.files["v1"]["files"] = [
+            {
+                "filename": "other.jar",
+                "url": "https://cdn.modrinth.com/data/sodium/versions/v1/other.jar",
+                "hashes": {"sha1": "a" * 40, "sha512": DIGEST},
+                "size": 5,
+            },
+            {
+                "filename": "sodium.jar",
+                "url": "https://cdn.modrinth.com/data/sodium/versions/v1/sodium.jar",
+                "hashes": {"sha1": "a" * 40, "sha512": DIGEST},
+                "size": len(content),
+            },
+        ]
+        opener = FakeOpener(
+            FakeResponse(b"12345", "https://cdn.modrinth.com/data/sodium/versions/v1/other.jar")
+        )
+        with mock.patch.object(mrpack, "MAX_TOTAL_DOWNLOAD_BYTES", 8):
+            with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", opener):
+                with self.assertRaises(mrpack.MrpackError) as ctx:
+                    self.build()
+        self.assertIn("teto total", str(ctx.exception))
+
+    def test_main_writes_mrpack_and_reports_errors(self) -> None:
+        repo = self.root / "repo"
+        write(repo / "site" / "config.toml", f'default_version = "{MC}"\ndefault_profile = "padrao"\n')
+        out_dir = self.root / "climain"
+        out = io.StringIO()
+        with mock.patch.object(mrpack, "_fetch_version", self.fetch):
+            with contextlib.redirect_stdout(out):
+                code = mrpack.main(["--repo", str(repo), "--site", str(self.site_root), "--out-dir", str(out_dir)])
+        self.assertEqual(0, code)
+        self.assertTrue((out_dir / "oficina-1.0.0.mrpack").is_file())
+        self.assertIn("oficina-1.0.0.mrpack", out.getvalue())
+
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = mrpack.main(
+                ["--repo", str(self.root / "missing"), "--site", str(self.site_root), "--out-dir", str(out_dir)]
+            )
+        self.assertEqual(1, code)
+        self.assertIn("mrpack.py:", err.getvalue())
+
+
+class ValidFilenameTest(unittest.TestCase):
+    def test_rejects_reserved_windows_names_and_characters(self) -> None:
+        for name in (
+            "CON",
+            "con.jar",
+            "PRN.txt",
+            "AUX",
+            "NUL.jar",
+            "CONIN$.jar",
+            "CONOUT$.jar",
+            "COM1.jar",
+            "LPT9.dat",
+            "name ",
+            "a|b.jar",
+            "a<b.jar",
+            "a>b.jar",
+            'a"b.jar',
+            "a?b.jar",
+            "a*b.jar",
+            "a:b.jar",
+            "name.",
+        ):
+            with self.subTest(name=name):
+                self.assertFalse(mrpack._valid_filename(name))
+        for name in ("console.jar", "com10.jar", "sodium-0.9.4+mc26.4.jar", "config.toml"):
+            with self.subTest(name=name):
+                self.assertTrue(mrpack._valid_filename(name))
+
+
+class FakeResponse:
+    def __init__(self, data: bytes, url: str = "", status: int = 200) -> None:
+        self.data = data
+        self.url = url
+        self.status = status
+        self.read_sizes: list[int] = []
+
+    def read(self, size: int = -1) -> bytes:
+        self.read_sizes.append(size)
+        if size < 0:
+            return self.data
+        return self.data[:size]
+
+    def geturl(self) -> str:
+        return self.url
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc) -> bool:
+        return False
+
+
+class FakeOpener:
+    def __init__(self, response=None, exc: Exception | None = None) -> None:
+        self.response = response
+        self.exc = exc
+        self.calls: list[tuple[object, object]] = []
+
+    def open(self, request, timeout=None):
+        self.calls.append((request, timeout))
+        if self.exc is not None:
+            raise self.exc
+        return self.response
+
+
+class MrpackDownloadTest(unittest.TestCase):
+    CDN_URL = "https://cdn.modrinth.com/data/sodium/versions/v1/sodium.jar"
+
+    def test_is_cdn_url_accepts_only_modrinth_cdn_https(self) -> None:
+        self.assertTrue(mrpack._is_cdn_url(self.CDN_URL))
+        self.assertTrue(mrpack._is_cdn_url("https://cdn.modrinth.com/"))
+        for url in (
+            "http://cdn.modrinth.com/x",
+            "https://cdn.modrinth.com.evil.test/x",
+            "https://cdn.modrinth.com@evil.test/x",
+            "https://user:pass@cdn.modrinth.com/x",
+            "https://cdn.modrinth.com",
+            "https://evil.test/https://cdn.modrinth.com/x",
+            "https://cdn.modrinth.com:8443/x",
+            "https://cdn.modrinth.com./x",
+            "not-a-url",
+            "",
+        ):
+            with self.subTest(url=url):
+                self.assertFalse(mrpack._is_cdn_url(url))
+
+    def test_download_opener_uses_cdn_redirect_handler(self) -> None:
+        handlers = mrpack._DOWNLOAD_OPENER.handlers
+        self.assertTrue(any(isinstance(handler, mrpack._CdnRedirectHandler) for handler in handlers))
+
+    def test_redirect_handler_rejects_targets_outside_cdn(self) -> None:
+        handler = mrpack._CdnRedirectHandler()
+        request = urllib.request.Request(self.CDN_URL)
+        with self.assertRaises(mrpack._CdnUrlError) as ctx:
+            handler.redirect_request(request, None, 302, "Found", {}, "https://evil.test/sodium.jar")
+        self.assertIn("CDN", str(ctx.exception))
+        allowed = handler.redirect_request(
+            request, None, 302, "Found", {}, "https://cdn.modrinth.com/data/sodium/versions/v1/other.jar"
+        )
+        self.assertEqual("https://cdn.modrinth.com/data/sodium/versions/v1/other.jar", allowed.full_url)
+        relative = handler.redirect_request(
+            request, None, 302, "Found", {}, "/data/sodium/versions/v1/relative.jar"
+        )
+        self.assertEqual("https://cdn.modrinth.com/data/sodium/versions/v1/relative.jar", relative.full_url)
+
+    def test_download_bytes_returns_bytes_within_limit(self) -> None:
+        opener = FakeOpener(FakeResponse(b"1234", self.CDN_URL))
+        with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", opener):
+            self.assertEqual(b"1234", mrpack._download_bytes(self.CDN_URL, max_bytes=4))
+
+    def test_download_bytes_default_limit_reads_current_constant(self) -> None:
+        opener = FakeOpener(FakeResponse(b"12345", self.CDN_URL))
+        with mock.patch.object(mrpack, "MAX_DOWNLOAD_BYTES", 4), mock.patch.object(mrpack, "_DOWNLOAD_OPENER", opener):
+            with self.assertRaises(mrpack.MrpackError) as ctx:
+                mrpack._download_bytes(self.CDN_URL)
+        self.assertIn("excede o teto de 4 bytes", str(ctx.exception))
+
+    def test_download_bytes_caps_size_and_checks_final_url(self) -> None:
+        response = FakeResponse(b"12345", self.CDN_URL)
+        opener = FakeOpener(response)
+        with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", opener):
+            with self.assertRaises(mrpack.MrpackError) as ctx:
+                mrpack._download_bytes(self.CDN_URL, max_bytes=4)
+        self.assertIn("excede o teto", str(ctx.exception))
+        self.assertEqual([5], response.read_sizes)
+        self.assertEqual(self.CDN_URL, opener.calls[0][0].full_url)
+        self.assertEqual(60, opener.calls[0][1])
+
+    def test_download_bytes_rejects_final_url_outside_cdn(self) -> None:
+        opener = FakeOpener(FakeResponse(b"ok", "https://evil.test/sodium.jar"))
+        with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", opener):
+            with self.assertRaises(mrpack.MrpackError) as ctx:
+                mrpack._download_bytes(self.CDN_URL)
+        self.assertIn("CDN", str(ctx.exception))
+
+    def test_download_bytes_rejects_other_host_before_opening(self) -> None:
+        opener = FakeOpener(FakeResponse(b"ok", "https://evil.test/x"))
+        with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", opener):
+            with self.assertRaises(mrpack.MrpackError) as ctx:
+                mrpack._download_bytes("https://evil.test/sodium.jar")
+        self.assertIn("CDN", str(ctx.exception))
+        self.assertEqual([], opener.calls)
+
+    def test_download_bytes_wraps_low_level_exceptions(self) -> None:
+        for exc in (ValueError("url inválida"), http.client.HTTPException("resposta quebrada")):
+            with self.subTest(exc=type(exc).__name__):
+                opener = FakeOpener(exc=exc)
+                with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", opener):
+                    with self.assertRaises(mrpack.MrpackError) as ctx:
+                        mrpack._download_bytes(self.CDN_URL)
+                self.assertIn("não consegui baixar", str(ctx.exception))
+
+    def test_fetch_version_wraps_decode_and_http_exceptions(self) -> None:
+        url = "https://api.modrinth.com/v2/version/v1"
+        with mock.patch.object(mrpack, "_API_OPENER", FakeOpener(FakeResponse(b"\xff\xfe", url))):
+            with self.assertRaises(mrpack.MrpackError) as ctx:
+                mrpack._fetch_version("v1")
+        self.assertIn("v1", str(ctx.exception))
+        with mock.patch.object(mrpack, "_API_OPENER", FakeOpener(exc=http.client.HTTPException("quebrado"))):
+            with self.assertRaises(mrpack.MrpackError) as ctx:
+                mrpack._fetch_version("v1")
+        self.assertIn("v1", str(ctx.exception))
+
+    def test_fetch_version_rejects_oversized_response_and_reads_capped(self) -> None:
+        url = "https://api.modrinth.com/v2/version/v1"
+        response = FakeResponse(b"x" * 11, url)
+        with mock.patch.object(mrpack, "MAX_API_BYTES", 10), mock.patch.object(
+            mrpack, "_API_OPENER", FakeOpener(response)
+        ):
+            with self.assertRaises(mrpack.MrpackError) as ctx:
+                mrpack._fetch_version("v1")
+        self.assertIn("excede o teto", str(ctx.exception))
+        self.assertEqual([11], response.read_sizes)
+
+    def test_fetch_version_accepts_exact_api_limit(self) -> None:
+        url = "https://api.modrinth.com/v2/version/v1"
+        response = FakeResponse(b'{"a": "b"}', url)
+        with mock.patch.object(mrpack, "MAX_API_BYTES", 10), mock.patch.object(
+            mrpack, "_API_OPENER", FakeOpener(response)
+        ):
+            self.assertEqual({"a": "b"}, mrpack._fetch_version("v1"))
+        self.assertEqual([11], response.read_sizes)
+
+    def test_fetch_version_rejects_final_url_outside_api(self) -> None:
+        opener = FakeOpener(FakeResponse(b"{}", "https://evil.test/v2/version/v1"))
+        with mock.patch.object(mrpack, "_API_OPENER", opener):
+            with self.assertRaises(mrpack.MrpackError) as ctx:
+                mrpack._fetch_version("v1")
+        self.assertIn("API", str(ctx.exception))
+
+    def test_fetch_api_opener_uses_redirect_handler_and_is_api_url(self) -> None:
+        handlers = mrpack._API_OPENER.handlers
+        self.assertTrue(any(isinstance(handler, mrpack._ApiRedirectHandler) for handler in handlers))
+        self.assertTrue(mrpack._is_api_url("https://api.modrinth.com/v2/version/v1"))
+        for url in (
+            "http://api.modrinth.com/v2/version/v1",
+            "https://api.modrinth.com.evil.test/v2/x",
+            "https://api.modrinth.com@evil.test/v2/x",
+            "https://user:pass@api.modrinth.com/v2/x",
+            "https://api.modrinth.com:8443/v2/x",
+            "https://api.modrinth.com",
+            "not-a-url",
+        ):
+            with self.subTest(url=url):
+                self.assertFalse(mrpack._is_api_url(url))
+        handler = mrpack._ApiRedirectHandler()
+        request = urllib.request.Request("https://api.modrinth.com/v2/version/v1")
+        with self.assertRaises(mrpack.MrpackError) as ctx:
+            handler.redirect_request(request, None, 302, "Found", {}, "https://evil.test/v2/version/v1")
+        self.assertIn("API", str(ctx.exception))
+        allowed = handler.redirect_request(
+            request, None, 302, "Found", {}, "https://api.modrinth.com/v2/version/v2"
+        )
+        self.assertEqual("https://api.modrinth.com/v2/version/v2", allowed.full_url)
+
 
 class FakeTransport:
     def __init__(self, routes: dict[tuple[str, str], tuple[int, bytes]]) -> None:
@@ -298,6 +829,446 @@ class PublishTest(unittest.TestCase):
         with self.assertRaises(modrinth_publish.PublishError) as ctx:
             modrinth_publish.publish_artifact(api, "nao-existe", "0.1.0", "X", MC, ["fabric"], "x.jar", b"x")
         self.assertIn("nao-existe", str(ctx.exception))
+
+    def test_gradle_property_accepts_spaces_around_equals(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "gradle.properties"
+            path.write_text(
+                "# comentário\n# mod_version = 9.9.9\noutra_mod_version = 9\n"
+                "mod_version = 0.1.0\nminecraft_version   =   26.4.1\n",
+                encoding="utf-8",
+            )
+            self.assertEqual("0.1.0", modrinth_publish._gradle_property(path, "mod_version"))
+            self.assertEqual("26.4.1", modrinth_publish._gradle_property(path, "minecraft_version"))
+
+    def test_gradle_property_rejects_invalid_utf8(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "gradle.properties"
+            path.write_bytes(b"\xff\xfe")
+            with self.assertRaises(modrinth_publish.PublishError) as ctx:
+                modrinth_publish._gradle_property(path, "mod_version")
+            self.assertIn("não consegui ler", str(ctx.exception))
+
+    def test_get_project_distinguishes_not_found_from_auth_and_network(self) -> None:
+        api, _transport = self.make_api({})
+        with self.assertRaises(modrinth_publish.PublishError) as ctx:
+            api.get_project("nao-existe")
+        self.assertIn("projeto não encontrado", str(ctx.exception))
+        self.assertIn("nao-existe", str(ctx.exception))
+
+        routes = {("GET", "https://api.modrinth.com/v2/project/oficina"): (401, b'{"error":"unauthorized"}')}
+        api, _transport = self.make_api(routes)
+        with self.assertRaises(modrinth_publish.PublishError) as ctx:
+            api.get_project("oficina")
+        message = str(ctx.exception)
+        self.assertIn("401", message)
+        self.assertNotIn("não encontrado", message)
+
+        api = modrinth_publish.ModrinthApi("token-123")
+        opener = FakeOpener(exc=urllib.error.URLError("offline"))
+        with mock.patch.object(modrinth_publish, "_API_OPENER", opener):
+            with self.assertRaises(modrinth_publish.PublishError) as ctx:
+                api.get_project("oficina")
+        self.assertIn("falha de rede", str(ctx.exception))
+        self.assertNotIn("não encontrado", str(ctx.exception))
+
+    def test_responses_with_invalid_json_raise_publish_error(self) -> None:
+        routes = {
+            ("GET", "https://api.modrinth.com/v2/project/oficina"): (200, b"not json"),
+            ("GET", "https://api.modrinth.com/v2/project/oficina/version"): (200, b"\xff\xfe"),
+            ("POST", "https://api.modrinth.com/v2/version"): (200, b"{"),
+        }
+        api, _transport = self.make_api(routes)
+        with self.assertRaises(modrinth_publish.PublishError):
+            api.get_project("oficina")
+        with self.assertRaises(modrinth_publish.PublishError):
+            api.list_versions("oficina")
+        with self.assertRaises(modrinth_publish.PublishError):
+            api.create_version({}, "x.jar", b"content")
+
+    def test_urllib_transport_wraps_value_error_and_http_exception(self) -> None:
+        api = modrinth_publish.ModrinthApi("token-123")
+        for exc in (ValueError("url inválida"), http.client.HTTPException("resposta quebrada")):
+            with self.subTest(exc=type(exc).__name__):
+                with mock.patch.object(modrinth_publish, "_API_OPENER", FakeOpener(exc=exc)):
+                    with self.assertRaises(modrinth_publish.PublishError) as ctx:
+                        api._request("GET", "/project/oficina")
+                self.assertIn("falha de rede", str(ctx.exception))
+
+    def test_api_opener_uses_redirect_handler_and_rejects_other_hosts(self) -> None:
+        handlers = modrinth_publish._API_OPENER.handlers
+        self.assertTrue(any(isinstance(handler, modrinth_publish._ApiRedirectHandler) for handler in handlers))
+        handler = modrinth_publish._ApiRedirectHandler()
+        request = urllib.request.Request("https://api.modrinth.com/v2/project/oficina")
+        for target in (
+            "https://evil.test/steal",
+            "http://api.modrinth.com/v2/project/outra",
+            "//evil.test/v2/project/outra",
+        ):
+            with self.subTest(target=target):
+                with self.assertRaises(modrinth_publish.PublishError) as ctx:
+                    handler.redirect_request(request, None, 302, "Found", {}, target)
+                self.assertIn("API", str(ctx.exception))
+        allowed = handler.redirect_request(
+            request, None, 302, "Found", {}, "https://api.modrinth.com/v2/project/outra"
+        )
+        self.assertEqual("https://api.modrinth.com/v2/project/outra", allowed.full_url)
+        relative = handler.redirect_request(request, None, 302, "Found", {}, "/v2/project/relativa")
+        self.assertEqual("https://api.modrinth.com/v2/project/relativa", relative.full_url)
+
+    def test_api_rejects_base_url_outside_modrinth(self) -> None:
+        for base_url in ("https://evil.test", "http://api.modrinth.com/v2", "https://api.modrinth.com@evil.test/v2"):
+            with self.subTest(base_url=base_url):
+                with self.assertRaises(modrinth_publish.PublishError) as ctx:
+                    modrinth_publish.ModrinthApi("token-123", base_url=base_url)
+                self.assertIn("base_url", str(ctx.exception))
+
+    def test_urllib_request_rejects_initial_url_outside_api_before_opening(self) -> None:
+        api = modrinth_publish.ModrinthApi("token-123")
+        api.base_url = "https://evil.test"
+        opener = FakeOpener(FakeResponse(b"{}", "https://api.modrinth.com/v2/project/oficina"))
+        with mock.patch.object(modrinth_publish, "_API_OPENER", opener):
+            with self.assertRaises(modrinth_publish.PublishError) as ctx:
+                api._request("GET", "/project/oficina")
+        self.assertIn("API", str(ctx.exception))
+        self.assertEqual([], opener.calls)
+
+    def test_is_api_url_rejects_other_hosts_and_userinfo(self) -> None:
+        self.assertTrue(modrinth_publish._is_api_url("https://api.modrinth.com/v2/project/oficina"))
+        for url in (
+            "http://api.modrinth.com/v2/x",
+            "https://api.modrinth.com.evil.test/v2/x",
+            "https://api.modrinth.com@evil.test/v2/x",
+            "https://user:pass@api.modrinth.com/v2/x",
+            "https://api.modrinth.com:8443/v2/x",
+            "https://api.modrinth.com",
+            "not-a-url",
+        ):
+            with self.subTest(url=url):
+                self.assertFalse(modrinth_publish._is_api_url(url))
+
+    def test_urllib_request_rejects_final_url_outside_api(self) -> None:
+        api = modrinth_publish.ModrinthApi("token-123")
+        opener = FakeOpener(FakeResponse(b"{}", "https://evil.test/v2/project/oficina"))
+        with mock.patch.object(modrinth_publish, "_API_OPENER", opener):
+            with self.assertRaises(modrinth_publish.PublishError) as ctx:
+                api._request("GET", "/project/oficina")
+        self.assertIn("API", str(ctx.exception))
+
+    def test_urllib_request_rejects_oversized_response_and_reads_capped(self) -> None:
+        api = modrinth_publish.ModrinthApi("token-123")
+        response = FakeResponse(b"x" * 11, "https://api.modrinth.com/v2/project/oficina")
+        with mock.patch.object(modrinth_publish, "MAX_API_BYTES", 10), mock.patch.object(
+            modrinth_publish, "_API_OPENER", FakeOpener(response)
+        ):
+            with self.assertRaises(modrinth_publish.PublishError) as ctx:
+                api._request("GET", "/project/oficina")
+        self.assertIn("excede o teto", str(ctx.exception))
+        self.assertEqual([11], response.read_sizes)
+
+    def test_urllib_request_accepts_exact_api_limit(self) -> None:
+        api = modrinth_publish.ModrinthApi("token-123")
+        response = FakeResponse(b"0123456789", "https://api.modrinth.com/v2/project/oficina")
+        with mock.patch.object(modrinth_publish, "MAX_API_BYTES", 10), mock.patch.object(
+            modrinth_publish, "_API_OPENER", FakeOpener(response)
+        ):
+            self.assertEqual(b"0123456789", api._request("GET", "/project/oficina"))
+        self.assertEqual([11], response.read_sizes)
+
+    def test_http_error_body_read_failure_becomes_publish_error(self) -> None:
+        class BrokenBody:
+            def __init__(self) -> None:
+                self.read_sizes: list[int] = []
+
+            def read(self, size: int = -1) -> bytes:
+                self.read_sizes.append(size)
+                raise http.client.IncompleteRead(b"")
+
+            def close(self) -> None:
+                pass
+
+        body = BrokenBody()
+        error = urllib.error.HTTPError(
+            "https://api.modrinth.com/v2/project/oficina", 502, "Bad Gateway", {}, body
+        )
+        api = modrinth_publish.ModrinthApi("token-123")
+        with mock.patch.object(modrinth_publish, "MAX_API_BYTES", 10), mock.patch.object(
+            modrinth_publish, "_API_OPENER", FakeOpener(exc=error)
+        ):
+            with self.assertRaises(modrinth_publish.PublishError) as ctx:
+                api._request("GET", "/project/oficina")
+        self.assertIn("502", str(ctx.exception))
+        self.assertEqual([10], body.read_sizes)
+
+    def test_http_error_body_detail_is_preserved(self) -> None:
+        error = urllib.error.HTTPError(
+            "https://api.modrinth.com/v2/project/oficina",
+            422,
+            "Unprocessable",
+            {},
+            io.BytesIO(b'{"error":"bad version"}'),
+        )
+        api = modrinth_publish.ModrinthApi("token-123")
+        with mock.patch.object(modrinth_publish, "_API_OPENER", FakeOpener(exc=error)):
+            with self.assertRaises(modrinth_publish.PublishError) as ctx:
+                api._request("GET", "/project/oficina")
+        message = str(ctx.exception)
+        self.assertIn("422", message)
+        self.assertIn("bad version", message)
+
+    def test_multipart_boundary_and_parts(self) -> None:
+        content = b"jar-content"
+        data = {"project_id": "P1", "version_number": "0.1.0"}
+        content_type, body = modrinth_publish._multipart(data, "x.jar", content)
+        prefix = "multipart/form-data; boundary="
+        self.assertTrue(content_type.startswith(prefix))
+        boundary = content_type[len(prefix) :]
+        self.assertTrue(boundary)
+        self.assertNotIn(boundary.encode(), content)
+        self.assertIn(("--" + boundary + "\r\n").encode(), body)
+        self.assertIn(b'Content-Disposition: form-data; name="data"', body)
+        self.assertIn(json.dumps(data, ensure_ascii=False).encode(), body)
+        self.assertIn(b'Content-Disposition: form-data; name="file"; filename="x.jar"', body)
+        self.assertIn(content, body)
+        self.assertTrue(body.endswith(("--" + boundary + "--\r\n").encode()))
+
+    def test_multipart_retries_boundary_when_content_collides(self) -> None:
+        content = b"contains ----oficina-aaaa marker"
+        with mock.patch.object(modrinth_publish.secrets, "token_hex", side_effect=["aaaa", "bbbb"]) as token_hex:
+            content_type, body = modrinth_publish._multipart({"a": 1}, "x.jar", content)
+        self.assertEqual(2, token_hex.call_count)
+        self.assertTrue(content_type.endswith("----oficina-bbbb"))
+        boundary = content_type.split("boundary=", 1)[1]
+        self.assertTrue(body.endswith(("--" + boundary + "--\r\n").encode()))
+
+    def test_multipart_rejects_invalid_filename(self) -> None:
+        for filename in ("../x.jar", "x y.jar", "", "a/b.jar"):
+            with self.subTest(filename=filename):
+                with self.assertRaises(modrinth_publish.PublishError) as ctx:
+                    modrinth_publish._multipart({"a": 1}, filename, b"content")
+                self.assertIn("arquivo", str(ctx.exception))
+
+
+class RecordingApi:
+    def __init__(self, token: str) -> None:
+        self.token = token
+        self.created: list[tuple[str, str]] = []
+
+    def get_project(self, slug: str) -> dict:
+        return {"id": f"id-{slug}"}
+
+    def list_versions(self, slug: str) -> list[dict]:
+        return []
+
+    def create_version(self, data: dict, filename: str, content: bytes) -> dict:
+        self.created.append((data["project_id"], filename))
+        return {}
+
+
+class PublishMainTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.repo = self.root / "repo"
+        write(
+            self.repo / "project" / "modrinth.toml",
+            '[projects]\nmodpack = "oficina"\ncheckpoint = "oficina-checkpoint"\nsimplebutbetter = "simplebutbetter"\n',
+        )
+        for mod_id, name in (("checkpoint", "Checkpoint"), ("simplebutbetter", "Simple But Better")):
+            write(
+                self.repo / "mods" / mod_id / "gradle.properties",
+                "mod_version=0.1.0\nminecraft_version=26.4.1\n",
+            )
+            write(
+                self.repo / "mods" / mod_id / "src" / "main" / "resources" / "fabric.mod.json",
+                json.dumps({"name": name}),
+            )
+            (self.root / f"{mod_id}-0.1.0.jar").write_bytes(f"jar-{mod_id}".encode())
+        self.mrpack = self.root / "oficina-1.0.0.mrpack"
+        manifest = {"name": "oficina", "versionId": "1.0.0", "dependencies": {"minecraft": "26.4.1"}}
+        with zipfile.ZipFile(self.mrpack, "w") as archive:
+            archive.writestr("modrinth.index.json", json.dumps(manifest))
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def argv(self, mrpack: Path | None = None) -> list[str]:
+        return [
+            "--repo",
+            str(self.repo),
+            "--checkpoint-jar",
+            str(self.root / "checkpoint-0.1.0.jar"),
+            "--simplebutbetter-jar",
+            str(self.root / "simplebutbetter-0.1.0.jar"),
+            "--mrpack",
+            str(mrpack or self.mrpack),
+        ]
+
+    def test_main_publishes_three_artifacts(self) -> None:
+        created = []
+
+        class FakeApi:
+            def __init__(self, token: str) -> None:
+                self.token = token
+
+            def get_project(self, slug: str) -> dict:
+                return {"id": f"id-{slug}"}
+
+            def list_versions(self, slug: str) -> list[dict]:
+                return []
+
+            def create_version(self, data: dict, filename: str, content: bytes) -> dict:
+                created.append((data["project_id"], filename))
+                return {}
+
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"MODRINTH_TOKEN": "token-123"}):
+            with mock.patch.object(modrinth_publish, "ModrinthApi", FakeApi):
+                with contextlib.redirect_stdout(out):
+                    code = modrinth_publish.main(self.argv())
+        self.assertEqual(0, code)
+        self.assertEqual(
+            [
+                ("id-oficina-checkpoint", "checkpoint-0.1.0.jar"),
+                ("id-simplebutbetter", "simplebutbetter-0.1.0.jar"),
+                ("id-oficina", "oficina-1.0.0.mrpack"),
+            ],
+            created,
+        )
+        self.assertIn("checkpoint 0.1.0: publicado", out.getvalue())
+        self.assertIn("simplebutbetter 0.1.0: publicado", out.getvalue())
+        self.assertIn("modpack 1.0.0: publicado", out.getvalue())
+
+    def test_main_requires_token(self) -> None:
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, {}, clear=True):
+            with contextlib.redirect_stderr(err):
+                code = modrinth_publish.main(self.argv())
+        self.assertEqual(1, code)
+        self.assertIn("MODRINTH_TOKEN", err.getvalue())
+
+    def test_main_rejects_mrpack_without_manifest_fields(self) -> None:
+        bad = self.root / "bad.mrpack"
+        with zipfile.ZipFile(bad, "w") as archive:
+            archive.writestr("modrinth.index.json", json.dumps({"name": "oficina"}))
+        api = RecordingApi("token")
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, {"MODRINTH_TOKEN": "token-123"}):
+            with mock.patch.object(modrinth_publish, "ModrinthApi", lambda token: api):
+                with contextlib.redirect_stderr(err):
+                    code = modrinth_publish.main(self.argv(bad))
+        self.assertEqual(1, code)
+        self.assertIn(".mrpack sem name/versionId/dependencies.minecraft", err.getvalue())
+        self.assertEqual([], api.created)
+
+    def test_main_rejects_invalid_mrpack_manifests(self) -> None:
+        for label, payload in (("invalid_utf8", b"\xff\xfe"), ("not_object", b"[]")):
+            with self.subTest(case=label):
+                bad = self.root / f"{label}.mrpack"
+                with zipfile.ZipFile(bad, "w") as archive:
+                    archive.writestr("modrinth.index.json", payload)
+                api = RecordingApi("token")
+                err = io.StringIO()
+                with mock.patch.dict(os.environ, {"MODRINTH_TOKEN": "token-123"}):
+                    with mock.patch.object(modrinth_publish, "ModrinthApi", lambda token: api):
+                        with contextlib.redirect_stderr(err):
+                            code = modrinth_publish.main(self.argv(bad))
+                self.assertEqual(1, code)
+                self.assertIn(".mrpack inválido", err.getvalue())
+                self.assertEqual([], api.created)
+
+    def test_main_rejects_invalid_fabric_metadata_without_publishing(self) -> None:
+        metadata = self.repo / "mods" / "simplebutbetter" / "src" / "main" / "resources" / "fabric.mod.json"
+        metadata.write_text("not json", encoding="utf-8")
+        api = RecordingApi("token")
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, {"MODRINTH_TOKEN": "token-123"}):
+            with mock.patch.object(modrinth_publish, "ModrinthApi", lambda token: api):
+                with contextlib.redirect_stderr(err):
+                    code = modrinth_publish.main(self.argv())
+        self.assertEqual(1, code)
+        self.assertIn("não consegui ler", err.getvalue())
+        self.assertIn("fabric.mod.json", err.getvalue())
+        self.assertEqual([], api.created)
+
+    def test_main_rejects_missing_fabric_metadata_without_publishing(self) -> None:
+        metadata = self.repo / "mods" / "checkpoint" / "src" / "main" / "resources" / "fabric.mod.json"
+        metadata.unlink()
+        api = RecordingApi("token")
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, {"MODRINTH_TOKEN": "token-123"}):
+            with mock.patch.object(modrinth_publish, "ModrinthApi", lambda token: api):
+                with contextlib.redirect_stderr(err):
+                    code = modrinth_publish.main(self.argv())
+        self.assertEqual(1, code)
+        self.assertIn("não consegui ler", err.getvalue())
+        self.assertEqual([], api.created)
+
+    def test_main_rejects_invalid_upload_filename_without_publishing(self) -> None:
+        spaced = self.root / "oficina 1.0.mrpack"
+        spaced.write_bytes(self.mrpack.read_bytes())
+        api = RecordingApi("token")
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, {"MODRINTH_TOKEN": "token-123"}):
+            with mock.patch.object(modrinth_publish, "ModrinthApi", lambda token: api):
+                with contextlib.redirect_stderr(err):
+                    code = modrinth_publish.main(self.argv(spaced))
+        self.assertEqual(1, code)
+        self.assertIn("nome de arquivo inválido", err.getvalue())
+        self.assertEqual([], api.created)
+
+    def test_main_rejects_invalid_mod_version_filename_without_publishing(self) -> None:
+        gradle = self.repo / "mods" / "simplebutbetter" / "gradle.properties"
+        gradle.write_text("mod_version=0.1 beta\nminecraft_version=26.4.1\n", encoding="utf-8")
+        new_jar = self.root / "simplebutbetter-0.1 beta.jar"
+        (self.root / "simplebutbetter-0.1.0.jar").rename(new_jar)
+        args = self.argv()
+        args[args.index("--simplebutbetter-jar") + 1] = str(new_jar)
+        api = RecordingApi("token")
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, {"MODRINTH_TOKEN": "token-123"}):
+            with mock.patch.object(modrinth_publish, "ModrinthApi", lambda token: api):
+                with contextlib.redirect_stderr(err):
+                    code = modrinth_publish.main(args)
+        self.assertEqual(1, code)
+        self.assertIn("nome de arquivo inválido", err.getvalue())
+        self.assertEqual([], api.created)
+
+    def test_main_rejects_corrupted_mrpack_member_without_publishing(self) -> None:
+        bad = self.root / "corrupt.mrpack"
+        manifest = {"name": "oficina", "versionId": "1.0.0", "dependencies": {"minecraft": "26.4.1"}}
+        with zipfile.ZipFile(bad, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("modrinth.index.json", json.dumps(manifest) + "\n" * 40)
+        data = bytearray(bad.read_bytes())
+        name_len = int.from_bytes(data[26:28], "little")
+        extra_len = int.from_bytes(data[28:30], "little")
+        payload = 30 + name_len + extra_len
+        for offset in range(payload, min(payload + 8, len(data))):
+            data[offset] ^= 0xFF
+        bad.write_bytes(bytes(data))
+        api = RecordingApi("token")
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, {"MODRINTH_TOKEN": "token-123"}):
+            with mock.patch.object(modrinth_publish, "ModrinthApi", lambda token: api):
+                with contextlib.redirect_stderr(err):
+                    code = modrinth_publish.main(self.argv(bad))
+        self.assertEqual(1, code)
+        self.assertIn(".mrpack inválido", err.getvalue())
+        self.assertEqual([], api.created)
+
+    def test_main_rejects_runtime_error_from_mrpack_read(self) -> None:
+        api = RecordingApi("token")
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, {"MODRINTH_TOKEN": "token-123"}):
+            with mock.patch.object(modrinth_publish, "ModrinthApi", lambda token: api):
+                with mock.patch.object(
+                    modrinth_publish.zipfile.ZipFile, "read", side_effect=RuntimeError("File is encrypted")
+                ):
+                    with contextlib.redirect_stderr(err):
+                        code = modrinth_publish.main(self.argv())
+        self.assertEqual(1, code)
+        self.assertIn(".mrpack inválido", err.getvalue())
+        self.assertEqual([], api.created)
 
 
 if __name__ == "__main__":

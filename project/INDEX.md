@@ -77,6 +77,9 @@
   `_site` composto, assets/config em `site/`, chamado no `pack.yml` antes do `diff -ru` de
   determinismo; publicação no Modrinth (modpack + `checkpoint` + `simplebutbetter`) via job `publish` no
   `pack.yml` com `MODRINTH_TOKEN` em environment restrito à `main` (`tools/mrpack.py` +
-  `tools/modrinth_publish.py`; P-20 registra o que falta do lado do Modrinth); UI in-game no
+  `tools/modrinth_publish.py`; P-20 registra o que falta do lado do Modrinth e os limites
+  residuais; na Sessão 29, PR #391, os dois scripts ganharam validação de host/redirect, tetos de
+  download/API, nomes de Windows e classificação de erro, com validação completa antes de
+  publicar); UI in-game no
   PR #382 (Sessão 28: paleta de `site/style.css` e painéis sobre os widgets atuais, sem mudar
   layout/textos/fluxo; verificação visual em P-21).
