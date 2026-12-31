@@ -1,6 +1,6 @@
 # Slugs dos projetos oficiais no Modrinth (criados manualmente uma vez).
 # A publicação automática usa estes slugs para achar os IDs e consultar versões.
 [projects]
-modpack = "vanilla-but-better"
+modpack = "oficina"
 checkpoint = "oficina-checkpoint"
 simplebutbetter = "simplebutbetter"
