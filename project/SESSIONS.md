@@ -51,7 +51,7 @@
   `c862486` (52838713669/52838713625 verdes). Os testes acrescentados depois da rodada
   vermelha (limites 1024/1025, 2048/2049, sanitização, kind, timeout/expire/cap/reentrância,
   erros genéricos, `section sign`) não tiveram rodada vermelha própria; a cobertura é pelas
-  mutações abaixo. Rodada vermelha/verde final do PR é a de `c862486` (163 testes; a contagem
+  mutações abaixo. Rodada vermelha/verde final do PR é a de `c862486` (165 testes; a contagem
   final após novos testes de registry foi lida no CI; ver `Mutações`).
 - **Revisões**: `adversarial-reviewer` e `security-auditor` em 4 rodadas (inicial `34be20c`,
   delta `0232087`, delta2 `b78afe0`, delta3 `c862486`), relatórios literais em
