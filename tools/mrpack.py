@@ -174,7 +174,7 @@ def _fetch_version(version_id: str) -> dict:
             final_url = response.geturl()
             if not _is_api_url(final_url):
                 raise MrpackError(f"resposta da API redirecionada para fora do Modrinth: {final_url!r}")
-            data = response.read(MAX_API_BYTES + 1)
+            data = response.read()
         if len(data) > MAX_API_BYTES:
             raise MrpackError(f"resposta da versão {version_id} excede o teto de {MAX_API_BYTES} bytes")
         return json.loads(data.decode("utf-8"))
