@@ -17,6 +17,7 @@ from pathlib import Path
 
 REQUIRED_ASSETS = ("style.css", "logo.svg")
 MODRINTH_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+MODULE_ID_RE = re.compile(r"^[a-z][a-z0-9-]*$")
 KIND_INFO = {
     "mods": ("mod", "Mods"),
     "resourcepacks": ("resourcepack", "Resource packs"),
@@ -81,6 +82,10 @@ def _source_origins(repo_root: Path, mc_version: str, modules: list[str]) -> dic
     for module in modules:
         roots.append((f"module:{module}", module, modules_dir / module))
     for source_id, label, root in roots:
+        if root.is_symlink():
+            raise SiteError(f"diretório do pack não pode ser symlink: {root}")
+        if source_id != "core" and not root.is_dir():
+            raise SiteError(f"módulo listado no perfil não existe no repositório: {label}")
         if not root.is_dir():
             continue
         try:
@@ -101,7 +106,13 @@ def _source_origins(repo_root: Path, mc_version: str, modules: list[str]) -> dic
                     )
                 continue
             origins[rel] = (source_id, label)
-    return {rel: label for rel, (_, label) in origins.items()}
+    result = {}
+    for rel, (source_id, label) in origins.items():
+        if source_id != "core" and label == "core":
+            result[rel] = "módulo core"
+        else:
+            result[rel] = label
+    return result
 
 
 def _profile_modules(repo_root: Path, mc_version: str, profile: str) -> list[str]:
@@ -110,6 +121,11 @@ def _profile_modules(repo_root: Path, mc_version: str, profile: str) -> list[str
     modules = data.get("modules")
     if not isinstance(modules, list) or any(not isinstance(item, str) for item in modules):
         raise SiteError(f"modules inválido em {path}")
+    seen: set[str] = set()
+    for module in modules:
+        if not MODULE_ID_RE.fullmatch(module) or module in seen:
+            raise SiteError(f"módulo inválido ou repetido em {path}: {module!r}")
+        seen.add(module)
     return list(modules)
 
 
@@ -118,8 +134,16 @@ def _own_mods(repo_root: Path) -> dict[str, dict[str, str]]:
     if not mods_dir.is_dir():
         raise SiteError(f"pasta de mods próprios ausente: {mods_dir}")
     result: dict[str, dict[str, str]] = {}
-    for mod_dir in sorted(path for path in mods_dir.iterdir() if path.is_dir()):
+    try:
+        mod_dirs = sorted(path for path in mods_dir.iterdir() if path.is_dir())
+    except OSError as exc:
+        raise SiteError(f"não consegui listar {mods_dir}: {exc}") from exc
+    for mod_dir in mod_dirs:
+        if mod_dir.is_symlink():
+            raise SiteError(f"mod próprio não pode ser symlink: {mod_dir}")
         metadata_path = mod_dir / "src" / "main" / "resources" / "fabric.mod.json"
+        if metadata_path.is_symlink():
+            raise SiteError(f"fabric.mod.json não pode ser symlink: {metadata_path}")
         if not metadata_path.is_file():
             continue
         try:
@@ -163,7 +187,7 @@ def _load_pw_item(path: Path, profile_dir: Path, origins: dict[str, str]) -> dic
         raise SiteError(f"{rel}: pasta de metadado desconhecida")
     module = origins.get(rel)
     if module is None:
-        raise SiteError(f"{rel}: metadado não pertence a core nem a módulo do repositório")
+        raise SiteError(f"{rel}: metadado não pertence a core nem a módulo selecionado do perfil")
     return {
         "name": name,
         "filename": filename,
@@ -190,14 +214,20 @@ def _esc(value: object) -> str:
 
 def _collect(repo_root: Path, site_root: Path) -> tuple[dict[str, str], list[dict]]:
     versions_root = site_root / "v"
+    if versions_root.is_symlink():
+        raise SiteError(f"diretório composto não pode ser symlink: {versions_root}")
     if not versions_root.is_dir():
         raise SiteError(f"diretório composto ausente: {versions_root}")
     own_mods = _own_mods(repo_root)
     profiles: list[dict] = []
     jars_seen: set[str] = set()
     for version_dir in sorted(path for path in versions_root.iterdir() if path.is_dir()):
+        if version_dir.is_symlink():
+            raise SiteError(f"versão do site não pode ser symlink: {version_dir}")
         mc_version = version_dir.name
         for profile_dir in sorted(path for path in version_dir.iterdir() if path.is_dir()):
+            if profile_dir.is_symlink():
+                raise SiteError(f"perfil do site não pode ser symlink: {profile_dir}")
             profile = profile_dir.name
             pack_path = profile_dir / "pack.toml"
             if not pack_path.is_file():
@@ -222,6 +252,8 @@ def _collect(repo_root: Path, site_root: Path) -> tuple[dict[str, str], list[dic
             items = {kind: [] for kind in KIND_INFO}
             for kind in KIND_INFO:
                 kind_dir = profile_dir / kind
+                if kind_dir.is_symlink():
+                    raise SiteError(f"pasta de metadados não pode ser symlink: {kind_dir}")
                 if not kind_dir.is_dir():
                     continue
                 for meta_path in sorted(kind_dir.glob("*.pw.toml")):
@@ -231,6 +263,8 @@ def _collect(repo_root: Path, site_root: Path) -> tuple[dict[str, str], list[dic
                     items[kind].append(item)
             own_jars: list[dict[str, str]] = []
             mods_dir = profile_dir / "mods"
+            if mods_dir.is_symlink():
+                raise SiteError(f"pasta de mods do site não pode ser symlink: {mods_dir}")
             if mods_dir.is_dir():
                 for jar_path in sorted(mods_dir.glob("*.jar")):
                     if jar_path.is_symlink():
@@ -542,7 +576,10 @@ def build_site(repo_root: Path, site_root: Path, assets_dir: Path | None = None)
     if site_root.is_symlink() or not site_root.is_dir():
         raise SiteError(f"diretório do site ausente ou symlink: {site_root}")
     config = _load_config(assets_dir)
-    own_mods, profiles = _collect(repo_root, site_root)
+    try:
+        own_mods, profiles = _collect(repo_root, site_root)
+    except OSError as exc:
+        raise SiteError(f"não consegui ler o site/repositório: {exc}") from exc
     output = _render_html(config, own_mods, profiles)
     assets_out = site_root / "assets"
     index_path = site_root / "index.html"

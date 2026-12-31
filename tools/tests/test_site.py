@@ -320,7 +320,7 @@ fabric = "0.20.1"
             self.assets / "config.toml",
             f'base_url = "{BASE_URL}"\n'
             'repo_url = "https://github.com/masterlxz/oficina"\n'
-            f'default_version = "{other_version}"\n'
+            f'default_version = "{VERSION}"\n'
             'default_profile = "padrao"\n',
         )
 
@@ -328,21 +328,23 @@ fabric = "0.20.1"
 
         command = re.search(r'<pre class="command"><code>(.*?)</code></pre>', html)
         self.assertIsNotNone(command)
-        self.assertIn("v/26.10.1/padrao/pack.toml", command.group(1))
+        self.assertIn("v/26.4.1/padrao/pack.toml", command.group(1))
+        self.assertNotIn("26.10.1", command.group(1))
         self.assertNotIn("sem-shader", command.group(1))
 
     def test_site_rejects_missing_default_profile(self) -> None:
-        self.write(
-            self.assets / "config.toml",
-            f'base_url = "{BASE_URL}"\n'
-            'repo_url = "https://github.com/masterlxz/oficina"\n'
-            f'default_version = "{VERSION}"\n'
-            'default_profile = "nope"\n',
-        )
-
-        with self.assertRaises(site.SiteError) as ctx:
-            site.build_site(self.root, self.site_root)
-        self.assertIn("perfil padrão", str(ctx.exception))
+        for version, profile in [(VERSION, "nope"), ("9.9.9", "padrao")]:
+            self.write(
+                self.assets / "config.toml",
+                f'base_url = "{BASE_URL}"\n'
+                'repo_url = "https://github.com/masterlxz/oficina"\n'
+                f'default_version = "{version}"\n'
+                f'default_profile = "{profile}"\n',
+            )
+            with self.subTest(version=version, profile=profile):
+                with self.assertRaises(site.SiteError) as ctx:
+                    site.build_site(self.root, self.site_root)
+                self.assertIn("perfil padrão", str(ctx.exception))
 
     def test_site_matches_own_jars_by_longest_mod_id(self) -> None:
         for mod_id, name in [("foo", "Foo"), ("foo-bar", "Foo Bar")]:
@@ -434,6 +436,14 @@ fabric = "0.20.1"
         self.assertIn("mod-id", str(ctx.exception))
         lithium.write_text(original_lithium, encoding="utf-8")
 
+        profile_source = self.root / "versions" / VERSION / "profiles" / "padrao.toml"
+        original_profile = profile_source.read_text(encoding="utf-8")
+        profile_source.write_text('modules = ["../escape"]\n', encoding="utf-8")
+        with self.assertRaises(site.SiteError) as ctx:
+            site.build_site(self.root, self.site_root)
+        self.assertIn("módulo inválido", str(ctx.exception))
+        profile_source.write_text(original_profile, encoding="utf-8")
+
         metadata = self.root / "mods" / "checkpoint" / "src" / "main" / "resources" / "fabric.mod.json"
         original_metadata = metadata.read_text(encoding="utf-8")
         metadata.write_text("[]", encoding="utf-8")
@@ -461,6 +471,11 @@ fabric = "0.20.1"
         self.assertIn("https://example.test/o?a=1&amp;b=2/v/26.4.1/padrao/pack.toml", html)
         self.assertIn('href="https://github.com/masterlxz/oficina?x=1&amp;y=2"', html)
         self.assertIn("Oficina &quot;Check&quot; &amp; &lt;b&gt;", html)
+        command = re.search(r'<pre class="command"><code>(.*?)</code></pre>', html)
+        self.assertIsNotNone(command)
+        block = command.group(1)
+        self.assertIn("https://example.test/o?a=1&amp;b=2/v/26.4.1/padrao/pack.toml", block)
+        self.assertNotIn("?a=1&b=2", block)
 
     def test_site_has_no_scripts_or_external_resources(self) -> None:
         html = self.build()
@@ -471,11 +486,16 @@ fabric = "0.20.1"
             self.assertNotRegex(tag, r'(?:src|href)="(?:https?:)?//')
 
         real_root = TOOLS_DIR.parent
-        css = (real_root / "site" / "style.css").read_text(encoding="utf-8")
-        self.assertNotIn("@import", css)
-        self.assertNotIn("url(", css)
-        self.assertNotIn("http://", css)
-        self.assertNotIn("https://", css)
+        for css_path in (self.assets / "style.css", real_root / "site" / "style.css"):
+            css = css_path.read_text(encoding="utf-8").lower()
+            self.assertNotIn("@import", css)
+            self.assertNotIn("url(", css)
+            self.assertNotIn("http://", css)
+            self.assertNotIn("https://", css)
+        logo = (real_root / "site" / "logo.svg").read_text(encoding="utf-8").lower()
+        self.assertNotIn("<script", logo)
+        self.assertNotIn("<image", logo)
+        self.assertNotIn("href=\"http", logo)
 
     def test_site_is_deterministic_across_hash_seeds(self) -> None:
         def run(seed: str) -> dict[str, bytes]:
@@ -503,6 +523,17 @@ fabric = "0.20.1"
         style.unlink()
         style.symlink_to(outside)
 
+        with self.assertRaises(site.SiteError) as ctx:
+            site.build_site(self.root, self.site_root)
+        self.assertIn("symlink", str(ctx.exception).lower())
+
+        style.unlink()
+        self.write(style, "body {}\n")
+        metadata = self.root / "mods" / "checkpoint" / "src" / "main" / "resources" / "fabric.mod.json"
+        real = self.root / "real-fabric.json"
+        real.write_bytes(metadata.read_bytes())
+        metadata.unlink()
+        metadata.symlink_to(real)
         with self.assertRaises(site.SiteError) as ctx:
             site.build_site(self.root, self.site_root)
         self.assertIn("symlink", str(ctx.exception).lower())
