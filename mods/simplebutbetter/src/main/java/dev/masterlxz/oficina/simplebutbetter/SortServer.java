@@ -31,7 +31,7 @@ public final class SortServer {
 			stacks.add(menu.getSlot(i).getItem().copy());
 		}
 		List<ItemStack> sorted = SortRules.sort(stacks, scope, mode);
-		for (int i = 0; i < scope.slots(); i++) {
+		for (int i = 0; i < scope.slots() - 1; i++) {
 			menu.getSlot(i).set(sorted.get(i));
 		}
 		menu.broadcastChanges();
