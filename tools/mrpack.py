@@ -71,6 +71,13 @@ def _valid_filename(name: str) -> bool:
     return name.split(".", 1)[0].upper() not in WINDOWS_RESERVED_NAMES
 
 
+def _pack_slug(name: str) -> str:
+    slug = re.sub(r"[^a-z0-9_-]+", "-", name.lower()).strip("-")
+    if not slug:
+        raise MrpackError(f"nome do pack impróprio para arquivo: {name!r}")
+    return slug
+
+
 def _is_cdn_url(url: str) -> bool:
     if not isinstance(url, str):
         return False
@@ -202,14 +209,13 @@ def build_mrpack(
     pack_path = profile_dir / "pack.toml"
     pack = _read_toml(pack_path)
     name = _require(pack, "name", str(pack_path))
+    slug = _pack_slug(name)
     version = _require(pack, "version", str(pack_path))
     if not NAME_RE.fullmatch(version):
         raise MrpackError(f"versão do pack imprópria: {version!r}")
     description = pack.get("description", "")
     if not isinstance(description, str):
         description = ""
-    if not NAME_RE.fullmatch(name):
-        raise MrpackError(f"nome do pack impróprio para arquivo: {name!r}")
     versions = pack.get("versions")
     if not isinstance(versions, dict):
         raise MrpackError(f"pack.toml sem [versions]: {pack_path}")
@@ -350,7 +356,7 @@ def build_mrpack(
 
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    out_path = out_dir / f"{name}-{version}.mrpack"
+    out_path = out_dir / f"{slug}-{version}.mrpack"
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(_zip_info("modrinth.index.json"), manifest_bytes)

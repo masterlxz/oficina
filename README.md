@@ -1,7 +1,9 @@
 # Oficina
 
-Modpack modular pessoal para **Minecraft Java 26.4.1** com **Fabric 0.20.1**, distribuído pelo
-GitHub Pages e sincronizado automaticamente pelo **Prism Launcher** antes de cada abertura.
+Repositório/projeto das ideias de Minecraft do dono. O modpack publicado aqui se chama
+**Vanilla But Better** (slug/arquivo `vanilla-but-better`): modpack modular pessoal para
+**Minecraft Java 26.4.1** com **Fabric 0.20.1**, distribuído pelo GitHub Pages e sincronizado
+automaticamente pelo **Prism Launcher** antes de cada abertura.
 
 > **Estado:** Minecraft 26.4.1 + Fabric 0.20.1. Pack publicado no GitHub Pages em
 > `https://masterlxz.github.io/oficina/v/26.4.1/padrao/pack.toml` (deploy verificado em
@@ -25,7 +27,7 @@ um mantém a própria licença.
 ## Modrinth
 
 O modpack e os dois mods próprios têm páginas no Modrinth (slugs em `project/modrinth.toml`:
-`oficina`, `oficina-checkpoint` e `simplebutbetter`). Para ligar a publicação automática (uma
+`vanilla-but-better`, `oficina-checkpoint` e `simplebutbetter`). Para ligar a publicação automática (uma
 vez, em Settings do repositório):
 
 1. Crie os três projetos no Modrinth (nome/ícone em `modrinth/icons/`, descrições em
@@ -64,7 +66,7 @@ Default Dark Mode no topo escurece a interface/inventário mesmo com o Faithful 
 Pré-requisitos: Java 25 (o Minecraft 26.4.1 exige Java 25) e Prism Launcher 12 ou mais novo.
 
 1. **Criar a instância:** *Add Instance* → *Vanilla* → Minecraft **26.4.1** → *Install Loader* →
-   **Fabric** `0.20.1` → nome `oficina`.
+   **Fabric** `0.20.1` → nome `Vanilla But Better`.
 2. **Baixar e conferir os instaladores:** baixe estes dois jars e coloque-os na pasta
    `minecraft/` da instância (*Edit* → *Folder*):
    - [`packwiz-installer-bootstrap.jar` v0.0.3](https://github.com/packwiz/packwiz-installer-bootstrap/releases/download/v0.0.3/packwiz-installer-bootstrap.jar)

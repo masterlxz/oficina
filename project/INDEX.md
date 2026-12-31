@@ -83,3 +83,6 @@
   publicar); UI in-game no
   PR #382 (Sessão 28: paleta de `site/style.css` e painéis sobre os widgets atuais, sem mudar
   layout/textos/fluxo; verificação visual em P-21).
+- ADR 0011: o modpack passa a se chamar **Vanilla But Better** (slug/arquivo
+  `vanilla-but-better`); `oficina` continua como projeto/repositório/Pages/site e nos mods
+  próprios. Modrinth do modpack usa `vanilla-but-better` (P-20); CurseForge fica em P-22.

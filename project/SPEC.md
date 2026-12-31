@@ -2,11 +2,12 @@
 
 ## Objetivo
 
-Manter um modpack pessoal para Minecraft Java **26.4.1** com **Fabric 0.20.1** em um único
-repositório público, de forma modular: o pack é composto por um núcleo (`core/`) mais módulos
-(`modules/<id>/`) e um perfil (`profiles/<perfil>.toml`) diz qual conjunto de módulos é
-publicado. O dono joga pelo Prism Launcher e recebe atualizações automaticamente a cada
-abertura; pedidos de mudança são feitos pelo chat e viram edições no repositório.
+Manter o modpack **Vanilla But Better** (slug/arquivo `vanilla-but-better`, ADR 0011) para
+Minecraft Java **26.4.1** com **Fabric 0.20.1** em um único repositório público (`oficina`,
+guarda-chuva das ideias de Minecraft do dono), de forma modular: o pack é composto por um núcleo
+(`core/`) mais módulos (`modules/<id>/`) e um perfil (`profiles/<perfil>.toml`) diz qual conjunto
+de módulos é publicado. O dono joga pelo Prism Launcher e recebe atualizações automaticamente a
+cada abertura; pedidos de mudança são feitos pelo chat e viram edições no repositório.
 
 ## Requisitos
 
@@ -58,8 +59,8 @@ abertura; pedidos de mudança são feitos pelo chat e viram edições no reposit
 
 ## Fora de escopo agora
 
-- zip de instância Prism, resource packs/texturas nossos, CurseForge, outras versões do
-  Minecraft além de 26.4.1, hospedagem gerenciada/outro loader.
+- zip de instância Prism, resource packs/texturas nossos, CurseForge (anotado em P-22), outras
+  versões do Minecraft além de 26.4.1, hospedagem gerenciada/outro loader.
 - Publicar recursos de terceiros no Modrinth (o `.mrpack` e os mods próprios são publicados via
   job `publish` do `Pack`; ver ADR 0010 e README).
 - Auto-restart do servidor e restore/troca ao vivo sem restart (Etapa 2; ADR 0004).
