@@ -240,7 +240,7 @@ def _gradle_property(path: Path, key: str) -> str:
         if "=" not in stripped:
             continue
         name, value = stripped.split("=", 1)
-        if name.strip() == key:
+        if name == key:
             value = value.strip()
             if value:
                 return value
