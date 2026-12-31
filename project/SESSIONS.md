@@ -2,6 +2,115 @@
 
 > Mais recente no topo.
 
+### 2026-12-31 — Sessão 21 (checkpoint Fatia 4b-3: Rename/Delete remotos no servidor dedicado)
+
+- **Pedido**: na abertura o dono escolheu a Fatia 4b-3 ("segue a recomendação") e aprovou o
+  plano e a opção A ("Aprovar e implementar (Recomendada)"): `RENAME` com duas strings tipadas
+  (id `tN` + nome) e `DELETE` com payload estruturado `deletedCount`/`emptied`, executando na
+  hora (refs/metadado, sem pendente/restart), reusando textos locais. Depois, com os achados das
+  revisões, escolheu proteger o Delete contra lista velha com topo esperado e o texto novo
+  `The checkpoint list changed. Reopen Checkpoints and try again.`.
+- **Decisão (ADR 0004/0009, Fatia 4b-3)**: na tela remota (**Checkpoints**), a `Main` com
+  checkpoint selecionado ganha **Delete commits** (cascata e confirmação iguais às do local) e as
+  laterais ganham **Rename** (`RenameTimelineScreen` em modo remoto, validação do nome no
+  cliente e no servidor, sucesso volta à aba renomeada). Protocolo `VERSION=1`, kinds novos
+  `RENAME=5` (id+nome) e `DELETE=6` (hash + `mainTopHash` visto no LIST); kinds 1–4 intactos.
+  Servidor: permissão `COMMANDS_GAMEMASTER` antes de qualquer efeito (`NEED_CHEATS`); integrado/
+  LAN ignorado; malformado ignorado; RENAME valida id canônico de lateral (`TIMELINE_NOT_FOUND`),
+  `validateTimelineName` e duplicado (mensagem do store limpa/truncada em 180, `§`→`section
+  sign`); DELETE exige o topo atual da Main igual ao `mainTopHash` recebido (senão
+  `LIST_CHANGED` = texto aprovado, sem apagar nada), valida hash canônico da Main
+  (`CHECKPOINT_NOT_FOUND`), chama `deleteCheckpoint` e relê para `emptied` (falha loga e mantém
+  `false`); erro de store/servidor loga stack e devolve `unknown error`. RENAME/DELETE com
+  timeout de 30 s no registry; durante a espera a tela fica ocupada sem cancelar. Limites
+  documentados: handlers remotos serializados na thread do servidor, checagem de topo e delete
+  são duas chamadas ao store (não atômicas numa só); sem rate limit para op (`git` síncrono na
+  thread do servidor); Delete do alvo de um Go back armado faz o restore falhar a cada stop até o
+  admin remover o pendente; Go back remoto em repo SHA-256 segue limitado a hash de 40 hex
+  (`PendingRestore`). `CheckpointStore.resolve` passou a testar hash completo de 64 hex antes do
+  nome (repo SHA-256); helper `duplicateTimelineNameMessage` único para store/servidor. Fora da
+  fatia: miniaturas/screenshot remotos e esconder o botão de não-op.
+- **Feito**: `RemoteProtocol.java` (`Kind.RENAME/DELETE`, `Request.secondArgument`,
+  `Response.deletedCount/emptied`, `renamed/deleted`, encode/decode), `RemoteCheckpointService.java`
+  (`LIST_CHANGED`, `handleRename`, `handleDelete`, `validationError`), `RemoteRequestRegistry.java`
+  (timeout), `RemoteCheckpointClient.java` (`rename`/`delete`), `CheckpointTimelineScreen.java`
+  (botões/confirmação/delete remotos, construtor remoto com timelineId, guarda de canSwitch),
+  `RenameTimelineScreen.java` (modo remoto, cancelamento em `removed()`), `CheckpointStore.java`
+  (`resolve` 64 hex package-private + `duplicateTimelineNameMessage`), testes novos/ajustados em
+  `RemoteProtocolTest`, `RemoteRequestRegistryTest`, `RemoteCheckpointServiceTest` e
+  `CheckpointStoreTest`; `README.md`, `SPEC.md`, `OVERVIEW.md`, `INDEX.md`, `PENDING.md`
+  (P-10/P-18), ADR 0004/0009 e esta entrada; PR #262.
+- **Testes/CI**: rodada vermelha em `15c447d` (esqueleto compilável + testes): `Pack`
+  52892168842 falhou com 211 testes e 14 falhas por asserção (13 novos/alterados que falharam:
+  `RemoteProtocolTest` 2 novos + `responseDecodeRejectsMalformedOrOversizedData` ajustado porque
+  kind 5 agora é RENAME; `RemoteRequestRegistryTest` 2; `RemoteCheckpointServiceTest` 8 novos +
+  `malformedActionRequestsAreIgnored` estendido; 3 novos passaram de primeira: recusa de kind
+  errado no registry, não-op negado e integrado ignorado). Implementação em `c5ff42b` caiu em
+  1 teste (`opDeleteReportsExactRemovedCountsAndEmptiedFlag`, contagem esperada errada do teste:
+  cascata errada e falta de 3º checkpoint); `69768a6` caiu no mesmo teste (faltava checkpoint
+  mais antigo para `emptied=false` com 2 removidos); `0c882b0` verde no `Pack` 52892786653 e
+  `CI Private Files` 52892786682 (211 testes). `bc0452c` (docs) verde (`Pack` 52893078084,
+  `CI Private Files` 52893078074). Delta das revisões `d99241f`/`6f55226`/`f18beda` verde
+  (`Pack` 52895020987, `CI Private Files` 52895020996); reforço de testes/docs `2194832` e
+  `a18e3ff` verde (`Pack` 52895856781, `CI Private Files` 52895856748). No tip são 215 testes
+  do `checkpoint` (211 + 4 acrescentados depois: `resolve` 64 hex, topo velho, `mainTopHash` do
+  LIST→DELETE/Main vazia, duplicado com truncamento em 180/reforço de caixa alta; os testes que
+  mudaram depois da rodada vermelha não tiveram rodada vermelha própria — cobertura pelas
+  mutações).
+- **Revisões**: `adversarial-reviewer` e `security-auditor` em 2 rodadas (inicial
+  `7b5b6ba..bc0452c` e delta `bc0452c..f18beda`), relatórios literais em
+  `/tmp/opencode/oficina-fatia4b3/relatorio-{adversarial,security}.md` e
+  `-delta.md`. Sem achados críticos; nenhum importante de segurança. Aplicados: I-2 (topo
+  esperado no DELETE + `LIST_CHANGED`, decisão do dono, com testes de topo velho/vazio e Main
+  vazia); S-1/S-5 (`resolve` 64 hex + teste); S-4 (`duplicateTimelineNameMessage`); S-6 (teste
+  de `encodeResponse` com `deletedCount=0`); S-7/SD-2/SD-4/SD-6/SD-7 (textos do ADR 0004/0009 e
+  README, pendente preso ao deletar alvo de Go back, Go back limitado a 40 hex em SHA-256); S-2
+  do security (predicado `toLowerCase` × `equalsIgnoreCase` do store) ficou como P-18
+  (pré-existente, fluxos remotos usam id/hash); D-1/SD-6 (checagem de topo + delete não é uma
+  operação atômica única no store) ficou documentado como limite (handlers remotos na thread do
+  servidor). Mudança minha, fora do plano, reversível (só reduz risco; custo: um método
+  público estático de mensagem e `resolve` package-private + teste): `resolve` 64 hex e helper
+  `duplicateTimelineNameMessage`.
+- **Mutações**: 20 PRs rascunho #263–#282 (`mut/21-m01`..`m20`, base `a18e3ff`), gerados por
+  `/tmp/opencode/oficina-fatia4b3/gerar_mut.py` (previsão `previsao.txt`), todos fechados por
+  `fechar-mutacoes.sh`; nenhum sobrevivente, todos com 215 testes e queda em testes previstos
+  (nomes lidos com `gh run view --log`, pois o `ci-falhas.sh` não lê o `FAILED` do Gradle):
+  `m01`/`m02` (guardas de 2ª string em `encodeRequest`) `renameAndDeleteRequestsRoundTripWithNewKinds`;
+  `m03`/`m04`/`m05` (guardas `count<1` em `deleted`/encode/decode) `renameAndDeleteResponsesRoundTrip`;
+  `m06` (encode de `emptied` sempre 0) `renameAndDeleteResponsesRoundTrip`,
+  `deliversActionResultsForRenameAndDelete`, `opDeleteTruncates...`,
+  `opDeleteReportsExact...`, `opDeleteAcceptsMainTop...`; `m07` (timeout de RENAME/DELETE no de
+  SAVE) `renameAndDeleteRequestsExpireLikeListRequests`; `m08` (`resolve` só 40 hex)
+  `resolvePrefersFull64HexHashOverCheckpointNamedLikeHash`; `m09` (mensagem de duplicado com
+  aspas simples) `opRenameNormalizes...` e `opRenameTruncatesLongDuplicateMessage`; `m10`
+  (aceita Main no alvo de Rename) `opRenameRejectsInvalidOrUnknownTimelineWithoutChanges`;
+  `m11` (desliga pré-checagem de duplicado) `opRenameNormalizes...` e
+  `opRenameTruncatesLongDuplicateMessage`; `m12` (sem `toLowerCase` no duplicado) os dois
+  mesmos (o segundo além do previsto); `m13` (pula `validateTimelineName`)
+  `opRenameRejectsInvalidNamesWithStoreMessage`; `m14` (tira `currentTop == null`) e `m15`
+  (desliga guarda de topo) `opDeleteRejectsStaleMainTop...` (m15) e
+  `opDeleteAcceptsMainTop...`; `m16` (hash por `startsWith`) e `m17` (desliga
+  `canonical == null`) `opDeleteRejectsInvalidOrNonMainHashes...`; `m18` (`emptied=false`)
+  `opDeleteTruncates...`, `opDeleteReportsExact...`, `opDeleteAcceptsMainTop...`; `m19`
+  (`deletedCount` sempre 1) `opDeleteTruncates...` e `opDeleteReportsExact...`; `m20` (sem
+  trocar `§` por `section sign`) `invalidNamesAreRejectedBeforeSavingWorldOrCreatingRepo` e
+  `opRenameRejectsInvalidNamesWithStoreMessage`. Não mutados: `CheckpointTimelineScreen`,
+  `RenameTimelineScreen`, `RemoteCheckpointClient` (sem JUnit; só compilação/CI/leitura); o
+  `cleanDisplay`/`truncate` de `validationError` no servidor fica sem prova própria porque o
+  `decodeResponse` do cliente já limpa/trunca em 180 (defesa em profundidade; o teste
+  `opRenameTruncatesLongDuplicateMessage` fixa o texto final).
+- **Não verificado**: nada do fluxo Rename/Delete/Crafty/Prism 26.4.1 (P-10): canal Fabric,
+  botões/confirmação/resultado, Rename aplicado e lista atualizada, Delete com topo velho
+  (`LIST_CHANGED` aparece com `Could not delete checkpoints: ...` e a tela recarrega), restart
+  aplicando pendente, recusa de não-op, cliente/servidor em versões diferentes; telas remotas e
+  fiação Fabric só compilação/CI e leitura; protocolo/serviço/registry/store têm JUnit. Não
+  medidos: resposta perdida/timeout depois de renomear/excluir, corrida de Rename entre ops,
+  repo SHA-256 real, `PendingRestore` com 64 hex (Go back remoto em SHA-256 segue recusado).
+- **Fica**: próxima fatia do servidor dedicado = miniaturas/screenshot remotos e esconder o
+  botão de não-op; P-10 (teste manual Crafty/Prism), P-06/P-12/P-13/P-14/P-15 (teste manual
+  Prism), P-18 (comparação de nome de timeline no store), ideias P-16/P-17. Produto da vez
+  (anchor): nada.
+
 ### 2026-12-30 — Sessão 20 (checkpoint Fatia 4b-2: Go back/Switch remotos no servidor dedicado)
 
 - **Pedido**: na abertura o dono escolheu a Fatia 4b-2 ("segue a recomendação") e aprovou as
