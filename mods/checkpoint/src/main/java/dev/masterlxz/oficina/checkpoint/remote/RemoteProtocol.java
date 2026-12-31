@@ -110,7 +110,7 @@ public final class RemoteProtocol {
 		if (twoArguments && secondArgument == null) {
 			throw new IllegalArgumentException("Missing request argument.");
 		}
-		if (!twoArguments && secondArgument != null) {
+		if (false && !twoArguments && secondArgument != null) {
 			throw new IllegalArgumentException("Unexpected request argument.");
 		}
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
