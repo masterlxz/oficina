@@ -1,6 +1,7 @@
 package dev.masterlxz.oficina.checkpoint.client;
 
 import dev.masterlxz.oficina.checkpoint.CheckpointText;
+import dev.masterlxz.oficina.checkpoint.remote.RemoteCapability;
 import dev.masterlxz.oficina.checkpoint.remote.RemoteProtocol;
 import dev.masterlxz.oficina.checkpoint.remote.RemoteRequestPayload;
 import dev.masterlxz.oficina.checkpoint.remote.RemoteRequestRegistry;
@@ -14,14 +15,41 @@ import java.util.function.BiConsumer;
 /** Client side of the remote checkpoint requests (one pending callback per request id). */
 final class RemoteCheckpointClient {
 	private static final RemoteRequestRegistry REGISTRY = new RemoteRequestRegistry();
+	private static final RemoteCapability CAPABILITY = new RemoteCapability();
 	private static final Queue<Runnable> DEFERRED = new ArrayDeque<>();
 	private static volatile boolean clearRequested;
+	private static int capabilityRequestId = -1;
+	private static int capabilityGeneration;
 
 	private RemoteCheckpointClient() {
 	}
 
 	static boolean isAvailable() {
 		return ClientPlayNetworking.canSend(RemoteRequestPayload.TYPE);
+	}
+
+	static int requestCapability(BiConsumer<RemoteProtocol.Response, String> callback) {
+		if (capabilityRequestId >= 0) {
+			REGISTRY.cancel(capabilityRequestId);
+		}
+		int generation = ++capabilityGeneration;
+		int requestId = send(RemoteProtocol.Kind.CAPABILITY, "", (response, error) -> {
+			if (generation != capabilityGeneration) {
+				return;
+			}
+			CAPABILITY.apply(response, error);
+			callback.accept(response, error);
+		});
+		capabilityRequestId = requestId;
+		return requestId;
+	}
+
+	static boolean capabilityVisible() {
+		return CAPABILITY.visible();
+	}
+
+	static boolean capabilityLegacy() {
+		return CAPABILITY.access() == RemoteCapability.Access.LEGACY;
 	}
 
 	static int list(String timelineId, BiConsumer<RemoteProtocol.Response, String> callback) {
@@ -126,5 +154,8 @@ final class RemoteCheckpointClient {
 	private static void clear() {
 		DEFERRED.clear();
 		REGISTRY.clear();
+		capabilityRequestId = -1;
+		capabilityGeneration++;
+		CAPABILITY.reset();
 	}
 }

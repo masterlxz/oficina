@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-31 (Sessão 21)
+> Última atualização: 2026-12-31 (Sessão 22)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -17,8 +17,9 @@ Switch remotos agendam restore/switch no `pending-restore.txt` v2, aplicado no `
 com mundo fechado/lock liberado e Restart do Crafty (falta testar no Crafty real, P-10). Na
 Sessão 21 (Fatia 4b-3) saíram **Delete commits** (Main) e **Rename** (laterais) remotos,
 executados na hora no servidor (refs/metadado, sem pendente/restart; protocolo v1 ganhou
-`RENAME`/`DELETE`); miniaturas/screenshot remotos e esconder o botão de não-op ficam para a
-próxima fatia. Na Sessão
+`RENAME`/`DELETE`). Na Sessão 22 (Fatia 4b-4a) o botão **Checkpoints** do menu de pausa só
+aparece para op, depois do handshake `CAPABILITY` (servidor responde `allowed` + `features`;
+timeout de 5 s vira modo legado); miniaturas/screenshot remotos ficam para a 4b-4b. Na Sessão
 7 o módulo
 `performance` ganhou FerriteCore e BadOptimizations (licenças permissivas, sem dependências
 extras); a medição em jogo e os candidatos adiados ficam no P-11. A Sessão 8 criou o mod próprio
@@ -62,8 +63,10 @@ na Main e **Switch to this timeline** nas laterais só agendam restore/switch no
 `pending-restore.txt` v2, aplicado no `SERVER_STOPPED` (preserva/consome laterais como no
 singleplayer) e o jogador reinicia o servidor. Na Sessão 21 saiu a Fatia 4b-3: **Delete
 commits** na Main e **Rename** nas laterais remotas executam na hora no servidor (refs/
-metadado, sem pendente/restart; protocolo v1 ganhou RENAME/DELETE); miniaturas/screenshot
-remotos e esconder o botão de não-op ficam para a próxima fatia.**
+metadado, sem pendente/restart; protocolo v1 ganhou RENAME/DELETE). Na Sessão 22 saiu a Fatia
+4b-4a: o botão **Checkpoints** do menu de pausa só aparece para op, depois do handshake
+`CAPABILITY` (servidor responde `allowed` + `features`; timeout de 5 s vira modo legado);
+miniaturas/screenshot remotos ficam para a 4b-4b.**
 
 ## O que é
 
@@ -113,8 +116,10 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
   intactos). Na Sessão 20 (Fatia 4b-2) Go back/Switch remotos agendam restore/switch no
   `pending-restore.txt` v2 aplicado no `SERVER_STOPPED`; na Sessão 21 (Fatia 4b-3) Rename e
   Delete remotos executam na hora no servidor (metadado/refs, sem pendente/restart; protocolo
-  v1 com kinds RENAME/DELETE); miniaturas/screenshot remotos e esconder o botão de não-op
-  ficam para as próximas fatias. Falta exercitar no Prism/Crafty (P-06/P-10).
+  v1 com kinds RENAME/DELETE); na Sessão 22 (Fatia 4b-4a) o botão **Checkpoints** só aparece
+  para op depois do handshake `CAPABILITY` (não-op não vê o botão; timeout de 5 s vira modo
+  legado); miniaturas/screenshot remotos ficam para a 4b-4b. Falta exercitar no Prism/Crafty
+  (P-06/P-10).
 - **Mod próprio `simplebutbetter` (ADR 0005, ADR 0006):** `mods/simplebutbetter/`, Fabric
   26.4.1/Java 25; três botões 20x20 na coluna direita da tela de troca (`⇄` manual, modo
   `=`/`≤`/`*`, auto `▶`/`■`, tooltips literais em inglês, sem keybind/config/mensagens). Rerola
@@ -134,8 +139,10 @@ módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram 
   atual como lateral nova); o restart é do Crafty (pendente aplicado só em parada graciosa;
   crash/kill deixa o pendente armado para a próxima parada graciosa; pedido novo sobrescreve o
   anterior). Na Sessão 21 (Fatia 4b-3) Delete commits e Rename remotos executam na hora no
-  servidor (sem pendente/restart; alvo/hash/nome revalidados no servidor). Miniaturas/screenshot
-  remotos, esconder o botão de não-op e o teste no Crafty real ficam em aberto (P-10).
+  servidor (sem pendente/restart; alvo/hash/nome revalidados no servidor). Na Sessão 22 (Fatia
+  4b-4a) o botão **Checkpoints** só aparece para op via handshake `CAPABILITY` (não-op não vê
+  o botão; timeout de 5 s vira modo legado). Miniaturas/screenshot remotos e o teste no Crafty
+  real ficam em aberto (P-10).
 
 ## Stack
 

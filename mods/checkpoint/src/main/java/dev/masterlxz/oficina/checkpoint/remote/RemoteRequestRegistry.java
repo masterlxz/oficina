@@ -14,6 +14,7 @@ import java.util.function.LongSupplier;
 public final class RemoteRequestRegistry {
 	public static final long LIST_TIMEOUT_NANOS = 30_000_000_000L;
 	public static final long SAVE_TIMEOUT_NANOS = 0L;
+	public static final long CAPABILITY_TIMEOUT_NANOS = 5_000_000_000L;
 	static final int MAX_PENDING = 8;
 
 	private static final class Pending {
@@ -69,6 +70,7 @@ public final class RemoteRequestRegistry {
 		long now = nowNanos.getAsLong();
 		long timeout = switch (kind) {
 			case SAVE -> saveTimeoutNanos;
+			case CAPABILITY -> CAPABILITY_TIMEOUT_NANOS;
 			case LIST, GO_BACK, SWITCH, RENAME, DELETE -> listTimeoutNanos;
 		};
 		long deadline = timeout <= 0 || now > Long.MAX_VALUE - timeout ? Long.MAX_VALUE : now + timeout;

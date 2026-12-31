@@ -20,6 +20,7 @@ public final class RemoteCheckpointService {
 	public static final String CHECKPOINT_NOT_FOUND = "Could not find that checkpoint.";
 	public static final String TIMELINE_NOT_FOUND = "Could not find that timeline.";
 	public static final String LIST_CHANGED = "The checkpoint list changed. Reopen Checkpoints and try again.";
+	public static final int FEATURES = 0;
 	private static final Logger LOGGER = LoggerFactory.getLogger(RemoteCheckpointService.class);
 
 	private RemoteCheckpointService() {
@@ -36,7 +37,7 @@ public final class RemoteCheckpointService {
 		} catch (RuntimeException e) {
 			return null;
 		}
-		if (!allowed) {
+		if (request.kind() != RemoteProtocol.Kind.CAPABILITY && !allowed) {
 			return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(NEED_CHEATS));
 		}
 		return switch (request.kind()) {
@@ -46,7 +47,12 @@ public final class RemoteCheckpointService {
 			case SWITCH -> handleSwitch(request.argument(), worldDir, pendingFile);
 			case RENAME -> handleRename(request.argument(), request.secondArgument(), worldDir);
 			case DELETE -> handleDelete(request.argument(), request.secondArgument(), worldDir);
+			case CAPABILITY -> handleCapability(allowed);
 		};
+	}
+
+	private static byte[] handleCapability(boolean allowed) {
+		return RemoteProtocol.encodeResponse(RemoteProtocol.Response.capability(allowed, FEATURES));
 	}
 
 	static byte[] encodeOrTooLarge(RemoteProtocol.Response response) {
