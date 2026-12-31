@@ -60,7 +60,7 @@ def _is_api_url(url: str) -> bool:
 class _ApiRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         target = urllib.parse.urljoin(req.full_url, newurl)
-        if not _is_api_url(target):
+        if not target.startswith("https://"):
             raise PublishError(f"redirect para fora da API do Modrinth: {target!r}")
         return super().redirect_request(req, fp, code, msg, headers, target)
 
