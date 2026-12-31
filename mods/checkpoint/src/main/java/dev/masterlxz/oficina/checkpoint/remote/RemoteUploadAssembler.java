@@ -103,7 +103,7 @@ public final class RemoteUploadAssembler {
 	private void purgeExpired(long now) {
 		Iterator<Map.Entry<Integer, Pending>> iterator = pending.entrySet().iterator();
 		while (iterator.hasNext()) {
-			if (now >= iterator.next().getValue().deadlineNanos) {
+			if (now > iterator.next().getValue().deadlineNanos) {
 				iterator.remove();
 			}
 		}
