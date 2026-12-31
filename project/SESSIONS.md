@@ -2,6 +2,83 @@
 
 > Mais recente no topo.
 
+### 2026-12-31 — Sessão 24 (P-07: limpeza de screenshots órfãos ao excluir commits)
+
+- **Pedido**: na abertura o dono pediu para continuar; recomendei a fatia de limpeza do P-07
+  (ADR 0009:141 deixou "PNGs órfãos após excluir commits" para o P-07) e ele aprovou o plano.
+- **Decisão**: `deleteCheckpoint` passa a apagar os PNGs de `.git/checkpoint-meta/screenshots/`
+  cujo hash não ficou alcançável por nenhuma ref (`git rev-list --all`, que cobre `main`,
+  `refs/checkpoint/timelines/*` e `HEAD`): no multiverso um commit excluído da `Main` pode
+  continuar vivo numa lateral (restore preserva o topo antigo), e o PNG fica. A varredura é de
+  toda a pasta (pega órfãos históricos), não só dos hashes recém-excluídos; só arquivo regular
+  cujo nome é `<40|64 hex>.png` é apagado; outros nomes/tipos ficam. Roda depois do `update-ref`;
+  falha de `rev-list`, de inspeção da pasta (via `screenshotsDir(dotGit, false)`, que valida
+  `checkpoint-meta` e `screenshots` com NOFOLLOW) ou de I/O/`RuntimeException` no laço (inclusive
+  `DirectoryIteratorException`/`SecurityException`) só loga `warn` e nunca propaga depois do
+  delete efetivado. Symlink pré-existente sob `.git` já é recusado por
+  `validateAndSanitizeOwnRepo`/`rejectSymlinksUnder` antes do `update-ref` (fail-closed). Ficam
+  fora: `.png.tmp` deixados por crash, `git gc`, lock, medição de tamanho.
+- **Feito**: `CheckpointStore.java` (`LOGGER` slf4j, `cleanupOrphanScreenshots`, chamada em
+  `deleteCheckpoint`), `CheckpointStoreTest` (5 testes: `deleteCheckpointRemovesOnlyUnreachableScreenshots`,
+  `deleteCheckpointKeepsScreenshotsReachableFromSideTimelines`, `deleteCheckpointIgnoresNonDirectoryScreenshotsPath`,
+  `deleteCheckpointFailsClosedOnSymlinkInScreenshotsFolder`; na verdade 4 novos, sendo 2 de
+  caracterização), `RemoteCheckpointServiceTest` (assert do PNG no `opDeleteTruncates...`),
+  `README.md`, ADR 0009 (inclui frases de exclusão e espaço em disco), `PENDING.md` (P-07),
+  `OVERVIEW.md`, esta entrada; PR #348.
+- **Testes/CI**: rodada vermelha em `ba5e63a` (commit só de teste): `Pack` 52989210783 com 251
+  testes e 3 falhas por asserção
+  (`deleteCheckpointRemovesOnlyUnreachableScreenshots`,
+  `deleteCheckpointKeepsScreenshotsReachableFromSideTimelines`,
+  `RemoteCheckpointServiceTest.opDeleteTruncatesTargetAndNewerAndReportsRemovedAndEmptied`);
+  `CI Private Files` 52989210741 verde. Os outros 2 testes novos passaram de primeira no
+  esqueleto e são caracterização/recusa, não contam entre os 3:
+  `deleteCheckpointIgnoresNonDirectoryScreenshotsPath` (arquivo no lugar da pasta `screenshots`)
+  e `deleteCheckpointFailsClosedOnSymlinkInScreenshotsFolder` (quem recusa é
+  `validateAndSanitizeOwnRepo`, antes do `update-ref`). Implementação `ecd3b4f` verde (`Pack`
+  52989437942, `CI Private Files` 52989437882, 251 testes). Delta `d7df289` verde (`Pack`
+  52990378654, `CI Private Files` 52990378671): cleanup valida `checkpoint-meta`/`screenshots`
+  via `screenshotsDir(false)` e captura `IOException | RuntimeException` do laço. Delta 2
+  `f6c2720` verde (`Pack` 52990848400, `CI Private Files` 52990848353): `RuntimeException` da
+  inspeção e docs (README/ADR/PENDING/OVERVIEW). Docs `c9ccdf7` verde (`Pack` 52991386641, `CI
+  Private Files` 52991386940): frases residuais do ADR 0009. Os testes não mudaram depois de
+  `ba5e63a` (a rodada vermelha vale para a versão final deles); as mudanças de código dos deltas
+  são cobertas pelas mutações.
+- **Revisões**: `adversarial-reviewer` e `security-auditor` em 3 rodadas (inicial
+  `f3603f7..ecd3b4f`, delta `ecd3b4f..d7df289`, delta 2 `d7df289..f6c2720`; correção de docs
+  `c9ccdf7` dispensa releitura), relatórios literais em
+  `/tmp/opencode/oficina-p07/relatorio-{adversarial,security}.md`, `-delta.md` e `-delta2.md`.
+  Sem críticos. Aplicados: security baixo 1 (capturar `DirectoryIteratorException`/
+  `SecurityException` do laço — o cleanup nunca propaga) e baixo 2 (TOCTOU no componente
+  `checkpoint-meta` — cleanup usa `screenshotsDir(false)`, e depois também captura
+  `RuntimeException` da inspeção); adversarial importante 1 (os 2 testes de caracterização
+  registrados como verdes de primeira), importante 2 (o catch de runtime), importante 3 e
+  sugestões (docs corrigidas; ADR 0009 `:63`, `:141` e `:255` sem contradição; `.png.tmp`
+  registrado no P-07); sugestão de logar warn na inspeção não-normal aplicada.
+- **Mutações**: 10 PRs rascunho (#349–#358, `mut/p07-m01`..`m09` e `m08b`, base `c9ccdf7`),
+  gerados por `/tmp/opencode/oficina-p07/patches/` (previsão `previsao.txt`), todos fechados
+  por `fechar-mutacoes.sh`. `m08` (#356) **não conta**: caiu no `compileJava` (`IOException is
+  never thrown` no `try` por trocar `deleteIfExists` por `exists`); refeito como `m08b` (#358,
+  `Files.size(entry)` no lugar) que caiu nos testes previstos. As 9 válidas foram derrubadas com
+  251 testes no `Pack` (`CI Private Files` passou em todas), nomes lidos no log de cada run:
+  `m01` (#349, tira a chamada de cleanup) `deleteCheckpointRemovesOnlyUnreachableScreenshots`,
+  `deleteCheckpointKeepsScreenshotsReachableFromSideTimelines`,
+  `opDeleteTruncatesTargetAndNewerAndReportsRemovedAndEmptied`; `m02` (#350, tira a guarda de
+  alcançável) os dois testes de store; `m03` (#351, cleanup antes do `update-ref`) os 3 mesmos
+  de m01; `m04` (#352, tira a guarda de regex/nome) `deleteCheckpointRemovesOnlyUnreachableScreenshots`;
+  `m05` (#353, tira o filtro `.png`) o mesmo; `m06` (#354, tira `isRegularFile`, apaga
+  diretório vazio com nome de hash) o mesmo; `m07` (#355, `rev-list --branches` no lugar de
+  `--all`) `deleteCheckpointKeepsScreenshotsReachableFromSideTimelines`; `m08b` (#358, não
+  apaga de fato) os 3 de m01; `m09` (#357, cleanup só quando `parent != null`)
+  `opDeleteTruncatesTargetAndNewerAndReportsRemovedAndEmptied`. Não mutado/não verificado por
+  leitura: os catches de `RuntimeException`/`DirectoryIteratorException`/`SecurityException`
+  do cleanup (sem teste dedicado) e a janela TOCTOU concorrente aceita no ADR 0009.
+- **Não verificado**: nada no Prism/Crafty (mudança no store, JUnit com git real e serviço
+  remoto); Windows/filesystem de rede; custo de `rev-list --all` em histórico grande; medição
+  real do tamanho do `.git`/pasta de screenshots.
+- **Fica**: P-07 (medição de tamanho, `.png.tmp` de crash, `git gc`, lock), P-10 e
+  P-06/P-12/P-13/P-14/P-15 (testes manuais Prism/Crafty), P-16/P-17. Produto da vez (anchor):
+  nada.
+
 ### 2026-12-31 — Sessão 23 (P-18: nomes de timeline usam a mesma chave lower-case)
 
 - **Pedido**: na abertura o dono aceitou a recomendação de fechar o P-18; depois aprovou o plano
