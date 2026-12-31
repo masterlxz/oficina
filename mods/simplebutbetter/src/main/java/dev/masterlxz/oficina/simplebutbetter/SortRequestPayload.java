@@ -11,7 +11,7 @@ public record SortRequestPayload(SortMode mode) implements CustomPacketPayload {
 			Identifier.fromNamespaceAndPath(SimpleButBetterMod.MOD_ID, "sort"));
 
 	public static final StreamCodec<RegistryFriendlyByteBuf, SortRequestPayload> CODEC = StreamCodec.of(
-			(buf, payload) -> buf.writeBoolean(payload.mode() == SortMode.COLUMNS),
+			(buf, payload) -> buf.writeBoolean(payload.mode() == SortMode.ROWS),
 			buf -> new SortRequestPayload(buf.readBoolean() ? SortMode.COLUMNS : SortMode.ROWS));
 
 	@Override
