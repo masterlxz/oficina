@@ -24,7 +24,7 @@ public final class RemoteProtocol {
 	public static final int MAX_THUMBNAILS = 3;
 	public static final int MAX_UPLOAD_CHUNKS = 72;
 	public static final int MAX_UPLOAD_REQUEST_BYTES = MAX_UPLOAD_CHUNKS * MAX_CHUNK_BYTES;
-	public static final int FEATURE_THUMBNAILS = 1;
+	public static final int FEATURE_THUMBNAILS = 3;
 	public static final int FEATURE_SCREENSHOT = 2;
 
 	public enum Kind {
