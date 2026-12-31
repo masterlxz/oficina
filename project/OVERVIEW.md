@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-31 (Sessão 29, P-20: limites e endurecimento do Modrinth — download, API e publicação)
+> Última atualização: 2026-12-31 (Sessão 30: modpack renomeado para Vanilla But Better — ADR 0011; P-22 CurseForge anotado)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -93,14 +93,18 @@ qualquer publicação; o setup real do Modrinth (projetos/environment/secret) se
 
 ## O que é
 
-Modpack modular pessoal para Minecraft Java 26.4.1 com Fabric, publicado pelo GitHub Pages e
-sincronizado automaticamente no Prism Launcher. Um mesmo repositório guarda o núcleo e vários
-módulos (mods/configs/resource packs); um perfil escolhe quais módulos entram no pack publicado.
+Repositório/projeto `oficina`, guarda-chuva das ideias de Minecraft do dono. O modpack publicado
+é o **Vanilla But Better** (slug/arquivo `vanilla-but-better`; ADR 0011), um modpack modular
+pessoal para Minecraft Java 26.4.1 com Fabric, publicado pelo GitHub Pages e sincronizado
+automaticamente no Prism Launcher. Um mesmo repositório guarda o núcleo e vários módulos
+(mods/configs/resource packs); um perfil escolhe quais módulos entram no pack publicado.
 
 ## Decisões vigentes
 
-- **Nome/repo/licença:** `masterlxz/oficina`, público, MIT só para nosso conteúdo; mods de
-  terceiros referenciados no Modrinth (ADR 0001).
+- **Nome/repo/licença:** repositório/projeto `masterlxz/oficina` (guarda-chuva), público, MIT
+  só para nosso conteúdo; mods de terceiros referenciados no Modrinth (ADR 0001). O modpack
+  exibido é **Vanilla But Better** (slug/arquivo `vanilla-but-better`; ADR 0011); repo, Pages,
+  site e mods próprios continuam `oficina`.
 - **Loader/versão:** Minecraft 26.4.1 + Fabric 0.20.1 (Fabric estável na versão; NeoForge em
   beta e Forge sem versão recomendada em 2026-12-29).
 - **Layout:** `versions/26.4.1/` com `pack.toml` fonte, `core/`, `modules/<id>/`,

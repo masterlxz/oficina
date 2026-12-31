@@ -506,7 +506,7 @@ def _render_html(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{_esc(pack_name)} — modpack modular para Minecraft</title>
-<meta name="description" content="oficina: modpack modular para Minecraft Java {latest_mc} com Fabric {_esc(latest["fabric"])}, mods próprios e packs de terceiros.">
+<meta name="description" content="{_esc(pack_name)}: modpack modular para Minecraft Java {latest_mc} com Fabric {_esc(latest["fabric"])}, mods próprios e packs de terceiros.">
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
 </head>
@@ -525,7 +525,7 @@ def _render_html(
 <main id="conteudo" tabindex="-1">
   <section class="hero" id="topo">
     <div class="hero-copy">
-      <h1>oficina</h1>
+      <h1>{_esc(pack_name)}</h1>
       <p class="lede">Um modpack modular para Minecraft Java com Fabric: um núcleo enxuto, módulos que você liga no perfil e dois mods próprios feitos para a oficina.</p>
       <p class="hero-links"><a class="button" href="#modpack">Ver o modpack</a>{modrinth_hero}<a class="button button-ghost" href="{repo_url_esc}">Código no GitHub</a></p>
     </div>
