@@ -232,6 +232,11 @@ public final class SaveCheckpointScreen extends Screen {
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics) {
+		CheckpointChrome.header(graphics, width);
+		CheckpointChrome.note(graphics, width, 44, 20, CheckpointColors.BRASS);
+		if (!busy) {
+			CheckpointChrome.panel(graphics, width / 2 - 132, 66, 264, 82, CheckpointColors.BRASS);
+		}
 		super.extractRenderState(graphics);
 		graphics.centeredText(this.font,
 				Component.literal(CheckpointText.fit("Save checkpoint", Math.max(40, width - 20), this.font::width)),

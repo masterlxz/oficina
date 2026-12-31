@@ -116,6 +116,27 @@ class SimpleButBetterClientTest {
 	}
 
 	@Test
+	void controlsFrameSurroundsTheThreeButtonsWithPadding() {
+		int[] frame = SimpleButBetterClient.controlsFrame(1, 1);
+
+		assertEquals(3, 251 - frame[0]);
+		assertEquals(3, 7 - frame[1]);
+		assertTrue(frame[0] + frame[2] >= 271 + 3);
+		assertTrue(frame[1] + frame[3] >= 71 + 3);
+	}
+
+	@Test
+	void controlsVisibleTracksEligibility() throws Exception {
+		Fixture fresh = new Fixture(1, 0, offers(freshOffer()), 0, true);
+		SimpleButBetterClient.updateButtons(fresh.state, fresh.screen, 0, true);
+		assertTrue(fresh.state.controlsVisible);
+
+		Fixture used = new Fixture(1, 0, offers(usedOffer()), 0, true);
+		SimpleButBetterClient.updateButtons(used.state, used.screen, 0, true);
+		assertFalse(used.state.controlsVisible);
+	}
+
+	@Test
 	void modeGlyphsAndTooltipsMatchApprovedText() {
 		assertEquals("=", SimpleButBetterClient.modeGlyph(TradeTarget.Mode.EXACT_OFFER));
 		assertEquals("\u2264", SimpleButBetterClient.modeGlyph(TradeTarget.Mode.RESULT_AT_MOST_PRICE));

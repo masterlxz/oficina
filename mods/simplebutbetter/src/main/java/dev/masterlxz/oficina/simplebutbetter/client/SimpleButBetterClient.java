@@ -9,6 +9,7 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
@@ -47,6 +48,7 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 		Button modeButton;
 		Button autoButton;
 		TradeTarget.Mode mode = TradeTarget.Mode.EXACT_OFFER;
+		boolean controlsVisible;
 	}
 
 	@Override
@@ -69,6 +71,11 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 			Runnable update = () -> updateFromScreen(activeState, merchantScreen);
 			update.run();
 			ScreenEvents.beforeExtract(screen).register((ignored, graphics) -> update.run());
+			ScreenEvents.afterForeground(screen).register((ignored, graphics) -> {
+				if (activeState.controlsVisible) {
+					drawControlsChrome(graphics, merchantScreen);
+				}
+			});
 			ScreenEvents.afterTick(screen).register(
 					s -> tick(activeState, merchantScreen, SimpleButBetterClient::sendReroll));
 			ScreenEvents.remove(screen).register(s -> {
@@ -133,6 +140,7 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 				menu.getTraderXp(),
 				anyOfferUsed(offers),
 				!offers.isEmpty());
+		state.controlsVisible = show;
 		if (!show) {
 			state.auto.stop();
 		}
@@ -208,6 +216,25 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 
 	static String autoTooltip() {
 		return TOOLTIP_AUTO;
+	}
+
+	static int[] controlsFrame(int guiLeft, int guiTop) {
+		int padding = 3;
+		int x = guiLeft + BUTTON_X - padding;
+		int y = guiTop + MANUAL_BUTTON_Y - padding;
+		int width = BUTTON_SIZE + 2 * padding;
+		int height = AUTO_BUTTON_Y - MANUAL_BUTTON_Y + BUTTON_SIZE + 2 * padding;
+		return new int[] {x, y, width, height};
+	}
+
+	private static void drawControlsChrome(GuiGraphicsExtractor graphics, MerchantScreen screen) {
+		int[] frame = controlsFrame((screen.width - GUI_WIDTH) / 2, (screen.height - GUI_HEIGHT) / 2);
+		int x = frame[0];
+		int y = frame[1];
+		int width = frame[2];
+		int height = frame[3];
+		graphics.outline(x, y, width, height, SimpleButBetterColors.FRAME);
+		graphics.fill(x, y, x + 2, y + height, SimpleButBetterColors.ACCENT);
 	}
 
 	static String modeTooltip(TradeTarget.Mode mode) {

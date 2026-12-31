@@ -73,6 +73,9 @@ public final class TimelineActionScreen extends Screen {
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics) {
+		CheckpointChrome.header(graphics, width);
+		CheckpointChrome.panel(graphics, 16, 30, width - 32, Math.max(36, height / 2 - 14),
+				waiting ? CheckpointColors.BRASS : CheckpointColors.RED);
 		super.extractRenderState(graphics);
 		graphics.centeredText(this.font, Component.literal("Checkpoints"), width / 2, 14, CheckpointColors.WHITE);
 		int color = waiting ? CheckpointColors.GRAY : CheckpointColors.RED;

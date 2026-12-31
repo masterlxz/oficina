@@ -1176,6 +1176,15 @@ public final class CheckpointTimelineScreen extends Screen {
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics) {
+		boolean hasNote = loadError != null || message != null || (!remote && loaded && !checkpoints.isEmpty());
+		int noteAccent = loadError != null || messageError ? CheckpointColors.RED : CheckpointColors.BRASS;
+		CheckpointChrome.header(graphics, width);
+		if (hasNote) {
+			CheckpointChrome.note(graphics, width, 28, 24, noteAccent);
+		}
+		if (loaded && !busy && height > 70) {
+			CheckpointChrome.panel(graphics, 8, height - 60, width - 16, 56, CheckpointColors.BRASS);
+		}
 		super.extractRenderState(graphics);
 		String titleText = "Checkpoints — " + worldName;
 		if (loaded && checkpoints.size() > TimelineLayout.PER_PAGE) {
@@ -1230,7 +1239,8 @@ public final class CheckpointTimelineScreen extends Screen {
 		if (confirm != TimelineUiState.Confirm.NONE && !busy) {
 			String prompt = confirmPrompt(confirm, viewed);
 			if (prompt != null) {
-				graphics.fill(16, CONFIRM_PANEL_TOP, width - 16, CONFIRM_PANEL_BOTTOM, CheckpointColors.CARD);
+				CheckpointChrome.panel(graphics, 16, CONFIRM_PANEL_TOP, width - 32,
+						CONFIRM_PANEL_BOTTOM - CONFIRM_PANEL_TOP, CheckpointColors.BRASS);
 				graphics.outline(16, CONFIRM_PANEL_TOP, width - 32, CONFIRM_PANEL_BOTTOM - CONFIRM_PANEL_TOP,
 						CheckpointColors.CARD_BORDER_SELECTED);
 				drawWrapped(graphics, prompt, 24, CONFIRM_PANEL_TOP + 8, width - 48, 7, CheckpointColors.YELLOW);
@@ -1252,7 +1262,8 @@ public final class CheckpointTimelineScreen extends Screen {
 		int lastNodeY = TimelineLayout.nodeY(end - start - 1);
 		int lineX = TimelineLayout.LINE_X;
 		if (end - start > 1) {
-			graphics.fill(lineX - 1, firstNodeY, lineX + 1, lastNodeY + 1, CheckpointColors.TIMELINE_LINE);
+			CheckpointChrome.dashedLine(graphics, lineX, firstNodeY, lastNodeY + 1,
+					CheckpointColors.TIMELINE_LINE);
 		}
 		int cardLeft = TimelineLayout.CARD_LEFT;
 		int cardRight = TimelineLayout.cardRight(width);
