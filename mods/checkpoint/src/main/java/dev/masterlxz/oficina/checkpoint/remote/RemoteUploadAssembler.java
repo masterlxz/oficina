@@ -54,7 +54,6 @@ public final class RemoteUploadAssembler {
 			if (pending.size() >= MAX_PENDING) {
 				Iterator<Integer> oldest = pending.keySet().iterator();
 				oldest.next();
-				oldest.remove();
 			}
 			state = new Pending();
 			pending.put(requestId, state);
