@@ -505,7 +505,13 @@ class RemoteProtocolTest {
 		assertThrows(IllegalArgumentException.class,
 				() -> RemoteProtocol.decodeResponse(new byte[] {1, 1, 9, 0, 0, 0, 4}));
 		byte[] tooLongThumbnail = {1, 1, 9, 0, 0, 0, 1, 0, 0, 0, 1, 'a', 0, 4, 0, 1};
-		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.decodeResponse(tooLongThumbnail));
+		IllegalArgumentException tooLongError = assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeResponse(tooLongThumbnail));
+		assertEquals("Invalid thumbnail length.", tooLongError.getMessage());
+		byte[] zeroLengthThumbnail = {1, 1, 9, 0, 0, 0, 1, 0, 0, 0, 1, 'a', 0, 0, 0, 0};
+		IllegalArgumentException zeroLengthError = assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeResponse(zeroLengthThumbnail));
+		assertEquals("Invalid thumbnail length.", zeroLengthError.getMessage());
 		byte[] notPng = RemoteProtocol.encodeResponse(RemoteProtocol.Response.thumbnails(List.of(first)));
 		notPng[notPng.length - 1] ^= 0x7F;
 		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.decodeResponse(notPng));

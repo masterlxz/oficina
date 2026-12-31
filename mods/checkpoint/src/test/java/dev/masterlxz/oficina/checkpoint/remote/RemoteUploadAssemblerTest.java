@@ -66,6 +66,9 @@ class RemoteUploadAssemblerTest {
 			assertTrue(assembler.accept(id, 0, 2, new byte[] {1}).isEmpty());
 		}
 		assertEquals(RemoteUploadAssembler.MAX_PENDING, assembler.pendingCount());
+		assertThrows(IllegalArgumentException.class, () -> assembler.accept(99, 0, 0, new byte[] {1}));
+		assertThrows(IllegalArgumentException.class, () -> assembler.accept(99, 0, 2, null));
+		assertEquals(RemoteUploadAssembler.MAX_PENDING, assembler.pendingCount());
 		assertTrue(assembler.accept(99, 0, 2, new byte[] {1}).isEmpty());
 		assertEquals(RemoteUploadAssembler.MAX_PENDING, assembler.pendingCount());
 		assertTrue(assembler.accept(1, 0, 2, new byte[] {7}).isEmpty());

@@ -79,7 +79,9 @@ public final class CheckpointServer {
 		}
 		boolean allowed = player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
 		if (!allowed) {
-			sendUploadError(player, payload.requestId(), RemoteCheckpointService.NEED_CHEATS);
+			if (payload.chunkIndex() == 0) {
+				sendUploadError(player, payload.requestId(), RemoteCheckpointService.NEED_CHEATS);
+			}
 			return;
 		}
 		UUID uuid = player.getUUID();

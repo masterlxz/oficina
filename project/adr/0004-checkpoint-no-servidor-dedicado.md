@@ -306,8 +306,9 @@ e não tem como rodar no servidor.
   RemoteScreenshot.MAX_BYTES)` (teto por arquivo na leitura, sem alocar até 32 MiB) e só inclui
   arquivo que passa `RemoteScreenshot.validate` (arquivo > 256 KiB ou com dimensão errada é
   omitido com log; erro por arquivo é logado sem derrubar a página). O encode e o decode de
-  `THUMBNAILS` também validam cada PNG com `RemoteScreenshot.validate`, então bytes de um
-  servidor hostil são recusados antes de `NativeImage.read` no cliente. O cliente
+  `THUMBNAILS` também validam cada PNG com `RemoteScreenshot.validate` (formato, dimensão 320×180
+  e tamanho ≤ 256 KiB) antes de `NativeImage.read` no cliente; o conteúdo PNG ainda é decodificado
+  na virtual thread com try/catch e log (`decodeScreenshotThumbnail`). O cliente
   (`CheckpointTimelineScreen`) pede as miniaturas da página visível quando
   `FEATURE_THUMBNAILS` está no `CAPABILITY`, com token/cancelamento próprios e limpeza no
   `removed()`, decodifica/reduz para 32×18 na virtual thread e registra as texturas pelo mesmo
@@ -324,9 +325,12 @@ e não tem como rodar no servidor.
   e, com os 4 pendentes ocupados, um pedido novo descarta o mais antigo (cleanup no disconnect
   também); memória limitada por 4 uploads × 288 KiB; `SAVE_SCREENSHOT` roda `git` na thread do
   servidor como `SAVE`, sem timeout no cliente (o Back cancela só a espera local), e uma recusa
-  do assembler responde erro `unknown error` em vez de silenciar; falha ao gravar screenshot não
-  desfaz o checkpoint (decisão do dono, igual ao local); `THUMBNAILS` só devolve arquivos
-  existentes e válidos, sem mensagem própria quando o arquivo é omitido.
+  do assembler responde erro `unknown error` em vez de silenciar (para não-op, responde
+  `NEED_CHEATS` uma vez, só no primeiro chunk); falha ao gravar screenshot não desfaz o
+  checkpoint (decisão do dono, igual ao local); `THUMBNAILS` só devolve arquivos existentes e
+  válidos, sem mensagem própria quando o arquivo é omitido; o timeout/evicção do assembler não
+  avisa o cliente (um upload que expira no meio só é cancelado pelo Back da tela; o `SAVE_SCREENSHOT`
+  segue sem timeout de cliente como o `SAVE`).
 
 ## Alternativas descartadas
 

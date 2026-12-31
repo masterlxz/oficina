@@ -37,6 +37,18 @@ public final class RemoteUploadAssembler {
 	public Optional<byte[]> accept(int requestId, int chunkIndex, int chunkCount, byte[] chunk) {
 		long now = nowNanos.getAsLong();
 		purgeExpired(now);
+		if (chunkCount < 1 || chunkCount > RemoteProtocol.MAX_UPLOAD_CHUNKS) {
+			pending.remove(requestId);
+			throw new IllegalArgumentException("Invalid chunk count.");
+		}
+		if (chunkIndex < 0 || chunkIndex >= chunkCount) {
+			pending.remove(requestId);
+			throw new IllegalArgumentException("Invalid chunk index.");
+		}
+		if (chunk == null || chunk.length < 1 || chunk.length > RemoteProtocol.MAX_CHUNK_BYTES) {
+			pending.remove(requestId);
+			throw new IllegalArgumentException("Invalid chunk size.");
+		}
 		Pending state = pending.get(requestId);
 		if (state == null) {
 			if (pending.size() >= MAX_PENDING) {
@@ -48,15 +60,6 @@ public final class RemoteUploadAssembler {
 			pending.put(requestId, state);
 		}
 		try {
-			if (chunkCount < 1 || chunkCount > RemoteProtocol.MAX_UPLOAD_CHUNKS) {
-				throw new IllegalArgumentException("Invalid chunk count.");
-			}
-			if (chunkIndex < 0 || chunkIndex >= chunkCount) {
-				throw new IllegalArgumentException("Invalid chunk index.");
-			}
-			if (chunk == null || chunk.length < 1 || chunk.length > RemoteProtocol.MAX_CHUNK_BYTES) {
-				throw new IllegalArgumentException("Invalid chunk size.");
-			}
 			if (state.chunkCount == -1) {
 				state.chunkCount = chunkCount;
 				state.chunks = new byte[chunkCount][];
