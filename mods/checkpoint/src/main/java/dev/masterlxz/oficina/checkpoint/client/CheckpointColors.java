@@ -13,7 +13,7 @@ public final class CheckpointColors {
 	public static final int YELLOW = 0xFFE6D475; // --node
 	public static final int GREEN = 0xFF78DD8F; // --current
 	public static final int BRASS = 0xFFD7A95A; // --brass
-	public static final int CARD = 0xDD171E24; // --panel
+	public static final int CARD = 0xFF171E24; // --panel
 	public static final int CARD_HOVER = 0xDD1D262D; // --panel-2
 	public static final int CARD_SELECTED = 0xDD334257; // --select (20%, floor per channel) over --panel-2
 	public static final int CARD_BORDER = 0xFF303B44; // --line
