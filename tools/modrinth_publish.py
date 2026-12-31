@@ -12,11 +12,14 @@ import secrets
 import sys
 import tomllib
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
 
 API_BASE = "https://api.modrinth.com/v2"
+API_HOST = "api.modrinth.com"
+MAX_API_BYTES = 4 * 1024 * 1024
 USER_AGENT = "masterlxz-oficina-modrinth-publish/1.0"
 FILE_RE = re.compile(r"^[A-Za-z0-9._+-]+$")
 
@@ -32,6 +35,35 @@ class _HttpStatusError(PublishError):
         self.status = status
         self.detail = detail
         super().__init__(f"Modrinth respondeu {status} em {method} {path}: {detail}")
+
+
+def _is_api_url(url: str) -> bool:
+    if not isinstance(url, str):
+        return False
+    try:
+        parts = urllib.parse.urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return False
+    return (
+        parts.scheme == "https"
+        and parts.hostname == API_HOST
+        and parts.username is None
+        and parts.password is None
+        and port in (None, 443)
+        and parts.path.startswith("/")
+    )
+
+
+class _ApiRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urllib.parse.urljoin(req.full_url, newurl)
+        if not _is_api_url(target):
+            raise PublishError(f"redirect para fora da API do Modrinth: {target!r}")
+        return super().redirect_request(req, fp, code, msg, headers, target)
+
+
+_API_OPENER = urllib.request.build_opener(_ApiRedirectHandler())
 
 
 def _decode_json(payload: bytes, where: str):
@@ -80,10 +112,19 @@ class ModrinthApi:
     def _urllib_request(self, method: str, url: str, headers: dict, body: bytes | None):
         try:
             request = urllib.request.Request(url, data=body, headers=headers, method=method)
-            with urllib.request.urlopen(request, timeout=60) as response:
-                return response.status, response.read()
+            with _API_OPENER.open(request, timeout=60) as response:
+                final_url = response.geturl()
+                if not _is_api_url(final_url):
+                    raise PublishError(f"redirect para fora da API do Modrinth: {final_url!r}")
+                data = response.read(MAX_API_BYTES + 1)
+                if len(data) > MAX_API_BYTES:
+                    raise PublishError(f"resposta do Modrinth excede o teto de {MAX_API_BYTES} bytes")
+                return response.status, data
         except urllib.error.HTTPError as exc:
-            return exc.code, exc.read()
+            try:
+                return exc.code, exc.read(MAX_API_BYTES)
+            except (OSError, ValueError, http.client.HTTPException):
+                return exc.code, b""
         except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
             raise PublishError(f"falha de rede falando com o Modrinth: {exc}") from exc
 
@@ -180,7 +221,11 @@ def _read_toml(path: Path) -> dict:
 def _gradle_property(path: Path, key: str) -> str:
     if not path.is_file():
         raise PublishError(f"arquivo ausente: {path}")
-    for line in path.read_text(encoding="utf-8").splitlines():
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise PublishError(f"não consegui ler {path}: {exc}") from exc
+    for line in text.splitlines():
         stripped = line.strip()
         if "=" not in stripped:
             continue
@@ -200,7 +245,10 @@ def _mod_metadata(repo: Path, mod_id: str, jar: Path) -> tuple[str, str, str, st
     if jar.name != expected_name:
         raise PublishError(f"jar {jar.name!r} não confere com {expected_name!r}")
     metadata_path = repo / "mods" / mod_id / "src" / "main" / "resources" / "fabric.mod.json"
-    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    try:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise PublishError(f"não consegui ler {metadata_path}: {exc}") from exc
     display = metadata.get("name") if isinstance(metadata, dict) else None
     if not isinstance(display, str) or not display.strip():
         raise PublishError(f"nome ausente em {metadata_path}")
@@ -232,23 +280,13 @@ def main(argv: list[str] | None = None) -> int:
             if not isinstance(value, str) or not FILE_RE.fullmatch(value.strip()):
                 raise PublishError(f"project/modrinth.toml: slug inválido para {key}")
             slugs[key] = value.strip()
-        results = []
+        artifacts = []
         for key, mod_id, jar_arg in (
             ("checkpoint", "checkpoint", args.checkpoint_jar),
             ("simplebutbetter", "simplebutbetter", args.simplebutbetter_jar),
         ):
             version, mc_version, display, content = _mod_metadata(repo, mod_id, Path(jar_arg))
-            result = publish_artifact(
-                api,
-                slugs[key],
-                version,
-                f"{display} {version}",
-                mc_version,
-                ["fabric"],
-                Path(jar_arg).name,
-                content,
-            )
-            results.append(f"{key} {version}: {result}")
+            artifacts.append((key, version, mc_version, display, Path(jar_arg).name, content))
         mrpack_path = Path(args.mrpack)
         try:
             mrpack_bytes = mrpack_path.read_bytes()
@@ -257,14 +295,29 @@ def main(argv: list[str] | None = None) -> int:
         try:
             with zipfile.ZipFile(mrpack_path) as archive:
                 manifest = json.loads(archive.read("modrinth.index.json").decode("utf-8"))
-        except (zipfile.BadZipFile, KeyError, json.JSONDecodeError, OSError) as exc:
+        except (zipfile.BadZipFile, KeyError, ValueError, OSError) as exc:
             raise PublishError(f".mrpack inválido {mrpack_path}: {exc}") from exc
+        if not isinstance(manifest, dict):
+            raise PublishError(f".mrpack inválido {mrpack_path}: manifest não é objeto")
         pack_name = manifest.get("name")
         pack_version = manifest.get("versionId")
         dependencies = manifest.get("dependencies")
         mc = dependencies.get("minecraft") if isinstance(dependencies, dict) else None
         if not all(isinstance(value, str) and value for value in (pack_name, pack_version, mc)):
             raise PublishError(".mrpack sem name/versionId/dependencies.minecraft")
+        results = []
+        for key, version, mc_version, display, filename, content in artifacts:
+            result = publish_artifact(
+                api,
+                slugs[key],
+                version,
+                f"{display} {version}",
+                mc_version,
+                ["fabric"],
+                filename,
+                content,
+            )
+            results.append(f"{key} {version}: {result}")
         result = publish_artifact(
             api,
             slugs["modpack"],

@@ -27,9 +27,12 @@ KIND_DIRS = ("mods", "resourcepacks", "shaderpacks")
 KIND_EXT = {"mods": ".jar", "resourcepacks": ".zip", "shaderpacks": ".zip"}
 MAX_DOWNLOAD_BYTES = 64 * 1024 * 1024
 MAX_TOTAL_DOWNLOAD_BYTES = 64 * 1024 * 1024
+MAX_API_BYTES = 4 * 1024 * 1024
 CDN_HOST = "cdn.modrinth.com"
 WINDOWS_RESERVED_NAMES = frozenset(
-    ["CON", "PRN", "AUX", "NUL"] + [f"COM{i}" for i in range(1, 10)] + [f"LPT{i}" for i in range(1, 10)]
+    ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"]
+    + [f"COM{i}" for i in range(1, 10)]
+    + [f"LPT{i}" for i in range(1, 10)]
 )
 ZIP_DATE = (1980, 1, 1, 0, 0, 0)
 API_BASE = "https://api.modrinth.com/v2"
@@ -42,6 +45,10 @@ class MrpackError(Exception):
 
 
 class _DownloadLimitError(MrpackError):
+    pass
+
+
+class _CdnUrlError(MrpackError):
     pass
 
 
@@ -85,7 +92,7 @@ class _CdnRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         target = urllib.parse.urljoin(req.full_url, newurl)
         if not _is_cdn_url(target):
-            raise MrpackError(f"redirect para fora do CDN do Modrinth: {target!r}")
+            raise _CdnUrlError(f"redirect para fora do CDN do Modrinth: {target!r}")
         return super().redirect_request(req, fp, code, msg, headers, target)
 
 
@@ -107,15 +114,17 @@ def _env_for_side(side: str) -> dict[str, str]:
     return {"client": "required", "server": "required"}
 
 
-def _download_bytes(url: str, max_bytes: int = MAX_DOWNLOAD_BYTES) -> bytes:
+def _download_bytes(url: str, max_bytes: int | None = None) -> bytes:
+    if max_bytes is None:
+        max_bytes = MAX_DOWNLOAD_BYTES
     if not _is_cdn_url(url):
-        raise MrpackError(f"URL fora do CDN do Modrinth: {url!r}")
+        raise _CdnUrlError(f"URL fora do CDN do Modrinth: {url!r}")
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
         with _DOWNLOAD_OPENER.open(request, timeout=60) as response:
             final_url = response.geturl()
             if not _is_cdn_url(final_url):
-                raise MrpackError(f"download redirecionado para fora do CDN do Modrinth: {final_url!r}")
+                raise _CdnUrlError(f"download redirecionado para fora do CDN do Modrinth: {final_url!r}")
             data = response.read(max_bytes + 1)
     except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
         raise MrpackError(f"não consegui baixar {url}: {exc}") from exc
@@ -131,7 +140,10 @@ def _fetch_version(version_id: str) -> dict:
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
-            return json.loads(response.read().decode("utf-8"))
+            data = response.read(MAX_API_BYTES + 1)
+        if len(data) > MAX_API_BYTES:
+            raise MrpackError(f"resposta da versão {version_id} excede o teto de {MAX_API_BYTES} bytes")
+        return json.loads(data.decode("utf-8"))
     except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
         raise MrpackError(f"não consegui consultar a versão {version_id} no Modrinth: {exc}") from exc
 
@@ -220,6 +232,8 @@ def build_mrpack(
                     limit = min(MAX_DOWNLOAD_BYTES, remaining)
                     try:
                         content = download_bytes(url) if download_bytes is not None else _download_bytes(url, limit)
+                    except _CdnUrlError as exc:
+                        raise MrpackError(f"{rel_meta}: {exc}") from exc
                     except _DownloadLimitError as exc:
                         if limit < MAX_DOWNLOAD_BYTES:
                             raise MrpackError(
@@ -230,10 +244,12 @@ def build_mrpack(
                     except MrpackError:
                         continue
                     if len(content) > limit:
-                        raise MrpackError(
-                            f"{rel_meta}: downloads para conferir sha256 excedem o teto total de "
-                            f"{MAX_TOTAL_DOWNLOAD_BYTES} bytes"
-                        )
+                        if limit < MAX_DOWNLOAD_BYTES:
+                            raise MrpackError(
+                                f"{rel_meta}: downloads para conferir sha256 excedem o teto total de "
+                                f"{MAX_TOTAL_DOWNLOAD_BYTES} bytes"
+                            )
+                        raise MrpackError(f"{rel_meta}: arquivo de {url} excede o teto de {limit} bytes")
                     downloaded_bytes += len(content)
                     if hashlib.sha256(content).hexdigest() == expected_hash:
                         chosen = item
