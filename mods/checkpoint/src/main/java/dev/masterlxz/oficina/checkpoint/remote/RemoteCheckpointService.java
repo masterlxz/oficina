@@ -223,7 +223,7 @@ public final class RemoteCheckpointService {
 			} catch (Throwable rereadError) {
 				LOGGER.warn("Could not reread checkpoints after remote delete of {}", worldDir, rereadError);
 			}
-			return RemoteProtocol.encodeResponse(RemoteProtocol.Response.deleted(removed, emptied));
+			return RemoteProtocol.encodeResponse(RemoteProtocol.Response.deleted(1, emptied));
 		} catch (Throwable t) {
 			LOGGER.warn("Remote checkpoint delete failed for {}", worldDir, t);
 			return genericError();
