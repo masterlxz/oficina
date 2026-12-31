@@ -10,11 +10,13 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import re
 import sys
 import tomllib
 from pathlib import Path
 
 REQUIRED_ASSETS = ("style.css", "logo.svg")
+MODRINTH_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 KIND_INFO = {
     "mods": ("mod", "Mods"),
     "resourcepacks": ("resourcepack", "Resource packs"),
@@ -27,6 +29,8 @@ class SiteError(Exception):
 
 
 def _read_toml(path: Path) -> dict:
+    if path.is_symlink():
+        raise SiteError(f"arquivo não pode ser symlink: {path}")
     try:
         with path.open("rb") as handle:
             return tomllib.load(handle)
@@ -34,7 +38,7 @@ def _read_toml(path: Path) -> dict:
         raise SiteError(f"arquivo não encontrado: {path}") from exc
     except tomllib.TOMLDecodeError as exc:
         raise SiteError(f"TOML inválido em {path}: {exc}") from exc
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         raise SiteError(f"não consegui ler {path}: {exc}") from exc
 
 
@@ -46,42 +50,58 @@ def _require_str(data: dict, key: str, where: str) -> str:
 
 
 def _load_config(assets_dir: Path) -> dict[str, str]:
+    if assets_dir.is_symlink() or not assets_dir.is_dir():
+        raise SiteError(f"pasta de assets do site inválida: {assets_dir}")
     config = _read_toml(assets_dir / "config.toml")
     base_url = _require_str(config, "base_url", "site/config.toml")
     repo_url = _require_str(config, "repo_url", "site/config.toml")
+    default_version = _require_str(config, "default_version", "site/config.toml")
+    default_profile = _require_str(config, "default_profile", "site/config.toml")
     if not base_url.startswith("https://") or not base_url.endswith("/"):
         raise SiteError("site/config.toml: base_url precisa ser https e terminar com /")
     if not repo_url.startswith("https://"):
         raise SiteError("site/config.toml: repo_url precisa ser https")
     for name in REQUIRED_ASSETS:
         path = assets_dir / name
-        if not path.is_file():
-            raise SiteError(f"asset do site ausente: {path}")
-    return {"base_url": base_url, "repo_url": repo_url}
+        if path.is_symlink() or not path.is_file():
+            raise SiteError(f"asset do site ausente ou symlink: {path}")
+    return {
+        "base_url": base_url,
+        "repo_url": repo_url,
+        "default_version": default_version,
+        "default_profile": default_profile,
+    }
 
 
-def _source_origins(repo_root: Path, mc_version: str) -> dict[str, str]:
+def _source_origins(repo_root: Path, mc_version: str, modules: list[str]) -> dict[str, str]:
     version_dir = repo_root / "versions" / mc_version
-    origins: dict[str, str] = {}
-    roots: list[tuple[str, Path]] = []
-    core = version_dir / "core"
-    if core.is_dir():
-        roots.append(("core", core))
+    origins: dict[str, tuple[str, str]] = {}
+    roots: list[tuple[str, str, Path]] = [("core", "core", version_dir / "core")]
     modules_dir = version_dir / "modules"
-    if modules_dir.is_dir():
-        for module_dir in sorted(path for path in modules_dir.iterdir() if path.is_dir()):
-            roots.append((module_dir.name, module_dir))
-    for label, root in roots:
-        for path in sorted(root.rglob("*")):
+    for module in modules:
+        roots.append((f"module:{module}", module, modules_dir / module))
+    for source_id, label, root in roots:
+        if not root.is_dir():
+            continue
+        try:
+            paths = sorted(root.rglob("*"))
+        except OSError as exc:
+            raise SiteError(f"não consegui listar {root}: {exc}") from exc
+        for path in paths:
+            if path.is_symlink():
+                raise SiteError(f"arquivo do pack não pode ser symlink: {path}")
             if not path.is_file():
                 continue
             rel = path.relative_to(root).as_posix()
-            if rel in origins and origins[rel] != label:
-                raise SiteError(
-                    f"arquivo {rel} aparece em mais de um módulo ({origins[rel]} e {label})"
-                )
-            origins[rel] = label
-    return origins
+            if rel in origins:
+                other_id, other_label = origins[rel]
+                if other_id != source_id:
+                    raise SiteError(
+                        f"arquivo {rel} aparece em mais de um módulo ({other_label} e {label}) no perfil"
+                    )
+                continue
+            origins[rel] = (source_id, label)
+    return {rel: label for rel, (_, label) in origins.items()}
 
 
 def _profile_modules(repo_root: Path, mc_version: str, profile: str) -> list[str]:
@@ -104,8 +124,10 @@ def _own_mods(repo_root: Path) -> dict[str, dict[str, str]]:
             continue
         try:
             metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise SiteError(f"não consegui ler {metadata_path}: {exc}") from exc
+        if not isinstance(metadata, dict):
+            raise SiteError(f"fabric.mod.json não é um objeto JSON: {metadata_path}")
         name = metadata.get("name")
         description = metadata.get("description", "")
         if not isinstance(name, str) or not name.strip():
@@ -120,6 +142,8 @@ def _own_mods(repo_root: Path) -> dict[str, dict[str, str]]:
 
 def _load_pw_item(path: Path, profile_dir: Path, origins: dict[str, str]) -> dict[str, str]:
     rel = path.relative_to(profile_dir).as_posix()
+    if path.is_symlink():
+        raise SiteError(f"{rel}: metadado não pode ser symlink")
     data = _read_toml(path)
     name = _require_str(data, "name", rel)
     filename = _require_str(data, "filename", rel)
@@ -132,6 +156,8 @@ def _load_pw_item(path: Path, profile_dir: Path, origins: dict[str, str]) -> dic
         raise SiteError(f"{rel}: falta update.modrinth")
     mod_id = _require_str(modrinth, "mod-id", f"{rel} [update.modrinth]")
     version_id = _require_str(modrinth, "version", f"{rel} [update.modrinth]")
+    if not MODRINTH_ID_RE.fullmatch(mod_id):
+        raise SiteError(f"{rel}: mod-id do Modrinth inválido: {mod_id!r}")
     kind = path.parent.name
     if kind not in KIND_INFO:
         raise SiteError(f"{rel}: pasta de metadado desconhecida")
@@ -167,7 +193,6 @@ def _collect(repo_root: Path, site_root: Path) -> tuple[dict[str, str], list[dic
     if not versions_root.is_dir():
         raise SiteError(f"diretório composto ausente: {versions_root}")
     own_mods = _own_mods(repo_root)
-    origins_cache: dict[str, dict[str, str]] = {}
     profiles: list[dict] = []
     jars_seen: set[str] = set()
     for version_dir in sorted(path for path in versions_root.iterdir() if path.is_dir()):
@@ -192,10 +217,8 @@ def _collect(repo_root: Path, site_root: Path) -> tuple[dict[str, str], list[dic
                 raise SiteError(
                     f"{pack_path}: minecraft {minecraft!r} não confere com a pasta {mc_version!r}"
                 )
-            if mc_version not in origins_cache:
-                origins_cache[mc_version] = _source_origins(repo_root, mc_version)
-            origins = origins_cache[mc_version]
             modules = _profile_modules(repo_root, mc_version, profile)
+            origins = _source_origins(repo_root, mc_version, modules)
             items = {kind: [] for kind in KIND_INFO}
             for kind in KIND_INFO:
                 kind_dir = profile_dir / kind
@@ -205,24 +228,26 @@ def _collect(repo_root: Path, site_root: Path) -> tuple[dict[str, str], list[dic
                     if not meta_path.is_file():
                         continue
                     item = _load_pw_item(meta_path, profile_dir, origins)
-                    if item["kind"] != kind:
-                        raise SiteError(f"{item['rel']}: tipo de metadado inesperado")
                     items[kind].append(item)
             own_jars: list[dict[str, str]] = []
             mods_dir = profile_dir / "mods"
             if mods_dir.is_dir():
                 for jar_path in sorted(mods_dir.glob("*.jar")):
+                    if jar_path.is_symlink():
+                        raise SiteError(f"jar não pode ser symlink: {jar_path}")
                     if not jar_path.is_file():
                         continue
                     filename = jar_path.name
                     owner = None
                     version = None
-                    for mod_id in own_mods:
+                    for mod_id in sorted(own_mods, key=lambda value: (-len(value), value)):
                         prefix = mod_id + "-"
                         if filename.startswith(prefix) and filename.endswith(".jar"):
-                            owner = mod_id
-                            version = filename[len(prefix) : -len(".jar")]
-                            break
+                            candidate = filename[len(prefix) : -len(".jar")]
+                            if candidate:
+                                owner = mod_id
+                                version = candidate
+                                break
                     if owner is None:
                         raise SiteError(
                             f"jar {filename} em {profile_dir.as_posix()} não corresponde a nenhum mod próprio"
@@ -235,6 +260,8 @@ def _collect(repo_root: Path, site_root: Path) -> tuple[dict[str, str], list[dic
                             "description": own_mods[owner]["description"],
                             "version": version or "",
                             "filename": filename,
+                            "mc": mc_version,
+                            "profile": profile,
                             "href": f"v/{mc_version}/{profile}/mods/{filename}",
                             "size": _format_size(jar_path.stat().st_size),
                         }
@@ -271,15 +298,16 @@ def _render_item_list(items: list[dict[str, str]]) -> str:
         link = f"https://modrinth.com/{kind_url}/{item['mod_id']}"
         rows.append(
             '<li class="item">'
-            f'<span class="item-name">{_esc(item["name"])}</span>'
+            f'<span class="item-name" title="{_esc(item["filename"])}">{_esc(item["name"])}</span>'
             f'<span class="item-meta">{_esc(item["side"])}</span>'
-            f'<a class="item-link" href="{_esc(link)}">Ver no Modrinth</a>'
+            f'<a class="item-link" href="{_esc(link)}" title="versão {_esc(item["version_id"])}">'
+            "Ver no Modrinth</a>"
             "</li>"
         )
     return '<ul class="item-list">' + "".join(rows) + "</ul>"
 
 
-def _render_profiles(profiles: list[dict], config: dict[str, str]) -> str:
+def _render_profiles(profiles: list[dict]) -> str:
     parts: list[str] = []
     for entry in profiles:
         mc = _esc(entry["mc"])
@@ -317,12 +345,9 @@ def _render_own_mods(own_mods: dict[str, dict[str, str]], profiles: list[dict]) 
             downloads.append(
                 '<li>'
                 f'<a class="download" href="{_esc(jar["href"])}">Baixar jar {_esc(jar["version"])}</a>'
-                f'<span class="download-meta">{_esc(jar["size"])} · {_esc(jar["filename"])}</span>'
+                f'<span class="download-meta">{_esc(jar["size"])} · '
+                f'{_esc(jar["mc"])}/{_esc(jar["profile"])} · {_esc(jar["filename"])}</span>'
                 "</li>"
-            )
-        if not downloads:
-            downloads.append(
-                '<li><span class="download-meta">Sem jar neste pack.</span></li>'
             )
         cards.append(
             f'<article class="card" id="mod-{_esc(mod_id)}">'
@@ -355,7 +380,7 @@ def _render_third_party(profiles: list[dict]) -> str:
             label = "Base (core)" if module == "core" else module
             group_html.append(
                 '<div class="module">'
-                f'<h4>{_esc(label)}</h4>'
+                f'<h3>{_esc(label)}</h3>'
                 f'{_render_item_list(by_module[module])}'
                 "</div>"
             )
@@ -395,22 +420,36 @@ def _render_html(
     own_mods: dict[str, dict[str, str]],
     profiles: list[dict],
 ) -> str:
-    latest = profiles[-1]
-    base_url = _esc(config["base_url"])
-    repo_url = _esc(config["repo_url"])
+    default_version = config["default_version"]
+    default_profile = config["default_profile"]
+    matches = [
+        entry
+        for entry in profiles
+        if entry["mc"] == default_version and entry["profile"] == default_profile
+    ]
+    if not matches:
+        raise SiteError(
+            f"perfil padrão não encontrado no site: {default_version}/{default_profile}"
+        )
+    latest = matches[0]
+    base_url_raw = config["base_url"]
+    repo_url_esc = _esc(config["repo_url"])
     latest_mc = _esc(latest["mc"])
     latest_profile = _esc(latest["profile"])
-    pack_url = f'{base_url}v/{latest_mc}/{latest_profile}/pack.toml'
-    command = (
+    latest_mc_raw = latest["mc"]
+    latest_profile_raw = latest["profile"]
+    pack_url_raw = f"{base_url_raw}v/{latest_mc_raw}/{latest_profile_raw}/pack.toml"
+    command_raw = (
         '"$INST_JAVA" -jar packwiz-installer-bootstrap.jar --bootstrap-no-update '
-        '--bootstrap-main-jar packwiz-installer.jar ' + pack_url
+        '--bootstrap-main-jar packwiz-installer.jar ' + pack_url_raw
     )
+    pack_name = latest["pack_name"]
     return f"""<!doctype html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>oficina — modpack modular para Minecraft</title>
+<title>{_esc(pack_name)} — modpack modular para Minecraft</title>
 <meta name="description" content="oficina: modpack modular para Minecraft Java {latest_mc} com Fabric {_esc(latest["fabric"])}, mods próprios e packs de terceiros.">
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/style.css">
@@ -427,12 +466,12 @@ def _render_html(
     <a href="#instalar">Instalar</a>
   </nav>
 </header>
-<main id="conteudo">
+<main id="conteudo" tabindex="-1">
   <section class="hero" id="topo">
     <div class="hero-copy">
       <h1>oficina</h1>
       <p class="lede">Um modpack modular para Minecraft Java com Fabric: um núcleo enxuto, módulos que você liga no perfil e dois mods próprios feitos para a oficina.</p>
-      <p class="hero-links"><a class="button" href="#modpack">Ver o modpack</a><a class="button button-ghost" href="{repo_url}">Código no GitHub</a></p>
+      <p class="hero-links"><a class="button" href="#modpack">Ver o modpack</a><a class="button button-ghost" href="{repo_url_esc}">Código no GitHub</a></p>
     </div>
     <aside class="ticket" aria-label="Estado atual">
       <p class="ticket-title">ordem de serviço</p>
@@ -449,7 +488,7 @@ def _render_html(
     <section class="checkpoint" id="modpack">
       <h2>Modpack</h2>
       <p>O pack é publicado no GitHub Pages e sincronizado pelo Prism Launcher antes de cada abertura. Cada perfil lista os módulos ligados; os arquivos de terceiros vêm do Modrinth com hash conferido.</p>
-      {_render_profiles(profiles, config)}
+      {_render_profiles(profiles)}
     </section>
 
     <section class="checkpoint" id="mods">
@@ -477,15 +516,15 @@ def _render_html(
       <ol class="steps">
         <li>Instale o Java 25 e o Prism Launcher 12 ou mais novo.</li>
         <li>Crie uma instância de Minecraft {latest_mc} com Fabric {_esc(latest["fabric"])}.</li>
-        <li>No pré-lançamento da instância, use o comando abaixo. Os instaladores, hashes e o passo a passo completo estão no <a href="{repo_url}#jogar-no-prism-launcher">README</a>.</li>
+        <li>No pré-lançamento da instância, use o comando abaixo. Os instaladores, hashes e o passo a passo completo estão no <a href="{repo_url_esc}#jogar-no-prism-launcher">README</a>.</li>
       </ol>
-      <pre class="command"><code>{_esc(command)}</code></pre>
-      <p class="muted">URL do pack deste perfil: <code>{pack_url}</code></p>
+      <pre class="command"><code>{_esc(command_raw)}</code></pre>
+      <p class="muted">URL do pack deste perfil: <code>{_esc(pack_url_raw)}</code></p>
     </section>
   </div>
 </main>
 <footer class="site-footer">
-  <p>oficina é um projeto pessoal de <a href="{repo_url}">masterlxz</a>; nosso conteúdo é MIT. Mods, resource packs e shaders de terceiros pertencem aos seus autores e mantêm as próprias licenças.</p>
+  <p>oficina é um projeto pessoal de <a href="{repo_url_esc}">masterlxz</a>; nosso conteúdo é MIT. Mods, resource packs e shaders de terceiros pertencem aos seus autores e mantêm as próprias licenças.</p>
   <p class="muted">Página gerada automaticamente a partir do repositório a cada publicação.</p>
 </footer>
 </body>
@@ -500,16 +539,25 @@ def build_site(repo_root: Path, site_root: Path, assets_dir: Path | None = None)
         assets_dir = repo_root / "site"
     else:
         assets_dir = Path(assets_dir)
-    if not site_root.is_dir():
-        raise SiteError(f"diretório do site ausente: {site_root}")
+    if site_root.is_symlink() or not site_root.is_dir():
+        raise SiteError(f"diretório do site ausente ou symlink: {site_root}")
     config = _load_config(assets_dir)
     own_mods, profiles = _collect(repo_root, site_root)
     output = _render_html(config, own_mods, profiles)
     assets_out = site_root / "assets"
-    assets_out.mkdir(exist_ok=True)
-    for name in REQUIRED_ASSETS:
-        (assets_out / name).write_bytes((assets_dir / name).read_bytes())
-    (site_root / "index.html").write_text(output, encoding="utf-8", newline="\n")
+    index_path = site_root / "index.html"
+    if assets_out.is_symlink() or index_path.is_symlink():
+        raise SiteError("destino do site não pode ser symlink")
+    try:
+        assets_out.mkdir(exist_ok=True)
+        for name in REQUIRED_ASSETS:
+            target = assets_out / name
+            if target.is_symlink():
+                raise SiteError(f"destino de asset não pode ser symlink: {target}")
+            target.write_bytes((assets_dir / name).read_bytes())
+        index_path.write_text(output, encoding="utf-8", newline="\n")
+    except OSError as exc:
+        raise SiteError(f"não consegui escrever o site em {site_root}: {exc}") from exc
 
 
 def main(argv: list[str] | None = None, repo_root: Path | None = None) -> int:

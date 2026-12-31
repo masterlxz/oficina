@@ -389,6 +389,14 @@ main {
   border-left: 1px solid var(--line);
 }
 
+.module h3 {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 0.95rem;
+  color: var(--brass);
+  letter-spacing: 0.04em;
+  margin-bottom: 6px;
+}
+
 .card-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));

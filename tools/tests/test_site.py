@@ -2,6 +2,10 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -65,7 +69,10 @@ class SiteTestCase(unittest.TestCase):
         self.assets = self.root / "site"
         self.write(
             self.assets / "config.toml",
-            f'base_url = "{BASE_URL}"\nrepo_url = "https://github.com/masterlxz/oficina"\n',
+            f'base_url = "{BASE_URL}"\n'
+            'repo_url = "https://github.com/masterlxz/oficina"\n'
+            f'default_version = "{VERSION}"\n'
+            'default_profile = "padrao"\n',
         )
         self.write(self.assets / "style.css", "body { color: #e9e5da; }\n")
         self.write(self.assets / "logo.svg", "<svg xmlns='http://www.w3.org/2000/svg'></svg>\n")
@@ -290,6 +297,223 @@ fabric = "0.20.1"
         with self.assertRaises(site.SiteError) as ctx:
             site.build_site(self.root, self.site_root)
         self.assertIn("lithium.pw.toml", str(ctx.exception))
+
+    def test_site_uses_configured_default_profile_and_version(self) -> None:
+        other_version = "26.10.1"
+        shutil.copytree(self.root / "versions" / VERSION, self.root / "versions" / other_version)
+        self.write(self.root / "versions" / VERSION / "profiles" / "sem-shader.toml", 'modules = ["performance"]\n')
+        self.write(self.root / "versions" / other_version / "profiles" / "sem-shader.toml", 'modules = ["performance"]\n')
+        pack = """name = "oficina"
+author = "masterlxz"
+version = "1.0.0"
+description = "Modpack modular pessoal."
+pack-format = "packwiz:1.1.0"
+
+[versions]
+minecraft = "%s"
+fabric = "0.20.1"
+"""
+        self.write(self.site_root / "v" / VERSION / "sem-shader" / "pack.toml", pack % VERSION)
+        self.write(self.site_root / "v" / other_version / "padrao" / "pack.toml", pack % other_version)
+        self.write(self.site_root / "v" / other_version / "sem-shader" / "pack.toml", pack % other_version)
+        self.write(
+            self.assets / "config.toml",
+            f'base_url = "{BASE_URL}"\n'
+            'repo_url = "https://github.com/masterlxz/oficina"\n'
+            f'default_version = "{other_version}"\n'
+            'default_profile = "padrao"\n',
+        )
+
+        html = self.build()
+
+        command = re.search(r'<pre class="command"><code>(.*?)</code></pre>', html)
+        self.assertIsNotNone(command)
+        self.assertIn("v/26.10.1/padrao/pack.toml", command.group(1))
+        self.assertNotIn("sem-shader", command.group(1))
+
+    def test_site_rejects_missing_default_profile(self) -> None:
+        self.write(
+            self.assets / "config.toml",
+            f'base_url = "{BASE_URL}"\n'
+            'repo_url = "https://github.com/masterlxz/oficina"\n'
+            f'default_version = "{VERSION}"\n'
+            'default_profile = "nope"\n',
+        )
+
+        with self.assertRaises(site.SiteError) as ctx:
+            site.build_site(self.root, self.site_root)
+        self.assertIn("perfil padrão", str(ctx.exception))
+
+    def test_site_matches_own_jars_by_longest_mod_id(self) -> None:
+        for mod_id, name in [("foo", "Foo"), ("foo-bar", "Foo Bar")]:
+            self.write(
+                self.root / "mods" / mod_id / "src" / "main" / "resources" / "fabric.mod.json",
+                json.dumps({"name": name, "description": f"{name} description"}),
+            )
+        profile = self.site_root / "v" / VERSION / "padrao"
+        (profile / "mods" / "foo-1.0.jar").write_bytes(b"foo")
+        (profile / "mods" / "foo-bar-2.0.jar").write_bytes(b"foobar")
+
+        html = self.build()
+
+        self.assertIn('href="v/26.4.1/padrao/mods/foo-1.0.jar"', html)
+        self.assertIn('href="v/26.4.1/padrao/mods/foo-bar-2.0.jar"', html)
+        self.assertIn("Foo Bar", html)
+
+    def test_site_origins_are_per_profile(self) -> None:
+        version_dir = self.root / "versions" / VERSION
+        for module in ("x", "y"):
+            self.write(version_dir / "modules" / module / "config" / "shared.cfg", "a = 1\n")
+            self.write(version_dir / "profiles" / f"{module}only.toml", f'modules = ["{module}"]\n')
+            self.write(
+                self.site_root / "v" / VERSION / f"{module}only" / "pack.toml",
+                f"""name = "oficina"
+author = "masterlxz"
+version = "1.0.0"
+description = "p"
+pack-format = "packwiz:1.1.0"
+
+[versions]
+minecraft = "{VERSION}"
+fabric = "0.20.1"
+""",
+            )
+
+        html = self.build()
+
+        self.assertIn("xonly", html)
+        self.assertIn("yonly", html)
+
+        self.write(version_dir / "profiles" / "both.toml", 'modules = ["x", "y"]\n')
+        self.write(
+            self.site_root / "v" / VERSION / "both" / "pack.toml",
+            f"""name = "oficina"
+author = "masterlxz"
+version = "1.0.0"
+description = "p"
+pack-format = "packwiz:1.1.0"
+
+[versions]
+minecraft = "{VERSION}"
+fabric = "0.20.1"
+""",
+        )
+        with self.assertRaises(site.SiteError) as ctx:
+            site.build_site(self.root, self.site_root)
+        self.assertIn("shared.cfg", str(ctx.exception))
+
+    def test_site_rejects_invalid_inputs_with_clear_errors(self) -> None:
+        profile = self.site_root / "v" / VERSION / "padrao"
+        cases: list[tuple[str, Path, str]] = []
+
+        def reset() -> None:
+            for extra in (profile / "mods" / "ghost.pw.toml", profile / "mods" / "unknown-1.0.jar"):
+                extra.unlink(missing_ok=True)
+            self.make_site()
+
+        self.write(profile / "mods" / "ghost.pw.toml", mod_toml(
+            name="Ghost", filename="ghost.jar", mod_id="ghost", version_id="v1"))
+        cases.append(("ghost.pw.toml", profile / "mods" / "ghost.pw.toml", "ghost.pw.toml"))
+        reset()
+        (profile / "mods" / "unknown-1.0.jar").write_bytes(b"x")
+        cases.append(("jar desconhecido", profile / "mods" / "unknown-1.0.jar", "unknown-1.0.jar"))
+        reset()
+
+        for label, _path, needle in cases:
+            with self.subTest(label=label):
+                with self.assertRaises(site.SiteError) as ctx:
+                    site.build_site(self.root, self.site_root)
+                self.assertIn(needle, str(ctx.exception))
+                reset()
+
+        pack = profile / "pack.toml"
+        original_pack = pack.read_text(encoding="utf-8")
+        pack.write_text(original_pack.replace('minecraft = "26.4.1"', 'minecraft = "9.9.9"'), encoding="utf-8")
+        with self.assertRaises(site.SiteError) as ctx:
+            site.build_site(self.root, self.site_root)
+        self.assertIn("minecraft", str(ctx.exception))
+        pack.write_text(original_pack, encoding="utf-8")
+
+        lithium = profile / "mods" / "lithium.pw.toml"
+        original_lithium = lithium.read_text(encoding="utf-8")
+        lithium.write_text(original_lithium.replace('mod-id = "lithium"', 'mod-id = "bad id"'), encoding="utf-8")
+        with self.assertRaises(site.SiteError) as ctx:
+            site.build_site(self.root, self.site_root)
+        self.assertIn("mod-id", str(ctx.exception))
+        lithium.write_text(original_lithium, encoding="utf-8")
+
+        metadata = self.root / "mods" / "checkpoint" / "src" / "main" / "resources" / "fabric.mod.json"
+        original_metadata = metadata.read_text(encoding="utf-8")
+        metadata.write_text("[]", encoding="utf-8")
+        with self.assertRaises(site.SiteError) as ctx:
+            site.build_site(self.root, self.site_root)
+        self.assertIn("objeto", str(ctx.exception))
+        metadata.write_text(original_metadata, encoding="utf-8")
+
+    def test_site_escapes_attributes_and_does_not_double_escape_command(self) -> None:
+        self.write(
+            self.assets / "config.toml",
+            'base_url = "https://example.test/o?a=1&b=2/"\n'
+            'repo_url = "https://github.com/masterlxz/oficina?x=1&y=2"\n'
+            f'default_version = "{VERSION}"\n'
+            'default_profile = "padrao"\n',
+        )
+        self.write(
+            self.root / "mods" / "checkpoint" / "src" / "main" / "resources" / "fabric.mod.json",
+            json.dumps({"name": 'Oficina "Check" & <b>', "description": "ok"}),
+        )
+
+        html = self.build()
+
+        self.assertNotIn("&amp;amp;", html)
+        self.assertIn("https://example.test/o?a=1&amp;b=2/v/26.4.1/padrao/pack.toml", html)
+        self.assertIn('href="https://github.com/masterlxz/oficina?x=1&amp;y=2"', html)
+        self.assertIn("Oficina &quot;Check&quot; &amp; &lt;b&gt;", html)
+
+    def test_site_has_no_scripts_or_external_resources(self) -> None:
+        html = self.build()
+        for forbidden in ("<script", "<iframe", "<object", "<embed", "<form"):
+            self.assertNotIn(forbidden, html.lower())
+        for match in re.finditer(r'<(?:script|link|img)\b[^>]*>', html, re.IGNORECASE):
+            tag = match.group(0)
+            self.assertNotRegex(tag, r'(?:src|href)="(?:https?:)?//')
+
+        real_root = TOOLS_DIR.parent
+        css = (real_root / "site" / "style.css").read_text(encoding="utf-8")
+        self.assertNotIn("@import", css)
+        self.assertNotIn("url(", css)
+        self.assertNotIn("http://", css)
+        self.assertNotIn("https://", css)
+
+    def test_site_is_deterministic_across_hash_seeds(self) -> None:
+        def run(seed: str) -> dict[str, bytes]:
+            env = os.environ.copy()
+            env["PYTHONHASHSEED"] = seed
+            subprocess.run(
+                [sys.executable, str(TOOLS_DIR / "site.py"), "--repo", str(self.root), "--site", str(self.site_root)],
+                check=True,
+                capture_output=True,
+                text=True,
+                env=env,
+            )
+            return {
+                path.relative_to(self.site_root).as_posix(): path.read_bytes()
+                for path in sorted(self.site_root.rglob("*"))
+                if path.is_file()
+            }
+
+        self.assertEqual(run("1"), run("2"))
+
+    def test_site_rejects_symlinked_assets(self) -> None:
+        outside = self.root / "outside.css"
+        self.write(outside, "body {}\n")
+        style = self.assets / "style.css"
+        style.unlink()
+        style.symlink_to(outside)
+
+        with self.assertRaises(site.SiteError) as ctx:
+            site.build_site(self.root, self.site_root)
+        self.assertIn("symlink", str(ctx.exception).lower())
 
     def test_cli_builds_site(self) -> None:
         code = site.main(["--repo", str(self.root), "--site", str(self.site_root)])
