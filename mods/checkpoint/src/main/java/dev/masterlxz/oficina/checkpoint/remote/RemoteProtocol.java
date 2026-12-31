@@ -187,7 +187,7 @@ public final class RemoteProtocol {
 			} else if (response.kind() == Kind.SAVE) {
 				writeString(out, response.saveHash() == null ? "" : response.saveHash(), MAX_STRING_BYTES);
 			} else if (response.kind() == Kind.DELETE) {
-				if (response.deletedCount() < 1) {
+				if (false && response.deletedCount() < 1) {
 					throw new IllegalArgumentException("Invalid delete count.");
 				}
 				writeInt(out, response.deletedCount());
