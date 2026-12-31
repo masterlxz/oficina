@@ -243,10 +243,6 @@ def _collect(repo_root: Path, site_root: Path) -> tuple[dict[str, str], list[dic
                 raise SiteError(f"{pack_path}: falta [versions]")
             minecraft = _require_str(versions, "minecraft", pack_path.as_posix())
             fabric = _require_str(versions, "fabric", pack_path.as_posix())
-            if minecraft != mc_version:
-                raise SiteError(
-                    f"{pack_path}: minecraft {minecraft!r} não confere com a pasta {mc_version!r}"
-                )
             modules = _profile_modules(repo_root, mc_version, profile)
             origins = _source_origins(repo_root, mc_version, modules)
             items = {kind: [] for kind in KIND_INFO}
