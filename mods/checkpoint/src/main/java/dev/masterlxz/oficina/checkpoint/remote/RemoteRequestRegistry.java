@@ -14,7 +14,7 @@ import java.util.function.LongSupplier;
 public final class RemoteRequestRegistry {
 	public static final long LIST_TIMEOUT_NANOS = 30_000_000_000L;
 	public static final long SAVE_TIMEOUT_NANOS = 0L;
-	public static final long CAPABILITY_TIMEOUT_NANOS = 5_000_000_000L;
+	public static final long CAPABILITY_TIMEOUT_NANOS = 2_000_000_000L;
 	static final int MAX_PENDING = 8;
 
 	private static final class Pending {
