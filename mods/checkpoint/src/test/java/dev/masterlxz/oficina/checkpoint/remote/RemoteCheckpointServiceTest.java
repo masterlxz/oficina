@@ -492,6 +492,10 @@ class RemoteCheckpointServiceTest {
 		assertEquals("There is already a timeline named \"I\".", duplicateUnicode.error());
 		assertEquals(List.of("Main", "Casa antiga", "I"),
 				store.listTimelines().stream().map(Timeline::name).toList());
+
+		assertTrue(requestRename(worldDir, "t1", "ı", true).ok());
+		assertEquals(List.of("Main", "ı", "I"),
+				store.listTimelines().stream().map(Timeline::name).toList());
 	}
 
 	@Test

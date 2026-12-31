@@ -1046,6 +1046,8 @@ public final class CheckpointStore {
 		if (cleanName.length() > MAX_NAME_LENGTH) {
 			throw new IllegalArgumentException("The timeline name can have at most " + MAX_NAME_LENGTH + " characters.");
 		}
+		// A reserva de Main é mais estrita que a chave lower-case de busca/duplicidade:
+		// equalsIgnoreCase também cobre variantes Unicode (I/ı, İ) que a chave deixa passar.
 		if (isMainQuery(cleanName) || cleanName.equalsIgnoreCase(Timeline.MAIN_ID)
 				|| cleanName.equalsIgnoreCase(Timeline.MAIN_NAME)) {
 			throw new IllegalArgumentException("The timeline name \"" + Timeline.MAIN_NAME + "\" is reserved.");
