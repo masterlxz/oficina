@@ -2,6 +2,104 @@
 
 > Mais recente no topo.
 
+### 2026-12-31 — Sessão 22 (checkpoint Fatia 4b-4a: handshake CAPABILITY e botão Checkpoints só para op)
+
+- **Pedido**: na abertura o dono escolheu a Fatia 4b-4 ("miniaturas/screenshot remotos e
+  esconder o botão de não-op") e depois aprovou o plano com as opções recomendadas: preview
+  320×180 ≤256 KiB para o screenshot remoto, falha de screenshot espelhando o local, e dois PRs
+  na mesma sessão (PR 1 = botão de não-op; PR 2 = screenshot/miniaturas remotos). Este PR é o
+  PR 1 (4b-4a).
+- **Decisão (ADR 0004/0009, Fatia 4b-4a)**: no servidor dedicado, o botão **Checkpoints** do
+  menu de pausa só aparece para op. Nova kind `CAPABILITY=7` (pedido com string vazia
+  obrigatória; resposta `ok` com `bool allowed` + `int features`; `FEATURES=0` nesta fatia,
+  bitmask reservado para a 4b-4b); `VERSION=1` e kinds 1–6 intactos. O portão de permissão
+  ficou `kind != CAPABILITY && !allowed` (os outros kinds seguem negando não-op com
+  `NEED_CHEATS`; `CAPABILITY` responde `allowed` sem efeito, op ou não-op; integrado/LAN e
+  malformado ignorados). `CAPABILITY` expira em 5 s (`CAPABILITY_TIMEOUT_NANOS`), independente
+  de LIST. Cliente: estado puro `RemoteCapability` (`UNKNOWN/ALLOWED/DENIED/LEGACY`,
+  `apply(response, error)`), pedido cancelado e geração no `requestCapability`, zera no
+  disconnect; botão só entra com `ALLOWED`/`LEGACY`, resposta negada remove o botão daquela
+  tela; na mesma tela (resize) com estado visível recoloca na hora, em tela nova só `LEGACY`
+  recoloca na hora (servidor antigo: 5 s na primeira abertura, seguintes na hora); op/deop vale
+  na abertura seguinte; sem duplicar botão (dedup por rótulo) e `capabilityScreen` zerado no
+  disconnect. Limite documentado: qualquer erro do pedido `CAPABILITY` (inclusive resposta
+  malformada/kind divergente/falha de envio) vira `LEGACY` (botão visível; impacto só visual,
+  servidor continua negando ações); `hasFeature` só é usado por testes nesta fatia.
+- **Feito**: `RemoteProtocol.java` (`Kind.CAPABILITY`, `Response.allowed/features`,
+  encode/decode, argumento vazio obrigatório), `RemoteCapability.java` (novo, puro),
+  `RemoteCheckpointService.java` (portão + `handleCapability`), `RemoteRequestRegistry.java`
+  (timeout de 5 s), `RemoteCheckpointClient.java` (`requestCapability`, `capabilityVisible`,
+  `capabilityLegacy`, cancelamento/geração, clear), `CheckpointClient.java` (pedido no
+  `AFTER_INIT` remoto, adicionar/remover botão, `capabilityScreen`), testes
+  (`RemoteProtocolTest`, `RemoteRequestRegistryTest`, `RemoteCheckpointServiceTest`,
+  `RemoteCapabilityTest`); `README.md`, `SPEC.md`, `OVERVIEW.md`, `INDEX.md`, `PENDING.md`
+  (P-10), ADR 0004/0009 e esta entrada; PR #283.
+- **Testes/CI**: rodada vermelha em `193e99b` (`test(checkpoint): esqueleto...`): `Pack`
+  52969590777 falhou com 221 testes e 2 falhas por asserção
+  (`RemoteCheckpointServiceTest.capabilityReportsAllowedAndFeaturesWithoutSideEffects` e
+  `RemoteRequestRegistryTest.capabilityRequestsExpireAtShortTimeoutQuickly`); passaram de
+  primeira no esqueleto: `capabilityRequestsAndResponsesRoundTripWithFeatures`,
+  `deliversCapabilityResponsesAndRejectsDifferentKind`, `startsUnknownAndBecomesVisibleOnlyWhenAllowedOrLegacy`
+  e `featuresAreReportedOnlyWhenAllowedAndMaskedTogether`. Implementação `39ffdb7` verde no
+  `Pack` 52969834808 e `CI Private Files` 52969834813. Delta 1 `8be5185` verde (`Pack`
+  52971078126, `CI Private Files` 52971078122) com 223 testes (ganhou
+  `capabilityStillExpiresWhenListTimeoutIsDisabled` e
+  `applyMapsResponsesAndErrorsToTheAccessState`; versão final dos testes novos não teve rodada
+  vermelha própria — cobertura pelas mutações). Delta 2 `177b19d` verde (`Pack` 52971821967,
+  `CI Private Files` 52971821944). Commit base das mutações e de docs `6ad3331`.
+- **Revisões**: `adversarial-reviewer` e `security-auditor` em 3 rodadas (inicial
+  `ad32b04..38edb42`, delta `38edb42..8be5185`, delta 2 `8be5185..177b19d`), relatórios
+  literais em `/tmp/opencode/oficina-fatia4b4a/relatorio-adversarial.md`,
+  `relatorio-security.md`, `relatorio-adversarial-delta.md`,
+  `relatorio-security-delta.md`, `relatorio-adversarial-delta2.md`,
+  `relatorio-security-delta2.md`. Sem críticos/importantes de segurança; aplicados: argumento
+  vazio obrigatório no `CAPABILITY` (sugestão S3 do security), timeout fixo (S2), cancelamento
+  do pedido anterior + geração/eviction (S1/I1), mapeamento em `RemoteCapability.apply`
+  testado e falta de teste do mapeamento (I3), README/ADR com fallback de servidor antigo (I4),
+  remoção do botão em resposta negada e cache imediato restrito a resize/tela nova (D1), texto
+  do ADR reescrito (D2), portão reestruturado com `case CAPABILITY` alcançável (D3), caso
+  literal `allow(1)`/`hasFeature(1|2)` e registro de `hasFeature` (D4), P-10 qualificado (D5),
+  `PENDING.md` com coluna Status corrigida (I1), `SESSIONS.md` (I2, esta entrada) e README
+  `na primeira abertura` (E1).
+- **Mutações**: 20 PRs rascunho #284–#303 (`mut/22-m01`..`m20`, base `6ad3331`), gerados por
+  `/tmp/opencode/oficina-fatia4b4a/gerar_mut.py` (previsão `previsao.txt`), todos fechados por
+  `fechar-mutacoes.sh`; nenhum sobrevivente, todos com 223 testes e queda nos testes previstos
+  (nomes lidos com `gh run view --log`; `Pack` falhou e `CI Private Files` passou em todos):
+  `m01` (encode de `allowed` sempre 0) `capabilityRequestsAndResponsesRoundTripWithFeatures`,
+  `deliversCapabilityResponsesAndRejectsDifferentKind`,
+  `capabilityReportsAllowedAndFeaturesWithoutSideEffects`; `m02` (encode de `features`
+  sempre 0) `capabilityRequestsAndResponsesRoundTripWithFeatures`,
+  `deliversCapabilityResponsesAndRejectsDifferentKind`; `m03` (sem recusa de `features < 0`
+  no decode) `capabilityRequestsAndResponsesRoundTripWithFeatures`; `m04` (sem recusa de
+  argumento não vazio no encode) `capabilityRequestsAndResponsesRoundTripWithFeatures`; `m05`
+  (sem recusa no decode) `capabilityRequestsAndResponsesRoundTripWithFeatures` e
+  `malformedActionRequestsAreIgnored`; `m06` (`CAPABILITY` id 7→8)
+  `capabilityRequestsAndResponsesRoundTripWithFeatures` e `malformedActionRequestsAreIgnored`;
+  `m07` (timeout de CAPABILITY vira o de LIST) `capabilityRequestsExpireAtShortTimeoutQuickly`
+  e `capabilityStillExpiresWhenListTimeoutIsDisabled`; `m08` (valor 5 s→2 s)
+  `capabilityRequestsExpireAtShortTimeoutQuickly`; `m09` (portão sem a exceção de CAPABILITY)
+  `capabilityReportsAllowedAndFeaturesWithoutSideEffects`; `m10` (`handleCapability` ignora
+  `allowed`) o mesmo; `m11` (`FEATURES` vira 1) o mesmo; `m12` (`visible` sem LEGACY)
+  `startsUnknownAndBecomesVisibleOnlyWhenAllowedOrLegacy` e
+  `applyMapsResponsesAndErrorsToTheAccessState`; `m13` (`visible` inclui DENIED) os dois
+  mesmos; `m14` (`hasFeature` sem exigir ALLOWED) `featuresAreReportedOnlyWhenAllowedAndMaskedTogether`,
+  `applyMapsResponsesAndErrorsToTheAccessState` e `startsUnknownAndBecomesVisibleOnlyWhenAllowedOrLegacy`
+  (este além do previsto); `m15` (`hasFeature` sem `feature != 0`)
+  `featuresAreReportedOnlyWhenAllowedAndMaskedTogether`; `m16` (máscara vira `!= 0`) o mesmo;
+  `m17` (`apply` ignora `error`) `applyMapsResponsesAndErrorsToTheAccessState`; `m18`
+  (`apply` inverte `!response.ok()`) o mesmo; `m19` (`apply` faz `allow(0)`) o mesmo; `m20`
+  (`allow` sem normalizar negativo) `featuresAreReportedOnlyWhenAllowedAndMaskedTogether`. Não
+  mutados: `RemoteCheckpointClient` e `CheckpointClient` (fiação Fabric/tela sem JUnit; só
+  compilação/CI e leitura).
+- **Não verificado**: nada da fiação da tela/canal no Prism/Crafty real (P-10): botão ausente
+  para não-op, presente para op depois da resposta, op/deop, resize/recolocação/remoção por
+  `Screens.getWidgets`, fallback de 5 s na primeira abertura com servidor antigo, cliente antigo
+  × servidor novo e erro de protocolo/kind divergente virando LEGACY; protocolo/serviço/
+  registry/`RemoteCapability` têm JUnit.
+- **Fica**: Fatia 4b-4b (screenshot/miniaturas remotos) no PR seguinte desta sessão; P-10,
+  P-06/P-12/P-13/P-14/P-15 (testes manuais Prism/Crafty), P-18, P-16/P-17 e P-07. Produto da
+  vez (anchor): nada.
+
 ### 2026-12-31 — Sessão 21 (checkpoint Fatia 4b-3: Rename/Delete remotos no servidor dedicado)
 
 - **Pedido**: na abertura o dono escolheu a Fatia 4b-3 ("segue a recomendação") e aprovou o
