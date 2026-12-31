@@ -37,7 +37,7 @@ class _HttpStatusError(PublishError):
         super().__init__(f"Modrinth respondeu {status} em {method} {path}: {detail}")
 
 
-_API_OPENER = urllib.request.build_opener(ApiRedirectHandler(PublishError))
+_API_OPENER = urllib.request.build_opener(ApiRedirectHandler(Exception))
 
 
 def _decode_json(payload: bytes, where: str):
