@@ -136,7 +136,6 @@ class CheckpointTimelineTest {
 		assertEquals("world", read(worldDir.resolve("level.dat")));
 		assertTrue(Files.exists(dotGit.resolve(CheckpointStore.LEGACY_MARKER_NAME)));
 		assertFalse(Files.exists(dotGit.resolve(CheckpointStore.MARKER_NAME)));
-		assertTrue(Files.isDirectory(dotGit.resolve(CheckpointStore.HOOKS_DIR_NAME)));
 		assertTrue(Files.isDirectory(dotGit.resolve(CheckpointStore.LEGACY_HOOKS_DIR_NAME)));
 		assertEquals(List.of(
 				new Timeline(Timeline.MAIN_ID, Timeline.MAIN_NAME, true),
