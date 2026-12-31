@@ -19,7 +19,7 @@ import java.util.WeakHashMap;
 public final class SortClient {
 	static final int BUTTON_SIZE = 20;
 	static final int GAP = 2;
-	static final String ROWS_GLYPH = "\u21C4";
+	static final String ROWS_GLYPH = "\u21C5";
 	static final String COLUMNS_GLYPH = "\u21C5";
 
 	private static final Map<Screen, ScreenState> STATES = new WeakHashMap<>();
