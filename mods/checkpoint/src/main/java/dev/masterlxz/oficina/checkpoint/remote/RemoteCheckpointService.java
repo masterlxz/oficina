@@ -130,7 +130,7 @@ public final class RemoteCheckpointService {
 			return RemoteProtocol.encodeResponse(RemoteProtocol.Response.scheduled(RemoteProtocol.Kind.GO_BACK));
 		} catch (Throwable t) {
 			LOGGER.warn("Remote checkpoint go back failed for {}", worldDir, t);
-			return genericError();
+			return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(CheckpointText.error(t)));
 		}
 	}
 
