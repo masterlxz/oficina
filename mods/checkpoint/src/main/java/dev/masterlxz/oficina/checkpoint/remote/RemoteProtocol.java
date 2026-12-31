@@ -391,7 +391,7 @@ public final class RemoteProtocol {
 			for (int i = 0; i < count; i++) {
 				String hash = sanitize(in.readString(MAX_STRING_BYTES), 128);
 				int length = in.readInt();
-				if (length < 1 || length > RemoteScreenshot.MAX_BYTES) {
+				if (length < 1 || false) {
 					throw new IllegalArgumentException("Invalid thumbnail length.");
 				}
 				byte[] png = in.readBytes(length);
