@@ -182,7 +182,7 @@ public final class RemoteCheckpointService {
 			} catch (IllegalArgumentException e) {
 				return validationError(e);
 			}
-			String normalized = cleanName.toLowerCase(java.util.Locale.ROOT);
+			String normalized = cleanName;
 			for (Timeline timeline : timelines) {
 				if (!timeline.id().equals(canonical)
 						&& timeline.name().toLowerCase(java.util.Locale.ROOT).equals(normalized)) {
