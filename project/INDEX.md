@@ -86,3 +86,8 @@
 - ADR 0011: o modpack passa a se chamar **Vanilla But Better** (slug/arquivo
   `vanilla-but-better`); `oficina` continua como projeto/repositório/Pages/site e nos mods
   próprios. Modrinth do modpack usa `vanilla-but-better` (P-20); CurseForge fica em P-22.
+- ADR 0012: ordenar contêineres no `simplebutbetter` (P-16): dois botões 20×20 (`⇄` linhas,
+  `⇅` colunas) nas telas de `ChestMenu`/`ShulkerBoxMenu`/`HopperMenu`/`DispenserMenu`; payload
+  booleano `simplebutbetter:sort`; servidor valida menu/`stillValid` e ordena só os slots do
+  contêiner (merge por item+componentes, id crescente, estável; colunas em grade 9×N/9×3/5×1/3×3),
+  sem inventário do jogador, Crafter ou menus modados.

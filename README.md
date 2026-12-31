@@ -109,10 +109,18 @@ no `mmc-pack.json`; esse comportamento ainda não foi medido neste fluxo (P-03 d
 
 ## Mod próprio: SimpleButBetter
 
-O mod `simplebutbetter` (`mods/simplebutbetter/`) traz conveniências mínimas na tela de troca,
-sem quebrar a bancada nem inventar ofertas — usa o gerador vanilha e o servidor continua
-validando tudo:
+O mod `simplebutbetter` (`mods/simplebutbetter/`) traz conveniências mínimas na tela de troca
+e nos contêineres de armazenamento, sem quebrar a bancada nem inventar ofertas — usa o gerador
+vanilha e o servidor continua validando tudo:
 
+- **Trocas (`⇄`, `=`, `≤`, `*`, `▶`/`■`):** as conveniências da tela de troca descritas abaixo.
+- **Ordenar contêiner (`⇄` linhas / `⇅` colunas):** dois botões 20×20 acima da moldura (ou à
+  direita/topo em telas pequenas) nas telas de baú/duplo/armadilha/barril/baú de ender, shulker
+  box, hopper e dispenser/dropper. O clique manda o modo ao servidor, que revalida o menu e ordena
+  só os slots do contêiner (inventário do jogador intacto): junta pilhas parciais do mesmo
+  item+componentes, ordena por id do item (`namespace:path`, crescente; empate estável) e joga
+  vazios para o fim; em linhas preenche linha a linha, em colunas preenche coluna a coluna na
+  grade do contêiner. Sem keybind/config/tooltip.
 - **`⇄` (manual):** rerola as ofertas vanilhas de um villager ou wandering trader enquanto
   nenhuma troca foi feita ainda. Se já houve troca (ofertas usadas, XP > 0 ou nível diferente de
   1 no villager; oferta usada no wandering trader), os três controles **não aparecem**. Itens
@@ -130,7 +138,7 @@ Os controles ficam em coluna à direita da tela de troca (20x20); botões só co
 keybind/config/mensagens, com tooltips literais em inglês. O jar é baixado e atualizado pelo
 pack no Pages, junto dos mods de terceiros; o workflow `Pack` também o publica como artefato
 `simplebutbetter-jar` (para servidor/instalação manual). Testes no Prism estão registrados como
-P-12 (primeira fatia) e P-13 (auto-reroll) em `project/PENDING.md`.
+P-12 (primeira fatia), P-13 (auto-reroll) e P-16 (ordenar contêineres) em `project/PENDING.md`.
 
 ## Mod próprio: Checkpoints
 
