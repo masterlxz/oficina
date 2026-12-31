@@ -243,7 +243,7 @@ public final class CheckpointStore {
 		byte[] bytes;
 		try (InputStream in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
 			bytes = in.readNBytes(maxFileBytes + 1);
-			if (bytes.length > maxFileBytes || in.read() != -1) {
+			if (bytes.length > MAX_SCREENSHOT_BYTES || in.read() != -1) {
 				throw new IllegalArgumentException("The checkpoint screenshot is too big.");
 			}
 		} catch (IOException e) {
