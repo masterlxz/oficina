@@ -142,6 +142,18 @@ jobs:
       - name: Conferir determinismo
         run: diff -ru _site _site2
 
+      - name: Gerar .mrpack
+        run: python3 tools/mrpack.py --repo . --site _site --out-dir mrpack
+
+      - name: Upload do .mrpack
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mrpack
+          path: mrpack/*.mrpack
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload do artefato do Pages
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
@@ -166,3 +178,53 @@ jobs:
       - name: Deploy no GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  publish:
+    needs: [mods, test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.MODRINTH_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    environment: modrinth
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Baixar jar do checkpoint
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: checkpoint-jar
+          path: _jars/checkpoint
+
+      - name: Baixar jar do simplebutbetter
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: simplebutbetter-jar
+          path: _jars/simplebutbetter
+
+      - name: Baixar .mrpack
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mrpack
+          path: mrpack
+
+      - name: Publicar no Modrinth
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          checkpoint_jars=(_jars/checkpoint/checkpoint-*.jar)
+          simplebutbetter_jars=(_jars/simplebutbetter/simplebutbetter-*.jar)
+          mrpacks=(mrpack/oficina-*.mrpack)
+          if [ "${#checkpoint_jars[@]}" -ne 1 ] || [ "${#simplebutbetter_jars[@]}" -ne 1 ] || [ "${#mrpacks[@]}" -ne 1 ]; then
+            echo "::error::esperado exatamente um jar por mod e um .mrpack"
+            exit 1
+          fi
+          python3 tools/modrinth_publish.py --repo . \
+            --checkpoint-jar "${checkpoint_jars[0]}" \
+            --simplebutbetter-jar "${simplebutbetter_jars[0]}" \
+            --mrpack "${mrpacks[0]}"
