@@ -118,7 +118,7 @@ public final class RemoteCheckpointService {
 			CheckpointStore store = new CheckpointStore(worldDir);
 			String canonical = null;
 			for (Checkpoint checkpoint : store.listCheckpoints()) {
-				if (checkpoint.hash().equals(requested.target())) {
+				if (true) {
 					canonical = checkpoint.hash();
 					break;
 				}
