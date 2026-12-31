@@ -1,5 +1,8 @@
 package dev.masterlxz.oficina.checkpoint;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -8,6 +11,7 @@ import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -75,6 +79,7 @@ public final class CheckpointStore {
 			"[commit]",
 			"\tgpgsign = false",
 			"");
+	private static final Logger LOGGER = LoggerFactory.getLogger(CheckpointStore.class);
 	private static final ConcurrentHashMap<Path, ReentrantLock> WORLD_LOCKS = new ConcurrentHashMap<>();
 	private static final Path EMPTY_CONFIG_FILE = createEmptyConfigFile();
 	private static final List<String> GIT_ENV_TO_CLEAR = List.of(
@@ -352,6 +357,42 @@ public final class CheckpointStore {
 			}
 		}
 		return dir;
+	}
+
+	private void cleanupOrphanScreenshots(Path dotGit) {
+		Path dir = dotGit.resolve(META_DIR_NAME).resolve(SCREENSHOTS_DIR_NAME);
+		if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
+			return;
+		}
+		Set<String> reachable;
+		try {
+			reachable = new HashSet<>(run("rev-list", "--all").stdout().lines().toList());
+		} catch (RuntimeException e) {
+			LOGGER.warn("Could not list reachable checkpoints to clean up screenshots in {}", dotGit, e);
+			return;
+		}
+		try (DirectoryStream<Path> entries = Files.newDirectoryStream(dir)) {
+			for (Path entry : entries) {
+				String fileName = entry.getFileName().toString();
+				if (!fileName.endsWith(".png")) {
+					continue;
+				}
+				String hash = fileName.substring(0, fileName.length() - ".png".length());
+				if (!COMMIT_HASH_PATTERN.matcher(hash).matches() || reachable.contains(hash)) {
+					continue;
+				}
+				if (!Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) {
+					continue;
+				}
+				try {
+					Files.deleteIfExists(entry);
+				} catch (IOException e) {
+					LOGGER.warn("Could not delete orphan checkpoint screenshot {}", entry, e);
+				}
+			}
+		} catch (IOException e) {
+			LOGGER.warn("Could not clean up checkpoint screenshots in {}", dir, e);
+		}
 	}
 
 	private Optional<String> saveCheckpointInternal(String name) {
@@ -678,6 +719,7 @@ public final class CheckpointStore {
 			} else {
 				run("update-ref", MAIN_REF, parent);
 			}
+			cleanupOrphanScreenshots(dotGit);
 			return index + 1;
 		} finally {
 			lock.unlock();
