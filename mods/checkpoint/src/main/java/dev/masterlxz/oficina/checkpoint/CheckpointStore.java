@@ -1052,7 +1052,7 @@ public final class CheckpointStore {
 				|| cleanName.equalsIgnoreCase(Timeline.MAIN_NAME)) {
 			throw new IllegalArgumentException("The timeline name \"" + Timeline.MAIN_NAME + "\" is reserved.");
 		}
-		if (TIMELINE_ID_PATTERN.matcher(timelineNameKey(cleanName)).matches()) {
+		if (TIMELINE_ID_PATTERN.matcher(cleanName).matches()) {
 			throw new IllegalArgumentException("The timeline name cannot look like a timeline id.");
 		}
 		return cleanName;
