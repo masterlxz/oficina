@@ -31,7 +31,64 @@ class PendingRestoreTest {
 		PendingRestore.write(file, HASH);
 		assertTrue(Files.isRegularFile(file));
 		assertFalse(Files.exists(file.resolveSibling(file.getFileName() + ".tmp")));
-		assertEquals(Optional.of(new PendingRestore(HASH)), PendingRestore.read(file));
+		assertEquals(Optional.of(PendingRestore.restore(HASH)), PendingRestore.read(file));
+	}
+
+	@Test
+	void versionTwoRestoreAndSwitchRoundTripWithExactFormat() throws Exception {
+		Path file = PendingRestore.path(root);
+
+		PendingRestore.write(file, PendingRestore.restore(HASH));
+		assertEquals("version=2\naction=restore\nhash=" + HASH + "\n",
+				Files.readString(file, java.nio.charset.StandardCharsets.UTF_8));
+		assertEquals(Optional.of(PendingRestore.restore(HASH)), PendingRestore.read(file));
+		assertFalse(Files.exists(file.resolveSibling(file.getFileName() + ".tmp")));
+
+		PendingRestore.write(file, PendingRestore.switchTimeline("t12"));
+		assertEquals("version=2\naction=switch\ntimeline=t12\n",
+				Files.readString(file, java.nio.charset.StandardCharsets.UTF_8));
+		assertEquals(Optional.of(PendingRestore.switchTimeline("t12")), PendingRestore.read(file));
+		assertFalse(Files.exists(file.resolveSibling(file.getFileName() + ".tmp")));
+	}
+
+	@Test
+	void readAcceptsLegacyVersionOneAndBothVersionTwoActions() throws Exception {
+		Path file = PendingRestore.path(root);
+		Files.createDirectories(file.getParent());
+
+		Files.writeString(file, "version=1\nhash=" + HASH + "\n");
+		assertEquals(Optional.of(PendingRestore.restore(HASH)), PendingRestore.read(file));
+
+		Files.writeString(file, "version=2\naction=restore\nhash=" + HASH + "\n");
+		assertEquals(Optional.of(PendingRestore.restore(HASH)), PendingRestore.read(file));
+
+		Files.writeString(file, "version=2\naction=switch\ntimeline=t1\n");
+		assertEquals(Optional.of(PendingRestore.switchTimeline("t1")), PendingRestore.read(file));
+	}
+
+	@Test
+	void writeRejectsInvalidSwitchTimelineIds() throws Exception {
+		Path file = PendingRestore.path(root);
+		List<String> invalid = java.util.Arrays.asList(
+				null,
+				"",
+				"main",
+				"Main",
+				"t",
+				"t0",
+				"t01",
+				"T1",
+				"t-1",
+				"t1\n",
+				" t1",
+				"t1234567890",
+				"../t1");
+		for (String id : invalid) {
+			assertThrows(IllegalArgumentException.class,
+					() -> PendingRestore.write(file, PendingRestore.switchTimeline(id)),
+					"deveria recusar: " + id);
+			assertFalse(Files.exists(file), "não deveria criar arquivo para timeline inválida: " + id);
+		}
 	}
 
 	@Test
@@ -68,7 +125,17 @@ class PendingRestoreTest {
 				"version=2\nhash=" + HASH + "\n",
 				"version=1\nhash=abc\n",
 				"version=1\nhash=" + HASH + "\nextra=1\n",
-				"version=1\nhash=" + HASH.toUpperCase() + "\n");
+				"version=1\nhash=" + HASH.toUpperCase() + "\n",
+				"version=2\naction=restore\nhash=" + HASH.toUpperCase() + "\n",
+				"version=2\naction=restore\ntimeline=t1\n",
+				"version=2\naction=switch\nhash=" + HASH + "\n",
+				"version=2\naction=switch\ntimeline=main\n",
+				"version=2\naction=switch\ntimeline=../t1\n",
+				"version=2\naction=delete\ntimeline=t1\n",
+				"version=2\naction=restore\nhash=" + HASH + "\nextra=1\n",
+				"version=2\naction=restore\nhash=" + HASH,
+				"version=3\naction=restore\nhash=" + HASH + "\n",
+				"version=2\naction=switch\ntimeline=t1\n\nextra\n");
 		for (String content : invalidFiles) {
 			Files.createDirectories(file.getParent());
 			Files.writeString(file, content);
@@ -163,8 +230,10 @@ class PendingRestoreTest {
 		String otherHash = "f".repeat(40);
 
 		PendingRestore.write(file, otherHash);
+		assertEquals(Optional.of(PendingRestore.restore(otherHash)), PendingRestore.read(file));
 
-		assertEquals(Optional.of(new PendingRestore(otherHash)), PendingRestore.read(file));
+		PendingRestore.write(file, PendingRestore.switchTimeline("t3"));
+		assertEquals(Optional.of(PendingRestore.switchTimeline("t3")), PendingRestore.read(file));
 		assertFalse(Files.exists(file.resolveSibling(file.getFileName() + ".tmp")));
 	}
 

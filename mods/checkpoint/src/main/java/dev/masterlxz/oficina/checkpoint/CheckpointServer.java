@@ -40,6 +40,7 @@ public final class CheckpointServer {
 		try {
 			response = RemoteCheckpointService.handleRequest(payload.data(), true, allowed,
 					server.getWorldPath(LevelResource.ROOT),
+					PendingRestore.path(server.getServerDirectory()),
 					() -> server.saveEverything(false, true, true));
 		} catch (Throwable t) {
 			CheckpointMod.LOGGER.error("Remote checkpoint request failed", t);
@@ -81,9 +82,9 @@ public final class CheckpointServer {
 		Path pendingFile = PendingRestore.path(server.getServerDirectory());
 		Path worldDir = server.getWorldPath(LevelResource.ROOT);
 		try {
-			Optional<RestoreResult> result = applyPending(dedicated, worldDir, pendingFile);
+			Optional<PendingRestoreApplier.Applied> result = applyPending(dedicated, worldDir, pendingFile);
 			if (result.isPresent()) {
-				RestoreResult restored = result.get();
+				RestoreResult restored = result.get().result();
 				if (restored.alreadyAtTarget()) {
 					CheckpointMod.LOGGER.info("Pending restore: world is at checkpoint \"{}\"",
 							restored.target().message());
@@ -107,7 +108,7 @@ public final class CheckpointServer {
 		return PendingRestore.read(pendingFile);
 	}
 
-	static Optional<RestoreResult> applyPending(boolean dedicatedServer, Path worldDir, Path pendingFile) throws IOException {
+	static Optional<PendingRestoreApplier.Applied> applyPending(boolean dedicatedServer, Path worldDir, Path pendingFile) throws IOException {
 		if (!dedicatedServer) {
 			return Optional.empty();
 		}

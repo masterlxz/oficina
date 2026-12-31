@@ -16,13 +16,15 @@ import java.util.Optional;
 public final class RemoteCheckpointService {
 	public static final String NEED_CHEATS = "You need cheats to use Checkpoints.";
 	public static final String TOO_LARGE = "The checkpoint list is too large to show here.";
+	public static final String CHECKPOINT_NOT_FOUND = "Could not find that checkpoint.";
+	public static final String TIMELINE_NOT_FOUND = "Could not find that timeline.";
 	private static final Logger LOGGER = LoggerFactory.getLogger(RemoteCheckpointService.class);
 
 	private RemoteCheckpointService() {
 	}
 
 	public static byte[] handleRequest(byte[] requestData, boolean dedicated, boolean allowed, Path worldDir,
-			Runnable saveWorld) {
+			Path pendingFile, Runnable saveWorld) {
 		if (!dedicated) {
 			return null;
 		}
@@ -38,6 +40,7 @@ public final class RemoteCheckpointService {
 		return switch (request.kind()) {
 			case LIST -> handleList(request.argument(), worldDir);
 			case SAVE -> handleSave(request.argument(), worldDir, saveWorld);
+			case GO_BACK, SWITCH -> genericError();
 		};
 	}
 

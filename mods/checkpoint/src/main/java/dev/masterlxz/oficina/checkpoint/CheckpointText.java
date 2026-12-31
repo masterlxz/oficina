@@ -203,6 +203,22 @@ public final class CheckpointText {
 		return prompt;
 	}
 
+	public static String restoreConfirmRemote(String checkpointName, boolean olderCheckpoint) {
+		return "";
+	}
+
+	public static String switchConfirmRemote(String timelineName, boolean mainHasCommits, boolean sameTop) {
+		return "";
+	}
+
+	public static String restoreScheduled(String checkpointName) {
+		return "";
+	}
+
+	public static String switchScheduled(String timelineName) {
+		return "";
+	}
+
 	public static String restoreResult(String checkpointName, RestoreResult restored) {
 		String shownName = truncate(checkpointName == null ? "" : checkpointName, 60);
 		if (restored.alreadyAtTarget()) {

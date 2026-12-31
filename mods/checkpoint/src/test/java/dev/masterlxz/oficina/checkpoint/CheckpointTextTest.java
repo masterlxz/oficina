@@ -244,4 +244,50 @@ class CheckpointTextTest {
 		assertEquals("keep \uD83D\uDE00", CheckpointText.cleanDisplay("keep \uD83D\uDE00"));
 		assertEquals("", CheckpointText.cleanDisplay(null));
 	}
+
+	@Test
+	void remoteConfirmationsAndScheduledResultsUseServerRestartWording() {
+		String longName = "A".repeat(60);
+		String shown = "A".repeat(49) + "…";
+
+		assertEquals("Go back to checkpoint \"Before the house\"? The server will apply it when it restarts. "
+						+ "Unsaved changes will be discarded.",
+				CheckpointText.restoreConfirmRemote("Before the house", false));
+		assertEquals("Go back to checkpoint \"Before the house\"? The server will apply it when it restarts. "
+						+ "Unsaved changes will be discarded. "
+						+ "The current Main timeline will be kept as a side timeline.",
+				CheckpointText.restoreConfirmRemote("Before the house", true));
+		assertEquals("Switch to \"Timeline 1\"? The server will apply it when it restarts. "
+						+ "The current Main top will be kept as a new side timeline. "
+						+ "Unsaved changes will be discarded.",
+				CheckpointText.switchConfirmRemote("Timeline 1", true, false));
+		assertEquals("Switch to \"Timeline 1\"? The server will apply it when it restarts. "
+						+ "It is already at the current Main top, so no side timeline will be kept. "
+						+ "Unsaved changes will be discarded.",
+				CheckpointText.switchConfirmRemote("Timeline 1", true, true));
+		assertEquals("Switch to \"Timeline 1\"? The server will apply it when it restarts. "
+						+ "The Main timeline is empty, so nothing is kept as a side timeline. "
+						+ "Unsaved changes will be discarded.",
+				CheckpointText.switchConfirmRemote("Timeline 1", false, false));
+		assertEquals("Going back to \"Before the house\" scheduled. Restart the server to apply it.",
+				CheckpointText.restoreScheduled("Before the house"));
+		assertEquals("Switch to \"Timeline 1\" scheduled. Restart the server to apply it.",
+				CheckpointText.switchScheduled("Timeline 1"));
+		assertEquals("Going back to \"" + shown + "\" scheduled. Restart the server to apply it.",
+				CheckpointText.restoreScheduled(longName));
+		assertEquals("Switch to \"" + shown + "\" scheduled. Restart the server to apply it.",
+				CheckpointText.switchScheduled(longName));
+		assertEquals("Going back to \"\" scheduled. Restart the server to apply it.",
+				CheckpointText.restoreScheduled(null));
+		assertEquals("Switch to \"\" scheduled. Restart the server to apply it.",
+				CheckpointText.switchScheduled(null));
+		assertTrue(CheckpointText.restoreConfirmRemote(longName, false)
+				.startsWith("Go back to checkpoint \"" + shown + "\"? "));
+		assertTrue(CheckpointText.restoreConfirmRemote(null, true)
+				.startsWith("Go back to checkpoint \"\"? "));
+		assertTrue(CheckpointText.switchConfirmRemote(longName, false, true)
+				.startsWith("Switch to \"" + shown + "\"? "));
+		assertTrue(CheckpointText.switchConfirmRemote(null, false, false)
+				.startsWith("Switch to \"\"? "));
+	}
 }

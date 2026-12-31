@@ -56,17 +56,67 @@ class CheckpointServerTest {
 
 		Optional<PendingRestore> pending = CheckpointServer.readPending(true, pendingFile);
 		assertTrue(pending.isPresent());
-		assertEquals(baseHash, pending.get().hash());
+		assertEquals(PendingRestore.restore(baseHash), pending.get());
 
-		Optional<RestoreResult> result = CheckpointServer.applyPending(true, worldDir, pendingFile);
-		assertTrue(result.isPresent());
-		assertEquals("Base", result.get().target().message());
-		assertFalse(result.get().alreadyAtTarget());
-		assertEquals(Optional.of("Timeline 1"), result.get().savedTimelineName());
+		Optional<PendingRestoreApplier.Applied> applied = CheckpointServer.applyPending(true, worldDir, pendingFile);
+		assertTrue(applied.isPresent());
+		assertEquals(PendingRestore.Action.RESTORE, applied.get().pending().action());
+		RestoreResult result = applied.get().result();
+		assertEquals("Base", result.target().message());
+		assertFalse(result.alreadyAtTarget());
+		assertEquals(Optional.of("Timeline 1"), result.savedTimelineName());
 		assertFalse(Files.exists(pendingFile));
 		assertEquals("world", read(worldDir.resolve("level.dat")));
 		assertEquals(List.of("Base"),
 				store.listCheckpoints().stream().map(Checkpoint::message).toList());
+		assertEquals(List.of("Main", "Timeline 1"),
+				store.listTimelines().stream().map(Timeline::name).toList());
+	}
+
+	@Test
+	void dedicatedServerReadsAndAppliesPendingSwitch() throws Exception {
+		CheckpointStore store = new CheckpointStore(worldDir);
+		store.saveCheckpoint("Base").orElseThrow();
+		write(worldDir.resolve("level.dat"), "later");
+		store.saveCheckpoint("Later").orElseThrow();
+		store.restoreCheckpoint("Base");
+		write(worldDir.resolve("level.dat"), "unsaved change");
+		PendingRestore.write(pendingFile, PendingRestore.switchTimeline("t1"));
+
+		Optional<PendingRestore> pending = CheckpointServer.readPending(true, pendingFile);
+		assertTrue(pending.isPresent());
+		assertEquals(PendingRestore.switchTimeline("t1"), pending.get());
+
+		Optional<PendingRestoreApplier.Applied> applied = CheckpointServer.applyPending(true, worldDir, pendingFile);
+		assertTrue(applied.isPresent());
+		assertEquals(PendingRestore.Action.SWITCH, applied.get().pending().action());
+		RestoreResult result = applied.get().result();
+		assertEquals("Later", result.target().message());
+		assertFalse(result.alreadyAtTarget());
+		assertEquals(Optional.of("Timeline 2"), result.savedTimelineName());
+		assertFalse(Files.exists(pendingFile));
+		assertEquals("later", read(worldDir.resolve("level.dat")));
+		assertEquals(List.of("Later"),
+				store.listCheckpoints().stream().map(Checkpoint::message).toList());
+		assertEquals(List.of("Main", "Timeline 2"),
+				store.listTimelines().stream().map(Timeline::name).toList());
+	}
+
+	@Test
+	void nonDedicatedServerNeverReadsOrAppliesPendingSwitch() throws Exception {
+		CheckpointStore store = new CheckpointStore(worldDir);
+		store.saveCheckpoint("Base").orElseThrow();
+		write(worldDir.resolve("level.dat"), "later");
+		store.saveCheckpoint("Later").orElseThrow();
+		store.restoreCheckpoint("Base");
+		write(worldDir.resolve("level.dat"), "unsaved change");
+		PendingRestore.write(pendingFile, PendingRestore.switchTimeline("t1"));
+
+		assertEquals(Optional.empty(), CheckpointServer.readPending(false, pendingFile));
+		assertEquals(Optional.empty(), CheckpointServer.applyPending(false, worldDir, pendingFile));
+
+		assertTrue(Files.exists(pendingFile));
+		assertEquals("unsaved change", read(worldDir.resolve("level.dat")));
 		assertEquals(List.of("Main", "Timeline 1"),
 				store.listTimelines().stream().map(Timeline::name).toList());
 	}

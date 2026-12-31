@@ -14,19 +14,61 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-/** Pending restore saved outside the world so the next server start reads the restored files. */
-public record PendingRestore(String hash) {
-	private static final String HEADER = "version=1";
+/** Pending checkpoint action saved outside the world so the next server stop applies it. */
+public record PendingRestore(Action action, String target) {
+	public enum Action {
+		RESTORE("restore"),
+		SWITCH("switch");
+
+		private final String fileValue;
+
+		Action(String fileValue) {
+			this.fileValue = fileValue;
+		}
+
+		public String fileValue() {
+			return fileValue;
+		}
+
+		static Action fromFileValue(String value) {
+			for (Action action : values()) {
+				if (action.fileValue.equals(value)) {
+					return action;
+				}
+			}
+			throw new IllegalArgumentException("Invalid pending restore file.");
+		}
+	}
+
+	private static final String HEADER_V1 = "version=1";
+	private static final String HEADER_V2 = "version=2";
 	private static final String HASH_PREFIX = "hash=";
+	private static final String ACTION_PREFIX = "action=";
+	private static final String TIMELINE_PREFIX = "timeline=";
 	private static final Pattern HASH_PATTERN = Pattern.compile("[0-9a-f]{40}");
 	private static final String FILE_NAME = "pending-restore.txt";
 	private static final String TEMP_SUFFIX = ".tmp";
 	private static final int MAX_FILE_BYTES = 256;
 
 	public PendingRestore {
-		if (hash == null || !HASH_PATTERN.matcher(hash).matches()) {
-			throw new IllegalArgumentException("Invalid checkpoint hash for pending restore.");
+		if (action == null) {
+			throw new IllegalArgumentException("Invalid pending restore action.");
 		}
+		if (action == Action.RESTORE) {
+			if (target == null || !HASH_PATTERN.matcher(target).matches()) {
+				throw new IllegalArgumentException("Invalid checkpoint hash for pending restore.");
+			}
+		} else if (!CheckpointStore.isValidTimelineId(target)) {
+			throw new IllegalArgumentException("Invalid timeline id for pending switch.");
+		}
+	}
+
+	public static PendingRestore restore(String hash) {
+		return new PendingRestore(Action.RESTORE, hash);
+	}
+
+	public static PendingRestore switchTimeline(String timelineId) {
+		return new PendingRestore(Action.SWITCH, timelineId);
 	}
 
 	public static Path path(Path serverDirectory) {
@@ -34,7 +76,16 @@ public record PendingRestore(String hash) {
 	}
 
 	public static void write(Path file, String hash) throws IOException {
-		PendingRestore pending = new PendingRestore(hash);
+		write(file, restore(hash));
+	}
+
+	public static void write(Path file, PendingRestore pending) throws IOException {
+		if (pending == null) {
+			throw new IllegalArgumentException("Missing pending restore.");
+		}
+		if (pending.action() != Action.RESTORE) {
+			throw new IllegalStateException("Switch pending is not implemented yet.");
+		}
 		Path parent = file.getParent();
 		if (parent != null) {
 			Files.createDirectories(parent);
@@ -46,7 +97,7 @@ public record PendingRestore(String hash) {
 		if (isUnsafeExisting(temp)) {
 			throw new IllegalArgumentException("The pending restore temp file is not a normal file.");
 		}
-		String content = HEADER + "\n" + HASH_PREFIX + pending.hash() + "\n";
+		String content = serialize(pending);
 		try {
 			Files.writeString(temp, content, StandardCharsets.UTF_8,
 					StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE,
@@ -63,6 +114,14 @@ public record PendingRestore(String hash) {
 				// keep the original write/move failure
 			}
 		}
+	}
+
+	private static String serialize(PendingRestore pending) {
+		if (pending.action() == Action.RESTORE) {
+			return HEADER_V1 + "\n" + HASH_PREFIX + pending.target() + "\n";
+		}
+		return HEADER_V2 + "\n" + ACTION_PREFIX + pending.action().fileValue() + "\n"
+				+ TIMELINE_PREFIX + pending.target() + "\n";
 	}
 
 	private static boolean isUnsafeExisting(Path path) {
@@ -91,10 +150,10 @@ public record PendingRestore(String hash) {
 		}
 		String content = new String(bytes, StandardCharsets.UTF_8);
 		String[] lines = content.split("\n", -1);
-		if (lines.length != 3 || !lines[2].isEmpty() || !HEADER.equals(lines[0]) || !lines[1].startsWith(HASH_PREFIX)) {
+		if (lines.length != 3 || !lines[2].isEmpty() || !HEADER_V1.equals(lines[0]) || !lines[1].startsWith(HASH_PREFIX)) {
 			throw new IllegalArgumentException("Invalid pending restore file.");
 		}
-		return Optional.of(new PendingRestore(lines[1].substring(HASH_PREFIX.length())));
+		return Optional.of(restore(lines[1].substring(HASH_PREFIX.length())));
 	}
 
 	public static void delete(Path file) throws IOException {

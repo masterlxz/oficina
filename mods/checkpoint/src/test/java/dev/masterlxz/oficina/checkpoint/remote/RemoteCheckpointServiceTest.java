@@ -3,6 +3,8 @@ package dev.masterlxz.oficina.checkpoint.remote;
 import dev.masterlxz.oficina.checkpoint.Checkpoint;
 import dev.masterlxz.oficina.checkpoint.CheckpointStore;
 import dev.masterlxz.oficina.checkpoint.CheckpointText;
+import dev.masterlxz.oficina.checkpoint.PendingRestore;
+import dev.masterlxz.oficina.checkpoint.PendingRestoreApplier;
 import dev.masterlxz.oficina.checkpoint.Timeline;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -26,10 +29,12 @@ class RemoteCheckpointServiceTest {
 	@TempDir
 	Path root;
 	Path worldDir;
+	Path pendingFile;
 
 	@BeforeEach
 	void setUp() throws Exception {
 		worldDir = Files.createDirectories(root.resolve("world"));
+		pendingFile = PendingRestore.path(root.resolve("server"));
 		write(worldDir.resolve("level.dat"), "base");
 	}
 
@@ -75,14 +80,14 @@ class RemoteCheckpointServiceTest {
 		AtomicInteger saves = new AtomicInteger();
 		RemoteProtocol.Response list = RemoteProtocol.decodeResponse(RemoteCheckpointService.handleRequest(
 				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.LIST, "main"),
-				true, false, worldDir, saves::incrementAndGet));
+				true, false, worldDir, pendingFile, saves::incrementAndGet));
 		assertFalse(list.ok());
 		assertEquals(RemoteCheckpointService.NEED_CHEATS, list.error());
 		assertEquals(0, saves.get());
 
 		RemoteProtocol.Response save = RemoteProtocol.decodeResponse(RemoteCheckpointService.handleRequest(
 				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE, "Before"),
-				true, false, worldDir, saves::incrementAndGet));
+				true, false, worldDir, pendingFile, saves::incrementAndGet));
 		assertFalse(save.ok());
 		assertEquals(RemoteCheckpointService.NEED_CHEATS, save.error());
 		assertEquals(0, saves.get());
@@ -90,16 +95,54 @@ class RemoteCheckpointServiceTest {
 	}
 
 	@Test
+	void nonOpGoBackAndSwitchAreDeniedWithoutSideEffects() throws Exception {
+		createSideTimeline(worldDir);
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String baseHash = store.listCheckpoints().get(0).hash();
+		write(worldDir.resolve("level.dat"), "unsaved");
+
+		RemoteProtocol.Response goBack = RemoteProtocol.decodeResponse(RemoteCheckpointService.handleRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.GO_BACK, baseHash),
+				true, false, worldDir, pendingFile, () -> {}));
+		RemoteProtocol.Response switchTimeline = RemoteProtocol.decodeResponse(
+				RemoteCheckpointService.handleRequest(
+						RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SWITCH, "t1"),
+						true, false, worldDir, pendingFile, () -> {}));
+
+		assertFalse(goBack.ok());
+		assertEquals(RemoteCheckpointService.NEED_CHEATS, goBack.error());
+		assertFalse(switchTimeline.ok());
+		assertEquals(RemoteCheckpointService.NEED_CHEATS, switchTimeline.error());
+		assertFalse(Files.exists(pendingFile));
+		assertEquals("unsaved", read(worldDir.resolve("level.dat")));
+		assertEquals(List.of("Main", "Timeline 1"),
+				store.listTimelines().stream().map(Timeline::name).toList());
+	}
+
+	@Test
 	void integratedServerRequestIsIgnoredWithoutTouchingWorld() {
 		AtomicInteger saves = new AtomicInteger();
 		assertNull(RemoteCheckpointService.handleRequest(
 				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE, "Before"),
-				false, true, worldDir, saves::incrementAndGet));
+				false, true, worldDir, pendingFile, saves::incrementAndGet));
 		assertEquals(0, saves.get());
 		assertFalse(Files.exists(worldDir.resolve(".git")));
 		assertNull(RemoteCheckpointService.handleRequest(
 				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.LIST, "main"),
-				false, true, worldDir, saves::incrementAndGet));
+				false, true, worldDir, pendingFile, saves::incrementAndGet));
+	}
+
+	@Test
+	void integratedServerIgnoresGoBackAndSwitch() throws Exception {
+		createSideTimeline(worldDir);
+		String baseHash = new CheckpointStore(worldDir).listCheckpoints().get(0).hash();
+		assertNull(RemoteCheckpointService.handleRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.GO_BACK, baseHash),
+				false, true, worldDir, pendingFile, () -> {}));
+		assertNull(RemoteCheckpointService.handleRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SWITCH, "t1"),
+				false, true, worldDir, pendingFile, () -> {}));
+		assertFalse(Files.exists(pendingFile));
 	}
 
 	@Test
@@ -107,7 +150,7 @@ class RemoteCheckpointServiceTest {
 		AtomicInteger saves = new AtomicInteger();
 		RemoteProtocol.Response saved = RemoteProtocol.decodeResponse(RemoteCheckpointService.handleRequest(
 				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE, "Before the house"),
-				true, true, worldDir, () -> {
+				true, true, worldDir, pendingFile, () -> {
 					saves.incrementAndGet();
 					write(worldDir.resolve("level.dat"), "saved by server");
 				}));
@@ -126,10 +169,183 @@ class RemoteCheckpointServiceTest {
 
 		RemoteProtocol.Response unchanged = RemoteProtocol.decodeResponse(RemoteCheckpointService.handleRequest(
 				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE, "Again"),
-				true, true, worldDir, () -> {}));
+				true, true, worldDir, pendingFile, () -> {}));
 		assertTrue(unchanged.ok());
 		assertNull(unchanged.saveHash());
 		assertEquals(1, store.listCheckpoints().size());
+	}
+
+	@Test
+	void opGoBackSchedulesPendingRestoreWithoutTouchingWorld() throws Exception {
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String baseHash = store.saveCheckpoint("Base").orElseThrow();
+		write(worldDir.resolve("level.dat"), "later");
+		String laterHash = store.saveCheckpoint("Later").orElseThrow();
+		write(worldDir.resolve("level.dat"), "unsaved");
+
+		RemoteProtocol.Response response = RemoteProtocol.decodeResponse(RemoteCheckpointService.handleRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.GO_BACK, baseHash),
+				true, true, worldDir, pendingFile, () -> {}));
+
+		assertTrue(response.ok());
+		assertNull(response.error());
+		assertEquals(RemoteProtocol.Kind.GO_BACK, response.kind());
+		assertEquals(Optional.of(PendingRestore.restore(baseHash)), PendingRestore.read(pendingFile));
+		assertEquals("unsaved", read(worldDir.resolve("level.dat")));
+		assertEquals(List.of(laterHash, baseHash),
+				store.listCheckpoints().stream().map(Checkpoint::hash).toList());
+		assertEquals(List.of("Main"),
+				store.listTimelines().stream().map(Timeline::name).toList());
+	}
+
+	@Test
+	void opGoBackRejectsInvalidOrNonMainHashesWithoutWritingPending() throws Exception {
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String baseHash = store.saveCheckpoint("Base").orElseThrow();
+		write(worldDir.resolve("level.dat"), "later");
+		String laterHash = store.saveCheckpoint("Later").orElseThrow();
+		store.restoreCheckpoint("Base");
+		String hexName = "c".repeat(40);
+		write(worldDir.resolve("level.dat"), "named");
+		store.saveCheckpoint(hexName).orElseThrow();
+		assertTrue(store.listCheckpoints().stream().anyMatch(checkpoint -> checkpoint.hash().equals(baseHash)));
+
+		List<String> rejected = List.of(
+				"",
+				"abc",
+				baseHash.toUpperCase(),
+				baseHash + "0",
+				"g" + "0".repeat(39),
+				"deadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+				laterHash,
+				hexName);
+		for (String argument : rejected) {
+			RemoteProtocol.Response response = RemoteProtocol.decodeResponse(
+					RemoteCheckpointService.handleRequest(
+							RemoteProtocol.encodeRequest(RemoteProtocol.Kind.GO_BACK, argument),
+							true, true, worldDir, pendingFile, () -> {}));
+			assertFalse(response.ok(), argument);
+			assertEquals(RemoteCheckpointService.CHECKPOINT_NOT_FOUND, response.error(), argument);
+			assertFalse(Files.exists(pendingFile), argument);
+		}
+	}
+
+	@Test
+	void opSwitchSchedulesPendingSwitchForSideTimelineWithoutTouchingWorld() throws Exception {
+		createSideTimeline(worldDir);
+		CheckpointStore store = new CheckpointStore(worldDir);
+		write(worldDir.resolve("level.dat"), "unsaved");
+
+		RemoteProtocol.Response response = RemoteProtocol.decodeResponse(RemoteCheckpointService.handleRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SWITCH, "t1"),
+				true, true, worldDir, pendingFile, () -> {}));
+
+		assertTrue(response.ok());
+		assertNull(response.error());
+		assertEquals(RemoteProtocol.Kind.SWITCH, response.kind());
+		assertEquals(Optional.of(PendingRestore.switchTimeline("t1")), PendingRestore.read(pendingFile));
+		assertEquals("unsaved", read(worldDir.resolve("level.dat")));
+		assertEquals(List.of("Base"), store.listCheckpoints().stream().map(Checkpoint::message).toList());
+		assertEquals(List.of("Main", "Timeline 1"),
+				store.listTimelines().stream().map(Timeline::name).toList());
+	}
+
+	@Test
+	void opSwitchRejectsInvalidOrUnknownTimelinesWithoutWritingPending() throws Exception {
+		createSideTimeline(worldDir);
+		List<String> rejected = List.of(
+				"",
+				"main",
+				"Main",
+				"t0",
+				"t01",
+				"t2",
+				"t99",
+				"Timeline 1",
+				"t1\n",
+				" t1",
+				"../t1",
+				"t1234567890");
+		for (String argument : rejected) {
+			RemoteProtocol.Response response = RemoteProtocol.decodeResponse(
+					RemoteCheckpointService.handleRequest(
+							RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SWITCH, argument),
+							true, true, worldDir, pendingFile, () -> {}));
+			assertFalse(response.ok(), argument);
+			assertEquals(RemoteCheckpointService.TIMELINE_NOT_FOUND, response.error(), argument);
+			assertFalse(Files.exists(pendingFile), argument);
+		}
+	}
+
+	@Test
+	void scheduleGoBackThenSwitchKeepsLastScheduledAction() throws Exception {
+		createSideTimeline(worldDir);
+		String baseHash = new CheckpointStore(worldDir).listCheckpoints().get(0).hash();
+
+		RemoteProtocol.Response first = RemoteProtocol.decodeResponse(
+				RemoteCheckpointService.handleRequest(
+						RemoteProtocol.encodeRequest(RemoteProtocol.Kind.GO_BACK, baseHash),
+						true, true, worldDir, pendingFile, () -> {}));
+		assertTrue(first.ok());
+		assertEquals(Optional.of(PendingRestore.restore(baseHash)), PendingRestore.read(pendingFile));
+
+		RemoteProtocol.Response second = RemoteProtocol.decodeResponse(
+				RemoteCheckpointService.handleRequest(
+						RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SWITCH, "t1"),
+						true, true, worldDir, pendingFile, () -> {}));
+		assertTrue(second.ok());
+		assertEquals(Optional.of(PendingRestore.switchTimeline("t1")), PendingRestore.read(pendingFile));
+
+		RemoteProtocol.Response third = RemoteProtocol.decodeResponse(
+				RemoteCheckpointService.handleRequest(
+						RemoteProtocol.encodeRequest(RemoteProtocol.Kind.GO_BACK, baseHash),
+						true, true, worldDir, pendingFile, () -> {}));
+		assertTrue(third.ok());
+		assertEquals(Optional.of(PendingRestore.restore(baseHash)), PendingRestore.read(pendingFile));
+	}
+
+	@Test
+	void scheduledSwitchAppliesAtServerStop() throws Exception {
+		createSideTimeline(worldDir);
+		write(worldDir.resolve("level.dat"), "unsaved");
+		RemoteProtocol.Response response = RemoteProtocol.decodeResponse(RemoteCheckpointService.handleRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SWITCH, "t1"),
+				true, true, worldDir, pendingFile, () -> {}));
+		assertTrue(response.ok());
+
+		Optional<PendingRestoreApplier.Applied> applied = PendingRestoreApplier.apply(worldDir, pendingFile);
+
+		assertTrue(applied.isPresent());
+		assertEquals(PendingRestore.Action.SWITCH, applied.get().pending().action());
+		assertEquals("Later", applied.get().result().target().message());
+		assertEquals(Optional.of("Timeline 2"), applied.get().result().savedTimelineName());
+		assertEquals("later", read(worldDir.resolve("level.dat")));
+		assertFalse(Files.exists(pendingFile));
+	}
+
+	@Test
+	void storeFailureOnScheduledActionsBecomesGenericError() throws Exception {
+		Path brokenWorld = Files.createDirectories(root.resolve("broken-world"));
+		Files.writeString(brokenWorld.resolve(".git"), "not a directory", StandardCharsets.UTF_8);
+		Path brokenPending = PendingRestore.path(root.resolve("broken-server"));
+
+		RemoteProtocol.Response goBack = RemoteProtocol.decodeResponse(
+				RemoteCheckpointService.handleRequest(
+						RemoteProtocol.encodeRequest(RemoteProtocol.Kind.GO_BACK, "0".repeat(40)),
+						true, true, brokenWorld, brokenPending, () -> {}));
+		assertFalse(goBack.ok());
+		assertEquals(CheckpointText.error(null), goBack.error());
+		assertFalse(goBack.error().contains(brokenWorld.toString()));
+		assertFalse(Files.exists(brokenPending));
+
+		RemoteProtocol.Response switchTimeline = RemoteProtocol.decodeResponse(
+				RemoteCheckpointService.handleRequest(
+						RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SWITCH, "t1"),
+						true, true, brokenWorld, brokenPending, () -> {}));
+		assertFalse(switchTimeline.ok());
+		assertEquals(CheckpointText.error(null), switchTimeline.error());
+		assertFalse(switchTimeline.error().contains(brokenWorld.toString()));
+		assertFalse(Files.exists(brokenPending));
 	}
 
 	@Test
@@ -146,7 +362,7 @@ class RemoteCheckpointServiceTest {
 			AtomicInteger saves = new AtomicInteger();
 			RemoteProtocol.Response response = RemoteProtocol.decodeResponse(RemoteCheckpointService.handleRequest(
 					RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE, bad),
-					true, true, worldDir, saves::incrementAndGet));
+					true, true, worldDir, pendingFile, saves::incrementAndGet));
 			assertFalse(response.ok(), bad);
 			assertEquals(expected, response.error(), bad);
 			assertEquals(0, saves.get(), bad);
@@ -156,8 +372,8 @@ class RemoteCheckpointServiceTest {
 
 	@Test
 	void malformedRequestIsIgnoredAndStoreFailureBecomesErrorResponse() throws Exception {
-		assertNull(RemoteCheckpointService.handleRequest(new byte[] {1, 2, 3}, true, true, worldDir, () -> {}));
-		assertNull(RemoteCheckpointService.handleRequest(new byte[0], true, true, worldDir, () -> {}));
+		assertNull(RemoteCheckpointService.handleRequest(new byte[] {1, 2, 3}, true, true, worldDir, pendingFile, () -> {}));
+		assertNull(RemoteCheckpointService.handleRequest(new byte[0], true, true, worldDir, pendingFile, () -> {}));
 
 		Files.writeString(worldDir.resolve(".git"), "not a directory", StandardCharsets.UTF_8);
 		RemoteProtocol.Response broken = requestList(worldDir, "main", () -> {});
@@ -170,11 +386,25 @@ class RemoteCheckpointServiceTest {
 		RemoteProtocol.Response brokenSave = RemoteProtocol.decodeResponse(
 				RemoteCheckpointService.handleRequest(
 						RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE, "Before"),
-						true, true, worldDir, saves::incrementAndGet));
+						true, true, worldDir, pendingFile, saves::incrementAndGet));
 		assertFalse(brokenSave.ok());
 		assertEquals(CheckpointText.error(null), brokenSave.error());
 		assertFalse(brokenSave.error().contains(worldDir.toString()));
 		assertEquals(1, saves.get());
+	}
+
+	@Test
+	void malformedActionRequestsAreIgnored() {
+		List<byte[]> malformed = List.of(
+				new byte[] {1, 3},
+				new byte[] {1, 3, 0, 0, 0, 1, 't'},
+				new byte[] {1, 4, 0, 0, 0, 2, 't', '1', 'x'},
+				new byte[] {1, 9, 0, 0, 0, 0},
+				new byte[] {2, 3, 0, 0, 0, 0});
+		for (byte[] data : malformed) {
+			assertNull(RemoteCheckpointService.handleRequest(data, true, true, worldDir, pendingFile, () -> {}));
+			assertFalse(Files.exists(pendingFile));
+		}
 	}
 
 	@Test
@@ -192,12 +422,20 @@ class RemoteCheckpointServiceTest {
 		assertEquals(RemoteCheckpointService.TOO_LARGE, error.error());
 	}
 
-	private static RemoteProtocol.Response requestList(Path worldDir, String timeline, Runnable saveWorld) {
+	private RemoteProtocol.Response requestList(Path worldDir, String timeline, Runnable saveWorld) {
 		byte[] response = RemoteCheckpointService.handleRequest(
 				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.LIST, timeline),
-				true, true, worldDir, saveWorld);
+				true, true, worldDir, pendingFile, saveWorld);
 		assertNotNull(response);
 		return RemoteProtocol.decodeResponse(response);
+	}
+
+	private static void createSideTimeline(Path worldDir) {
+		CheckpointStore store = new CheckpointStore(worldDir);
+		store.saveCheckpoint("Base").orElseThrow();
+		write(worldDir.resolve("level.dat"), "later");
+		store.saveCheckpoint("Later").orElseThrow();
+		store.restoreCheckpoint("Base");
 	}
 
 	private static void write(Path path, String content) {

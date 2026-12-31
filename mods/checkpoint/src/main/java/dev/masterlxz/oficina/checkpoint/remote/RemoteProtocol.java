@@ -23,7 +23,9 @@ public final class RemoteProtocol {
 
 	public enum Kind {
 		LIST((byte) 1),
-		SAVE((byte) 2);
+		SAVE((byte) 2),
+		GO_BACK((byte) 3),
+		SWITCH((byte) 4);
 
 		private final byte id;
 
@@ -61,6 +63,10 @@ public final class RemoteProtocol {
 
 		public static Response save(String saveHash) {
 			return new Response(true, null, Kind.SAVE, List.of(), List.of(), null, saveHash);
+		}
+
+		public static Response scheduled(Kind kind) {
+			return Response.error("not implemented");
 		}
 	}
 
