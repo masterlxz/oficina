@@ -143,7 +143,7 @@ def build_mrpack(
             hash_format = _require(download, "hash-format", f"{rel_meta} [download]")
             expected_hash = _require(download, "hash", f"{rel_meta} [download]")
             version_id = _require(modrinth, "version", f"{rel_meta} [update.modrinth]")
-            if hash_format not in {"sha1", "sha256", "sha512"}:
+            if hash_format not in {"sha512"}:
                 raise MrpackError(f"{rel_meta}: hash-format não suportado para conferir: {hash_format}")
             api_version = fetch_version(version_id)
             candidates = api_version.get("files") if isinstance(api_version, dict) else None
