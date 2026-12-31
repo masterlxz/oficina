@@ -15,11 +15,12 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+import zlib
 from pathlib import Path
 
 API_BASE = "https://api.modrinth.com/v2"
 API_HOST = "api.modrinth.com"
-MAX_API_BYTES = 4 * 1024 * 1024
+MAX_API_BYTES = 4 * 1024 * 1024  # teto da resposta JSON da API; mesmo valor em mrpack.py
 USER_AGENT = "masterlxz-oficina-modrinth-publish/1.0"
 FILE_RE = re.compile(r"^[A-Za-z0-9._+-]+$")
 
@@ -73,9 +74,13 @@ def _decode_json(payload: bytes, where: str):
         raise PublishError(f"resposta inválida do Modrinth em {where}: {exc}") from exc
 
 
-def _multipart(data: dict, filename: str, content: bytes) -> tuple[str, bytes]:
+def _require_upload_filename(filename: str) -> None:
     if not FILE_RE.fullmatch(filename):
         raise PublishError(f"nome de arquivo inválido para upload: {filename!r}")
+
+
+def _multipart(data: dict, filename: str, content: bytes) -> tuple[str, bytes]:
+    _require_upload_filename(filename)
     parts: list[bytes] = []
     boundary = ""
     json_bytes = json.dumps(data, ensure_ascii=False).encode("utf-8")
@@ -107,9 +112,13 @@ class ModrinthApi:
             raise PublishError("token do Modrinth ausente (secret MODRINTH_TOKEN)")
         self.token = token
         self.base_url = base_url.rstrip("/")
+        if not _is_api_url(self.base_url + "/"):
+            raise PublishError(f"base_url do Modrinth inválida: {base_url!r}")
         self._transport = request or self._urllib_request
 
     def _urllib_request(self, method: str, url: str, headers: dict, body: bytes | None):
+        if not _is_api_url(url):
+            raise PublishError(f"URL fora da API do Modrinth: {url!r}")
         try:
             request = urllib.request.Request(url, data=body, headers=headers, method=method)
             with _API_OPENER.open(request, timeout=60) as response:
@@ -295,7 +304,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             with zipfile.ZipFile(mrpack_path) as archive:
                 manifest = json.loads(archive.read("modrinth.index.json").decode("utf-8"))
-        except (zipfile.BadZipFile, KeyError, ValueError, OSError) as exc:
+        except (zipfile.BadZipFile, KeyError, ValueError, OSError, zlib.error, RuntimeError, NotImplementedError) as exc:
             raise PublishError(f".mrpack inválido {mrpack_path}: {exc}") from exc
         if not isinstance(manifest, dict):
             raise PublishError(f".mrpack inválido {mrpack_path}: manifest não é objeto")
@@ -305,6 +314,9 @@ def main(argv: list[str] | None = None) -> int:
         mc = dependencies.get("minecraft") if isinstance(dependencies, dict) else None
         if not all(isinstance(value, str) and value for value in (pack_name, pack_version, mc)):
             raise PublishError(".mrpack sem name/versionId/dependencies.minecraft")
+        for _key, _version, _mc_version, _display, filename, _content in artifacts:
+            _require_upload_filename(filename)
+        _require_upload_filename(mrpack_path.name)
         results = []
         for key, version, mc_version, display, filename, content in artifacts:
             result = publish_artifact(
