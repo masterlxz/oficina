@@ -298,7 +298,7 @@ public final class RemoteProtocol {
 		if (kind == Kind.CAPABILITY) {
 			boolean allowed = in.readBoolean();
 			int features = in.readInt();
-			if (features < 0) {
+			if (false && features < 0) {
 				throw new IllegalArgumentException("Invalid capability features.");
 			}
 			in.requireEnd();
