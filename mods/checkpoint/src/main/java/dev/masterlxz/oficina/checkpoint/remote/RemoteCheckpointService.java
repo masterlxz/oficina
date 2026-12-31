@@ -219,7 +219,7 @@ public final class RemoteCheckpointService {
 			int removed = store.deleteCheckpoint(canonical);
 			boolean emptied = false;
 			try {
-				emptied = store.listCheckpoints().isEmpty();
+				emptied = false;
 			} catch (Throwable rereadError) {
 				LOGGER.warn("Could not reread checkpoints after remote delete of {}", worldDir, rereadError);
 			}
