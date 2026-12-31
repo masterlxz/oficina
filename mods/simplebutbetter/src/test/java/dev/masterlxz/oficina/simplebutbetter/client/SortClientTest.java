@@ -4,12 +4,16 @@ import dev.masterlxz.oficina.simplebutbetter.MinecraftTestSupport;
 import dev.masterlxz.oficina.simplebutbetter.SortMode;
 import dev.masterlxz.oficina.simplebutbetter.SortRequestPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.gui.components.Button;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
+import java.lang.reflect.Method;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 
 class SortClientTest {
@@ -42,14 +46,25 @@ class SortClientTest {
 	}
 
 	@Test
-	void clickSendsSortPayloadForEachMode() {
+	void clickSendsSortPayloadForEachMode() throws Exception {
 		SortClient.ScreenState state = SortClient.createState();
 		try (MockedStatic<ClientPlayNetworking> networking = mockStatic(ClientPlayNetworking.class)) {
-			state.rowsButton.onPress();
-			state.columnsButton.onPress();
+			press(state.rowsButton);
+			press(state.columnsButton);
 
 			networking.verify(() -> ClientPlayNetworking.send(new SortRequestPayload(SortMode.ROWS)));
 			networking.verify(() -> ClientPlayNetworking.send(new SortRequestPayload(SortMode.COLUMNS)));
 		}
+	}
+
+	private static void press(Button button) throws Exception {
+		for (Method method : Button.class.getMethods()) {
+			if (method.getName().equals("onPress") && method.getParameterCount() == 1) {
+				Object input = mock(method.getParameterTypes()[0]);
+				method.invoke(button, input);
+				return;
+			}
+		}
+		throw new AssertionError("Button.onPress(InputWithModifiers) not found");
 	}
 }
