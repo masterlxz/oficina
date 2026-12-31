@@ -396,7 +396,7 @@ public final class CheckpointStore {
 							reachableFailed = true;
 						}
 					}
-					if (reachableFailed || reachable.contains(hash)) {
+					if (reachable.contains(hash)) {
 						continue;
 					}
 				}
