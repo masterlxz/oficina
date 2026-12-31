@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-31 (Sessão 27, Modrinth: .mrpack e publicação)
+> Última atualização: 2026-12-31 (Sessão 28, UI in-game: paleta “oficina à noite” e painéis)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -80,7 +80,10 @@ Sessão 26 saiu o site oficial no Pages (`tools/site.py` + `site/`, gerado no CI
 (`tools/mrpack.py`), a publicação idempotente no Modrinth (`tools/modrinth_publish.py`; job
 `publish` no `Pack` atrás de `MODRINTH_ENABLED=true` + environment `modrinth` com
 `MODRINTH_TOKEN`) e os links do Modrinth no site; os projetos ainda precisam ser criados
-manualmente (P-20).**
+manualmente (P-20). Na Sessão 28 (PR #382) as telas do `checkpoint` e os controles do
+`simplebutbetter` ganharam a paleta “oficina à noite” de `site/style.css` (validada por teste
+contra o CSS) e painéis/moldura sobre os widgets atuais, sem mudar layout, textos, fluxo nem
+hit-test; a conferência visual no Prism fica em P-21.**
 
 ## O que é
 

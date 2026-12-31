@@ -43,6 +43,12 @@ public final class WaitingScreen extends Screen {
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics) {
+		int panelWidth = Math.min(320, width - 16);
+		int panelY = height / 2 - 22;
+		if (panelWidth > 0 && panelY >= 0) {
+			CheckpointChrome.panel(graphics, (width - panelWidth) / 2, panelY, panelWidth, 44,
+					CheckpointColors.BRASS);
+		}
 		super.extractRenderState(graphics);
 		graphics.centeredText(this.font,
 				Component.literal(CheckpointText.fit(this.title.getString(), Math.max(40, width - 20), this.font::width)),

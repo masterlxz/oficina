@@ -129,6 +129,22 @@ public final class CheckpointWorldsScreen extends Screen {
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics) {
+		boolean hasNote = loadError != null || (loaded && !worlds.isEmpty());
+		int noteAccent = loadError != null ? CheckpointColors.RED : CheckpointColors.BRASS;
+		CheckpointChrome.header(graphics, width);
+		if (hasNote) {
+			CheckpointChrome.note(graphics, width, 28, 26, noteAccent);
+		}
+		int contentBottom = 0;
+		if (loaded && loadError == null && !worlds.isEmpty()) {
+			int start = page * PER_PAGE;
+			int end = Math.min(worlds.size(), start + PER_PAGE);
+			int visible = end - start;
+			CheckpointChrome.panel(graphics, width / 2 - 128, ROW_START - 4, 256, visible * ROW_HEIGHT + 4,
+					CheckpointColors.BRASS);
+			contentBottom = ROW_START - 4 + visible * ROW_HEIGHT + 4;
+		}
+		CheckpointChrome.footer(graphics, width, height, contentBottom);
 		super.extractRenderState(graphics);
 		String titleText = worlds.size() > PER_PAGE
 				? "World checkpoints — page " + (page + 1) + " of " + totalPages

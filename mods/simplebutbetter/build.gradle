@@ -47,6 +47,7 @@ java {
 }
 
 test {
+	inputs.file("../../site/style.css")
 	useJUnitPlatform()
 	testLogging {
 		events 'passed', 'failed', 'skipped'
