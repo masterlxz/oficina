@@ -66,7 +66,7 @@ public final class RemoteProtocol {
 		}
 
 		public static Response scheduled(Kind kind) {
-			if (kind != Kind.GO_BACK && kind != Kind.SWITCH) {
+			if (kind == Kind.LIST) {
 				throw new IllegalArgumentException("Not a scheduled action kind.");
 			}
 			return new Response(true, null, kind, List.of(), List.of(), null, null);
