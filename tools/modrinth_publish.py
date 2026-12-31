@@ -71,7 +71,7 @@ _API_OPENER = urllib.request.build_opener(_ApiRedirectHandler())
 def _decode_json(payload: bytes, where: str):
     try:
         return json.loads(payload.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (UnicodeDecodeError,) as exc:
         raise PublishError(f"resposta inválida do Modrinth em {where}: {exc}") from exc
 
 
