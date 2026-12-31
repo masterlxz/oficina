@@ -88,7 +88,7 @@ public final class SortRules {
 			while (remaining > 0) {
 				int count = Math.min(max, remaining);
 				ItemStack out = group.prototype.copy();
-				out.setCount(count);
+				out.setCount(remaining);
 				filled.add(out);
 				remaining -= count;
 			}
