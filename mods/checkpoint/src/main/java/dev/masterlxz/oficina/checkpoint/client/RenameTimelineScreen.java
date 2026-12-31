@@ -19,8 +19,11 @@ public final class RenameTimelineScreen extends Screen {
 	private final Screen listParent;
 	private final Path worldDir;
 	private final boolean worldClosed;
+	private final boolean remote;
+	private final String remoteName;
 	private final String timelineId;
 	private final String timelineName;
+	private int remoteRequestId = -1;
 	private EditBox nameField;
 	private String status;
 	private boolean statusError;
@@ -29,11 +32,23 @@ public final class RenameTimelineScreen extends Screen {
 
 	public RenameTimelineScreen(Screen parent, Screen listParent, Path worldDir, boolean worldClosed,
 			String timelineId, String timelineName) {
+		this(parent, listParent, worldDir, worldClosed, false, null, timelineId, timelineName);
+	}
+
+	public RenameTimelineScreen(Screen parent, Screen listParent, String remoteName,
+			String timelineId, String timelineName) {
+		this(parent, listParent, null, false, true, remoteName, timelineId, timelineName);
+	}
+
+	private RenameTimelineScreen(Screen parent, Screen listParent, Path worldDir, boolean worldClosed,
+			boolean remote, String remoteName, String timelineId, String timelineName) {
 		super(Component.literal("Rename timeline"));
 		this.parent = parent;
 		this.listParent = listParent;
 		this.worldDir = worldDir;
 		this.worldClosed = worldClosed;
+		this.remote = remote;
+		this.remoteName = remoteName;
 		this.timelineId = timelineId;
 		this.timelineName = timelineName;
 	}
@@ -53,6 +68,15 @@ public final class RenameTimelineScreen extends Screen {
 		if (!busy) {
 			this.minecraft.setScreenAndShow(parent);
 		}
+	}
+
+	@Override
+	public void removed() {
+		if (remoteRequestId >= 0) {
+			RemoteCheckpointClient.cancel(remoteRequestId);
+			remoteRequestId = -1;
+		}
+		super.removed();
 	}
 
 	@Override
@@ -96,6 +120,10 @@ public final class RenameTimelineScreen extends Screen {
 		statusError = false;
 		rebuildWidgets();
 		Minecraft client = this.minecraft;
+		if (remote) {
+			submitRemote(client, name);
+			return;
+		}
 		try {
 			Thread.ofVirtual().start(() -> {
 				String error = null;
@@ -133,6 +161,31 @@ public final class RenameTimelineScreen extends Screen {
 			statusError = true;
 			rebuildWidgets();
 		}
+	}
+
+	private void submitRemote(Minecraft client, String name) {
+		remoteRequestId = RemoteCheckpointClient.rename(timelineId, name, (response, error) -> {
+			if (client.gui.screen() != this) {
+				return;
+			}
+			remoteRequestId = -1;
+			String resultError = null;
+			if (error != null) {
+				resultError = error;
+			} else if (response == null || !response.ok()) {
+				resultError = response == null || response.error() == null
+						? "unknown error" : response.error();
+			}
+			if (resultError == null) {
+				client.setScreenAndShow(new CheckpointTimelineScreen(
+						listParent, remoteName, CheckpointText.renameResult(name), false, timelineId));
+			} else {
+				busy = false;
+				status = "Could not rename the timeline: " + resultError;
+				statusError = true;
+				rebuildWidgets();
+			}
+		});
 	}
 
 	@Override

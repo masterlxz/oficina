@@ -12,6 +12,10 @@ agendados, Rename e Delete remotos ficam para 4b-2/4b-3. Decisão registrada aba
 ação em `pending-restore.txt` v2 (`action=restore`/`action=switch`) e aplica no `SERVER_STOPPED`
 (pendente v1 continua aceito); Rename/Delete remotos, miniaturas/screenshot remotos e esconder
 o botão de não-op ficam para 4b-3. Decisão abaixo.
+**Nota (Sessão 21):** a Fatia 4b-3 implementou Rename e Delete remotos: o servidor renomeia a
+timeline lateral (metadado) e exclui commits da Main (refs) na hora, sem pendente/restart;
+miniaturas/screenshot remotos e esconder o botão de não-op ficam para a próxima fatia. Decisão
+abaixo.
 
 ## Contexto
 
@@ -161,6 +165,37 @@ e não tem como rodar no servidor.
   de agendamento some ao recarregar/fechar a tela, e o pendente some quando o servidor para e
   aplica (ou o admin corrige/remove o arquivo).
 
+## Decisão (Etapa 2 / Fatia 4b-3, este PR)
+
+- **Rename e Delete remotos executam na hora, sem pendente/restart:** a tela remota (**Checkpoints**
+  no menu de pausa, só op/cheats) ganha **Delete commits** na Main com checkpoint selecionado
+  (mesma cascata e confirmação do local: apaga o selecionado e os mais novos, avisando quando a
+  Main esvazia) e **Rename** nas laterais (mesma tela de rename do local, validando o nome no
+  cliente e no servidor; sucesso volta à lista na aba renomeada). Rename só grava o metadado de
+  nomes e Delete só move refs, então os dois rodam com o mundo aberto, como no singleplayer
+  (`CheckpointStore` serializa por mundo com lock); nenhum toca arquivos de mundo em disco.
+- **Protocolo (mesmo `VERSION = 1`):** `Kind.RENAME` (id 5) leva duas strings no corpo (id `tN`
+  da lateral + nome novo) e resposta de sucesso com o mesmo kind e sem payload; `Kind.DELETE`
+  (id 6) leva o hash do checkpoint (40/64 hex) e resposta com `int deletedCount` (≥ 1) + `bool
+  emptied`. Os kinds 1–4 ficam byte a byte iguais; cliente novo × servidor antigo ignora o
+  pedido e estoura o timeout de 30 s (como LIST/GO_BACK), e cliente antigo fala com servidor
+  novo. RENAME e DELETE usam o timeout de 30 s do LIST; durante a espera a tela fica ocupada
+  sem cancelar (Rename tem o timeout; Delete tem o timeout).
+- **Servidor (`RemoteCheckpointService`):** toda requisição continua exigindo
+  `COMMANDS_GAMEMASTER`; não-op recebe `You need cheats to use Checkpoints.` antes de qualquer
+  efeito; integrado/LAN é ignorado; pedido malformado é ignorado. RENAME valida o alvo pelo id
+  canônico de uma lateral existente (`TIMELINE_NOT_FOUND` para Main, id desconhecido ou string
+  fora da forma), valida o nome com `CheckpointStore.validateTimelineName` e recusa nome já
+  usado por outra timeline (mesma mensagem fixa do store, limpa e truncada em 180 code points,
+  trocando `§` por `section sign`, como o SAVE); o alvo é sempre o id canônico lido do store,
+  nunca o nome cru do cliente. DELETE valida o hash contra os checkpoints reais da Main
+  (`CHECKPOINT_NOT_FOUND` para hash desconhecido, de lateral, maiúsculo ou fora da forma),
+  chama `deleteCheckpoint` e relê a lista para reportar `emptied` (falha na releitura loga e
+  mantém `emptied=false`, como no local). Falha de store/servidor loga só no servidor com stack
+  e devolve `unknown error` (sem vazar caminho).
+- **Fora da Fatia 4b-3:** miniaturas/screenshot remotos e esconder o botão de não-op (ficam para
+  a próxima fatia).
+
 ## Alternativas descartadas
 
 - **Switch remoto como restore pelo topo da lateral:** descartado; não consome a lateral
@@ -194,10 +229,12 @@ e não tem como rodar no servidor.
 - Pending de restore fica fora do mundo e não é copiado pelo commit; um erro persistente mantém
   o arquivo e a tentativa se repete a cada parada graciosa até alguém corrigir/remover. Se o
   servidor for morto sem parada graciosa, é preciso outra parada (mais um Restart) para aplicar.
-- A tela remota cobre listar/Save (4b-1) e Go back/Switch agendados (4b-2); no servidor
-  dedicado, mudar o mundo exige um stop/restart gracioso, e o último pedido de op antes do stop
-  vence o pendente. Rename/Delete remotos e miniaturas/screenshot remotos ainda não existem; a
-  tela inicial continua listando só mundos locais.
+- A tela remota cobre listar/Save (4b-1), Go back/Switch agendados (4b-2) e Rename/Delete
+  imediatos (4b-3); no servidor dedicado, mudar o mundo exige um stop/restart gracioso, e o
+  último pedido de op antes do stop vence o pendente. Miniaturas/screenshot remotos e esconder
+  o botão de não-op ainda não existem; a tela inicial continua listando só mundos locais. Um
+  Rename/Delete remoto entre o agendamento e o stop pode mudar a lateral preservada/criada ou o
+  alvo do Go back/Switch decididos no stop (como um SAVE).
 - O pendente só é aplicado numa parada graciosa (`SERVER_STOPPED`): crash/kill não aplica e deixa
   o arquivo armado para a próxima parada graciosa (o start avisa no log). Um `SAVE` feito entre
   o agendamento e o stop muda a Main e, com isso, a lateral preservada/criada e o
@@ -249,3 +286,12 @@ e não tem como rodar no servidor.
   aceitas como limite: `clearRequested` é `volatile boolean` (não `AtomicBoolean`), exceção do
   callback de evicção vira erro do novo pedido sem log próprio, e a fila/`tick` não têm teste
   extraído.
+- Fatia 4b-3: nada do fluxo Rename/Delete remotos no Crafty/Prism real (canal Fabric, botões,
+  confirmação/resultado, rename aplicado e lista atualizada; P-10); a tela (incluindo
+  `RenameTimelineScreen` em modo remoto) e a fiação Fabric só têm compilação/CI e leitura;
+  protocolo/serviço/registry têm JUnit. Não medidos: resposta perdida/timeout depois de o
+  servidor renomear/excluir (o cliente fica em erro/timeout e a lista antiga pode ficar até
+  recarregar), Rename concorrente entre dois ops (a checagem de duplicado do serviço é fora do
+  lock do store; o store revalida e devolve erro genérico se houver corrida), Delete remoto
+  com o servidor salvando/outro op agendando no mesmo instante, e Repo SHA-256 (o decode aceita
+  40/64 hex pelo hash canônico da lista).

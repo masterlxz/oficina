@@ -43,8 +43,8 @@ public final class RemoteCheckpointService {
 			case SAVE -> handleSave(request.argument(), worldDir, saveWorld);
 			case GO_BACK -> handleGoBack(request.argument(), worldDir, pendingFile);
 			case SWITCH -> handleSwitch(request.argument(), worldDir, pendingFile);
-			case RENAME -> RemoteProtocol.encodeResponse(RemoteProtocol.Response.error("not implemented"));
-			case DELETE -> RemoteProtocol.encodeResponse(RemoteProtocol.Response.error("not implemented"));
+			case RENAME -> handleRename(request.argument(), request.secondArgument(), worldDir);
+			case DELETE -> handleDelete(request.argument(), worldDir);
 		};
 	}
 
@@ -92,10 +92,7 @@ public final class RemoteCheckpointService {
 		try {
 			name = CheckpointStore.validateName(rawName);
 		} catch (IllegalArgumentException e) {
-			String message = e.getMessage() == null ? CheckpointText.error(null)
-					: e.getMessage().replace("\u00a7", "section sign");
-			return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(
-					CheckpointText.cleanDisplay(CheckpointText.truncate(message, 180))));
+			return validationError(e);
 		}
 		try {
 			if (saveWorld != null) {
@@ -161,6 +158,77 @@ public final class RemoteCheckpointService {
 			LOGGER.warn("Remote checkpoint switch failed for {}", worldDir, t);
 			return genericError();
 		}
+	}
+
+	private static byte[] handleRename(String timelineId, String rawName, Path worldDir) {
+		String requested = timelineId == null ? "" : timelineId;
+		try {
+			CheckpointStore store = new CheckpointStore(worldDir);
+			List<Timeline> timelines = store.listTimelines();
+			String canonical = null;
+			for (Timeline timeline : timelines) {
+				if (!timeline.current() && timeline.id().equals(requested)) {
+					canonical = timeline.id();
+					break;
+				}
+			}
+			if (canonical == null) {
+				return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(TIMELINE_NOT_FOUND));
+			}
+			String cleanName;
+			try {
+				cleanName = CheckpointStore.validateTimelineName(rawName);
+			} catch (IllegalArgumentException e) {
+				return validationError(e);
+			}
+			String normalized = cleanName.toLowerCase(java.util.Locale.ROOT);
+			for (Timeline timeline : timelines) {
+				if (!timeline.id().equals(canonical)
+						&& timeline.name().toLowerCase(java.util.Locale.ROOT).equals(normalized)) {
+					return validationError(new IllegalArgumentException(
+							"There is already a timeline named \"" + timeline.name() + "\"."));
+				}
+			}
+			store.renameTimeline(canonical, cleanName);
+			return RemoteProtocol.encodeResponse(RemoteProtocol.Response.renamed());
+		} catch (Throwable t) {
+			LOGGER.warn("Remote checkpoint rename failed for {}", worldDir, t);
+			return genericError();
+		}
+	}
+
+	private static byte[] handleDelete(String rawHash, Path worldDir) {
+		try {
+			CheckpointStore store = new CheckpointStore(worldDir);
+			String canonical = null;
+			for (Checkpoint checkpoint : store.listCheckpoints()) {
+				if (checkpoint.hash().equals(rawHash)) {
+					canonical = checkpoint.hash();
+					break;
+				}
+			}
+			if (canonical == null) {
+				return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(CHECKPOINT_NOT_FOUND));
+			}
+			int removed = store.deleteCheckpoint(canonical);
+			boolean emptied = false;
+			try {
+				emptied = store.listCheckpoints().isEmpty();
+			} catch (Throwable rereadError) {
+				LOGGER.warn("Could not reread checkpoints after remote delete of {}", worldDir, rereadError);
+			}
+			return RemoteProtocol.encodeResponse(RemoteProtocol.Response.deleted(removed, emptied));
+		} catch (Throwable t) {
+			LOGGER.warn("Remote checkpoint delete failed for {}", worldDir, t);
+			return genericError();
+		}
+	}
+
+	private static byte[] validationError(IllegalArgumentException e) {
+		String message = e.getMessage() == null ? CheckpointText.error(null)
+				: e.getMessage().replace("\u00a7", "section sign");
+		return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(
+				CheckpointText.cleanDisplay(CheckpointText.truncate(message, 180))));
 	}
 
 	private static byte[] genericError() {

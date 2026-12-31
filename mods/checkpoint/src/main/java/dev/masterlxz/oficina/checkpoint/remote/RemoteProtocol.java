@@ -82,7 +82,10 @@ public final class RemoteProtocol {
 		}
 
 		public static Response deleted(int count, boolean emptied) {
-			return new Response(true, null, Kind.DELETE, List.of(), List.of(), null, null, 0, false);
+			if (count < 1) {
+				throw new IllegalArgumentException("Invalid delete count.");
+			}
+			return new Response(true, null, Kind.DELETE, List.of(), List.of(), null, null, count, emptied);
 		}
 	}
 
@@ -96,25 +99,34 @@ public final class RemoteProtocol {
 	}
 
 	public static byte[] encodeRequest(Kind kind, String argument) {
+		return encodeRequest(kind, argument, null);
+	}
+
+	public static byte[] encodeRequest(Kind kind, String argument, String secondArgument) {
 		if (kind == null) {
 			throw new IllegalArgumentException("Missing request kind.");
 		}
 		if (argument == null) {
 			throw new IllegalArgumentException("Missing request argument.");
 		}
+		if (kind == Kind.RENAME && secondArgument == null) {
+			throw new IllegalArgumentException("Missing request argument.");
+		}
+		if (kind != Kind.RENAME && secondArgument != null) {
+			throw new IllegalArgumentException("Unexpected request argument.");
+		}
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
 		out.write(VERSION & 0xFF);
 		out.write(kind.id() & 0xFF);
 		writeString(out, argument, MAX_STRING_BYTES);
+		if (kind == Kind.RENAME) {
+			writeString(out, secondArgument, MAX_STRING_BYTES);
+		}
 		byte[] bytes = out.toByteArray();
 		if (bytes.length > MAX_REQUEST_BYTES) {
 			throw new IllegalArgumentException("Request is too large.");
 		}
 		return bytes;
-	}
-
-	public static byte[] encodeRequest(Kind kind, String argument, String secondArgument) {
-		return encodeRequest(kind, argument);
 	}
 
 	public static Request decodeRequest(byte[] data) {
@@ -131,8 +143,9 @@ public final class RemoteProtocol {
 		}
 		Kind kind = Kind.fromId((byte) in.readByte());
 		String argument = in.readString(MAX_STRING_BYTES);
+		String secondArgument = kind == Kind.RENAME ? in.readString(MAX_STRING_BYTES) : null;
 		in.requireEnd();
-		return new Request(kind, argument);
+		return new Request(kind, argument, secondArgument);
 	}
 
 	public static byte[] encodeResponse(Response response) {
@@ -175,6 +188,9 @@ public final class RemoteProtocol {
 			} else if (response.kind() == Kind.SAVE) {
 				writeString(out, response.saveHash() == null ? "" : response.saveHash(), MAX_STRING_BYTES);
 			} else if (response.kind() == Kind.DELETE) {
+				if (response.deletedCount() < 1) {
+					throw new IllegalArgumentException("Invalid delete count.");
+				}
 				writeInt(out, response.deletedCount());
 				out.write(response.emptied() ? 1 : 0);
 			} else if (response.kind() != Kind.GO_BACK && response.kind() != Kind.SWITCH
@@ -249,6 +265,9 @@ public final class RemoteProtocol {
 		}
 		if (kind == Kind.DELETE) {
 			int deletedCount = in.readInt();
+			if (deletedCount < 1) {
+				throw new IllegalArgumentException("Invalid delete count.");
+			}
 			boolean emptied = in.readBoolean();
 			in.requireEnd();
 			return new Response(true, null, Kind.DELETE, List.of(), List.of(), null, null, deletedCount, emptied);

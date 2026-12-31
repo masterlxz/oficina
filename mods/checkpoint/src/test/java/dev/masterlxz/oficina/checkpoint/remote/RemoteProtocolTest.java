@@ -242,7 +242,7 @@ class RemoteProtocolTest {
 		byte[] badStringLength = new byte[] {1, 0, 0, 0, 8, 1};
 		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.decodeResponse(badStringLength));
 		assertThrows(IllegalArgumentException.class,
-				() -> RemoteProtocol.decodeResponse(new byte[] {1, 1, 5}));
+				() -> RemoteProtocol.decodeResponse(new byte[] {1, 1, 7}));
 		assertThrows(IllegalArgumentException.class,
 				() -> RemoteProtocol.decodeResponse(new byte[] {1, 1, 3, 0}));
 		byte[] tooManyTimelines = new byte[] {1, 1, 1, 0, 0, 0, 0, 0, 0, 4, 1};
