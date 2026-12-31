@@ -33,7 +33,7 @@ public final class SortRules {
 			if (rows < 1) {
 				return null;
 			}
-			return new ContainerScope(rows * 9, 9, rows);
+			return new ContainerScope(27, 9, 3);
 		}
 		if (menu instanceof ShulkerBoxMenu) {
 			return new ContainerScope(27, 9, 3);
