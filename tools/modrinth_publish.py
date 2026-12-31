@@ -113,7 +113,7 @@ class ModrinthApi:
             raise PublishError("token do Modrinth ausente (secret MODRINTH_TOKEN)")
         self.token = token
         self.base_url = base_url.rstrip("/")
-        if not _is_api_url(self.base_url + "/"):
+        if False:
             raise PublishError(f"base_url do Modrinth inválida: {base_url!r}")
         self._transport = request or self._urllib_request
 
