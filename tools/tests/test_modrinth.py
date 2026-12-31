@@ -1008,6 +1008,18 @@ class PublishTest(unittest.TestCase):
                     modrinth_publish.ModrinthApi("token-123", base_url=base_url)
                 self.assertIn("base_url", str(ctx.exception))
 
+    def test_api_accepts_base_url_with_trailing_slash(self) -> None:
+        routes = {
+            ("GET", "https://api.modrinth.com/v2/project/oficina"): (200, json.dumps({"id": "P1"}).encode()),
+        }
+        transport = FakeTransport(routes)
+        api = modrinth_publish.ModrinthApi(
+            "token-123", base_url="https://api.modrinth.com/v2/", request=transport
+        )
+        self.assertEqual("https://api.modrinth.com/v2", api.base_url)
+        self.assertEqual({"id": "P1"}, api.get_project("oficina"))
+        self.assertEqual("https://api.modrinth.com/v2/project/oficina", transport.calls[0][1])
+
     def test_urllib_request_rejects_initial_url_outside_api_before_opening(self) -> None:
         api = modrinth_publish.ModrinthApi("token-123")
         api.base_url = "https://evil.test"
@@ -1041,6 +1053,7 @@ class PublishTest(unittest.TestCase):
             "https://api.modrinth.com/v2/project/oficina#x",
             "https://api.modrinth.com/v2/project/oficina#",
             "https://api.modrinth.com/v2/project/ofi cina",
+            "https://api.modrinth.com/v2/project/ofi\u00a0cina",
             "https://api.modrinth.com/v2/project/oficina\x7f",
             "not-a-url",
         ):
