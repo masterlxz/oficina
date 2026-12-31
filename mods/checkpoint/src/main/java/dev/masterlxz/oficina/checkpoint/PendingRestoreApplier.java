@@ -21,7 +21,7 @@ public final class PendingRestoreApplier {
 		CheckpointStore store = new CheckpointStore(worldDir);
 		RestoreResult result = switch (action.action()) {
 			case RESTORE -> store.restoreCheckpointByHash(action.target());
-			case SWITCH -> store.switchTimeline(action.target());
+			case SWITCH -> store.restoreCheckpointByHash(action.target());
 		};
 		try {
 			PendingRestore.delete(pendingFile);
