@@ -201,7 +201,7 @@ def build_mrpack(
         if not path.is_file():
             continue
         rel = path.relative_to(profile_dir).as_posix()
-        if rel in reserved or any(rel.startswith(kind + "/") and rel.endswith(".pw.toml") for kind in KIND_DIRS):
+        if rel in reserved or rel.endswith(".pw.toml") or path.name in reserved:
             continue
         if path.is_symlink():
             raise MrpackError(f"arquivo local não pode ser symlink: {rel}")
