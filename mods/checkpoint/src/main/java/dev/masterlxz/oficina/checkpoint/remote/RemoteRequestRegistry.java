@@ -71,7 +71,8 @@ public final class RemoteRequestRegistry {
 		long timeout = switch (kind) {
 			case SAVE, SAVE_SCREENSHOT -> saveTimeoutNanos;
 			case CAPABILITY -> CAPABILITY_TIMEOUT_NANOS;
-			case LIST, THUMBNAILS, GO_BACK, SWITCH, RENAME, DELETE -> listTimeoutNanos;
+			case LIST, GO_BACK, SWITCH, RENAME, DELETE -> listTimeoutNanos;
+			case THUMBNAILS -> saveTimeoutNanos;
 		};
 		long deadline = timeout <= 0 || now > Long.MAX_VALUE - timeout ? Long.MAX_VALUE : now + timeout;
 		pending.put(requestId, new Pending(kind, callback, deadline));
