@@ -361,7 +361,7 @@ public final class RemoteProtocol {
 			boolean emptied = in.readBoolean();
 			in.requireEnd();
 			return new Response(true, null, Kind.DELETE, List.of(), List.of(), null, null, deletedCount, emptied,
-					false, 0);
+					false, 0, null, List.of());
 		}
 		if (kind == Kind.CAPABILITY) {
 			boolean allowed = in.readBoolean();
