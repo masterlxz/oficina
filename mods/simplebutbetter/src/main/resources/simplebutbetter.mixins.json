@@ -8,7 +8,8 @@
     "AbstractVillagerAccessor"
   ],
   "client": [
-    "MerchantScreenAccessor"
+    "MerchantScreenAccessor",
+    "ContainerScreenAccessor"
   ],
   "injectors": {
     "defaultRequire": 1
