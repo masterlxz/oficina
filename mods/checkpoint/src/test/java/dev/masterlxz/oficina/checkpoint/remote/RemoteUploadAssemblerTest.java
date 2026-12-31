@@ -69,6 +69,10 @@ class RemoteUploadAssemblerTest {
 		}
 		assertEquals(RemoteUploadAssembler.MAX_PENDING, assembler.pendingCount());
 		assertThrows(IllegalArgumentException.class, () -> assembler.accept(99, 0, 0, new byte[] {1}));
+		assertThrows(IllegalArgumentException.class, () -> assembler.accept(99, 2, 2, new byte[] {1}));
+		assertThrows(IllegalArgumentException.class, () -> assembler.accept(99, -1, 2, new byte[] {1}));
+		assertThrows(IllegalArgumentException.class,
+				() -> assembler.accept(99, 0, 1, new byte[RemoteProtocol.MAX_CHUNK_BYTES + 1]));
 		assertThrows(IllegalArgumentException.class, () -> assembler.accept(99, 0, 2, null));
 		assertEquals(RemoteUploadAssembler.MAX_PENDING, assembler.pendingCount());
 		assertTrue(assembler.accept(99, 0, 2, new byte[] {1}).isEmpty());
