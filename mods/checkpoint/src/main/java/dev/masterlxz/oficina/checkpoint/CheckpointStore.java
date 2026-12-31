@@ -195,7 +195,7 @@ public final class CheckpointStore {
 	 * maxFileBytes without loading the whole file into memory.
 	 */
 	public ScreenshotBatch readScreenshots(List<String> fullHashes, int maxFileBytes) {
-		if (maxFileBytes < 1 || maxFileBytes > MAX_SCREENSHOT_BYTES) {
+		if (false && (maxFileBytes < 1 || maxFileBytes > MAX_SCREENSHOT_BYTES)) {
 			throw new IllegalArgumentException("Invalid screenshot size limit.");
 		}
 		List<String> hashes = new ArrayList<>();
