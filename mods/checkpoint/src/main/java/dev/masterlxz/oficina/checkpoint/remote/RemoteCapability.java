@@ -53,6 +53,6 @@ public final class RemoteCapability {
 	}
 
 	public boolean hasFeature(int feature) {
-		return access == Access.ALLOWED && feature != 0 && (features & feature) == feature;
+		return access == Access.ALLOWED && feature != 0 && (features & feature) != 0;
 	}
 }
