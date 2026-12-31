@@ -8,8 +8,11 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.storage.LevelResource;
@@ -67,14 +70,29 @@ public final class CheckpointClient implements ClientModInitializer {
 					String rawName = client.getCurrentServer().name;
 					String cleanedName = rawName == null ? "" : CheckpointText.cleanDisplay(rawName);
 					String titleName = cleanedName.isBlank() ? "Server" : cleanedName;
-					Button checkpoints = Button.builder(Component.literal("Checkpoints"),
-									button -> client.setScreenAndShow(
-											new CheckpointTimelineScreen(screen, titleName, null, false)))
-							.bounds(4, 4, 90, 20)
-							.build();
-					Screens.getWidgets(screen).add(checkpoints);
+					RemoteCheckpointClient.requestCapability((response, error) -> {
+						if (client.gui.screen() != screen || !RemoteCheckpointClient.capabilityVisible()) {
+							return;
+						}
+						addRemoteCheckpointsButton(client, screen, titleName);
+					});
 				}
 			}
 		});
+	}
+
+	private static void addRemoteCheckpointsButton(Minecraft client, Screen screen, String titleName) {
+		for (AbstractWidget widget : Screens.getWidgets(screen)) {
+			if (widget instanceof Button button
+					&& "Checkpoints".equals(button.getMessage().getString())) {
+				return;
+			}
+		}
+		Button checkpoints = Button.builder(Component.literal("Checkpoints"),
+						button -> client.setScreenAndShow(
+								new CheckpointTimelineScreen(screen, titleName, null, false)))
+				.bounds(4, 4, 90, 20)
+				.build();
+		Screens.getWidgets(screen).add(checkpoints);
 	}
 }

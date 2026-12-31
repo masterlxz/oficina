@@ -1,6 +1,7 @@
 package dev.masterlxz.oficina.checkpoint.client;
 
 import dev.masterlxz.oficina.checkpoint.CheckpointText;
+import dev.masterlxz.oficina.checkpoint.remote.RemoteCapability;
 import dev.masterlxz.oficina.checkpoint.remote.RemoteProtocol;
 import dev.masterlxz.oficina.checkpoint.remote.RemoteRequestPayload;
 import dev.masterlxz.oficina.checkpoint.remote.RemoteRequestRegistry;
@@ -14,6 +15,7 @@ import java.util.function.BiConsumer;
 /** Client side of the remote checkpoint requests (one pending callback per request id). */
 final class RemoteCheckpointClient {
 	private static final RemoteRequestRegistry REGISTRY = new RemoteRequestRegistry();
+	private static final RemoteCapability CAPABILITY = new RemoteCapability();
 	private static final Queue<Runnable> DEFERRED = new ArrayDeque<>();
 	private static volatile boolean clearRequested;
 
@@ -22,6 +24,33 @@ final class RemoteCheckpointClient {
 
 	static boolean isAvailable() {
 		return ClientPlayNetworking.canSend(RemoteRequestPayload.TYPE);
+	}
+
+	static int requestCapability(BiConsumer<RemoteProtocol.Response, String> callback) {
+		return send(RemoteProtocol.Kind.CAPABILITY, "", (response, error) -> {
+			if (error == null && response != null) {
+				if (response.ok()) {
+					if (response.allowed()) {
+						CAPABILITY.allow(response.features());
+					} else {
+						CAPABILITY.deny(response.features());
+					}
+				} else {
+					CAPABILITY.deny(0);
+				}
+			} else {
+				CAPABILITY.legacy();
+			}
+			callback.accept(response, error);
+		});
+	}
+
+	static boolean capabilityVisible() {
+		return CAPABILITY.visible();
+	}
+
+	static boolean hasFeature(int feature) {
+		return CAPABILITY.hasFeature(feature);
 	}
 
 	static int list(String timelineId, BiConsumer<RemoteProtocol.Response, String> callback) {
@@ -126,5 +155,6 @@ final class RemoteCheckpointClient {
 	private static void clear() {
 		DEFERRED.clear();
 		REGISTRY.clear();
+		CAPABILITY.reset();
 	}
 }
