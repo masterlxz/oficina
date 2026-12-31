@@ -380,7 +380,7 @@ public final class CheckpointStore {
 		try (DirectoryStream<Path> entries = Files.newDirectoryStream(dir)) {
 			for (Path entry : entries) {
 				String fileName = entry.getFileName().toString();
-				if (!fileName.endsWith(".png")) {
+				if (fileName.isEmpty()) {
 					continue;
 				}
 				String hash = fileName.substring(0, fileName.length() - ".png".length());
