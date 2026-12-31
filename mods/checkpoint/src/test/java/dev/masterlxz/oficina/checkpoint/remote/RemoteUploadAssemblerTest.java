@@ -40,6 +40,7 @@ class RemoteUploadAssemblerTest {
 	void rejectsMalformedChunksAndClearsPendingUpload() {
 		RemoteUploadAssembler assembler = new RemoteUploadAssembler();
 		assertThrows(IllegalArgumentException.class, () -> assembler.accept(1, 0, 1, null));
+		assertThrows(IllegalArgumentException.class, () -> assembler.accept(1, 0, 1, new byte[0]));
 		assertThrows(IllegalArgumentException.class,
 				() -> assembler.accept(1, 0, 1, new byte[RemoteProtocol.MAX_CHUNK_BYTES + 1]));
 		assertThrows(IllegalArgumentException.class, () -> assembler.accept(1, 0, 0, new byte[] {1}));

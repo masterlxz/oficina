@@ -10,7 +10,10 @@ public final class RemoteScreenshot {
 	}
 
 	public static void validate(byte[] png) {
-		if (png == null || png.length > MAX_BYTES) {
+		if (png == null) {
+			throw new IllegalArgumentException("The checkpoint screenshot is not a valid PNG image.");
+		}
+		if (png.length > MAX_BYTES) {
 			throw new IllegalArgumentException("The checkpoint screenshot is too big.");
 		}
 		CheckpointStore.validatePng(png);

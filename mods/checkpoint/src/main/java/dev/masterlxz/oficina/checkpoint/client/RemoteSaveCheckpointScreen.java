@@ -70,6 +70,11 @@ public final class RemoteSaveCheckpointScreen extends Screen {
 	public void removed() {
 		RemoteCheckpointClient.cancel(remoteRequestId);
 		remoteRequestId = -1;
+		captureGeneration++;
+		if (captureState.pending()) {
+			CheckpointScreenshotCapture.cancel();
+			captureState.clear();
+		}
 		super.removed();
 	}
 
@@ -112,6 +117,10 @@ public final class RemoteSaveCheckpointScreen extends Screen {
 		RemoteCheckpointClient.cancel(remoteRequestId);
 		remoteRequestId = -1;
 		captureGeneration++;
+		if (captureState.pending()) {
+			CheckpointScreenshotCapture.cancel();
+			captureState.clear();
+		}
 		busy = false;
 		this.minecraft.setScreenAndShow(returnScreen);
 	}

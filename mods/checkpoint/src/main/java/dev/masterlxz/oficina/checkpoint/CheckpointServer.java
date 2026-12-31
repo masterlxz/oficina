@@ -79,6 +79,7 @@ public final class CheckpointServer {
 		}
 		boolean allowed = player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
 		if (!allowed) {
+			sendUploadError(player, payload.requestId(), RemoteCheckpointService.NEED_CHEATS);
 			return;
 		}
 		UUID uuid = player.getUUID();
@@ -96,15 +97,7 @@ public final class CheckpointServer {
 			request = complete.get();
 		} catch (RuntimeException e) {
 			CheckpointMod.LOGGER.warn("Malformed checkpoint upload from {}", uuid, e);
-			if (payload.requestId() > 0) {
-				try {
-					CheckpointNetwork.sendResponse(player, payload.requestId(),
-							RemoteProtocol.encodeResponse(
-									RemoteProtocol.Response.error(CheckpointText.error(null))));
-				} catch (Throwable t) {
-					CheckpointMod.LOGGER.warn("Could not send the checkpoint upload error", t);
-				}
-			}
+			sendUploadError(player, payload.requestId(), CheckpointText.error(null));
 			return;
 		}
 		byte[] response;
@@ -124,6 +117,18 @@ public final class CheckpointServer {
 			CheckpointNetwork.sendResponse(player, payload.requestId(), response);
 		} catch (Throwable t) {
 			CheckpointMod.LOGGER.warn("Could not send the checkpoint response", t);
+		}
+	}
+
+	private static void sendUploadError(ServerPlayer player, int requestId, String error) {
+		if (requestId <= 0) {
+			return;
+		}
+		try {
+			CheckpointNetwork.sendResponse(player, requestId,
+					RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(error)));
+		} catch (Throwable t) {
+			CheckpointMod.LOGGER.warn("Could not send the checkpoint upload error", t);
 		}
 	}
 
@@ -149,6 +154,9 @@ public final class CheckpointServer {
 		boolean dedicated = server.isDedicatedServer();
 		if (!dedicated) {
 			return;
+		}
+		synchronized (UPLOADS) {
+			UPLOADS.clear();
 		}
 		Path pendingFile = PendingRestore.path(server.getServerDirectory());
 		Path worldDir = server.getWorldPath(LevelResource.ROOT);

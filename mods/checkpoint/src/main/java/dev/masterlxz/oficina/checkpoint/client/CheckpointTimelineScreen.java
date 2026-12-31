@@ -716,6 +716,10 @@ public final class CheckpointTimelineScreen extends Screen {
 			}
 			thumbnailRequestId = -1;
 			if (error != null || response == null || !response.ok()) {
+				String reason = error != null ? error
+						: response == null ? "unknown error"
+						: response.error() == null ? "unknown error" : response.error();
+				CheckpointMod.LOGGER.warn("Could not load remote checkpoint thumbnails: {}", reason);
 				screenshotsLoaded = true;
 				screenshotLoading = false;
 				return;

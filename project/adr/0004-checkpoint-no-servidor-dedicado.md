@@ -282,8 +282,10 @@ e não tem como rodar no servidor.
   for não nulo**, valida o PNG com `RemoteScreenshot` e grava em
   `.git/checkpoint-meta/screenshots/<hash>.png` (formato fora do commit, como no local). Se o
   screenshot falhar (PNG inválido, dimensão errada, gravação), o checkpoint fica salvo e a
-  resposta traz `screenshotError` com a mensagem existente do store/validação (`The checkpoint
-  screenshot is not a valid PNG image.` / `The checkpoint screenshot is too big.`); outras
+  resposta traz `screenshotError` com uma das mensagens existentes de validação (`The checkpoint
+  screenshot is not a valid PNG image.` para PNG inválido/nulo, `The checkpoint screenshot is
+  too big.` para >256 KiB ou dimensão diferente de 320×180 — a regra de dimensão reusa o texto
+  de tamanho em vez de criar texto novo); outras
   falhas de store/I/O (que podem conter caminho absoluto do servidor) só são logadas no servidor
   e viram `unknown error` na resposta (`screenshotErrorMessage`, allowlist das duas mensagens de
   validação); se o hash for vazio ("Nothing changed"), nenhuma screenshot é validada nem
@@ -291,8 +293,9 @@ e não tem como rodar no servidor.
 - **Mensagem de falha espelha o local:** o cliente mostra `CheckpointText.saveResult` no
   sucesso, `CheckpointText.screenshotFailed` (novo overload de `String`, mesmo texto do local:
   `Checkpoint saved, but the screenshot could not be saved: <erro>.`) para `screenshotError` ou
-  para falha de captura/preparo no cliente (que ainda salva pelo `SAVE` comum se o erro for de
-  captura), e os mesmos textos de erro de `SAVE` (`Could not save the checkpoint: ...`) para
+  para falha de captura/preparo no cliente (qualquer falha que deixe `screenshot` nulo — captura
+  com erro, preparo/recorte/validação que falhou, timeout de 100 ticks ou captura já em curso —
+  ainda salva pelo `SAVE` comum), e os mesmos textos de erro de `SAVE` (`Could not save the checkpoint: ...`) para
   falha do pedido. `Back (the checkpoint is still being saved)` continua cancelando só a espera
   local; o servidor pode terminar o save/upload depois.
 - **Miniaturas na tela remota (`THUMBNAILS=9`):** o pedido leva até 3 hashes 40/64 hex

@@ -57,6 +57,12 @@ class RemoteProtocolTest {
 		assertEquals(maxArgument, atLimit.argument());
 		assertThrows(IllegalArgumentException.class,
 				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE, maxArgument + "A"));
+		byte[] bigSave = new byte[RemoteProtocol.MAX_REQUEST_BYTES + 1];
+		bigSave[0] = 1;
+		bigSave[1] = 2;
+		IllegalArgumentException tooLargeSave = assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(bigSave));
+		assertEquals("Request is too large.", tooLargeSave.getMessage());
 		assertThrows(IllegalArgumentException.class,
 				() -> RemoteProtocol.decodeRequest(new byte[RemoteProtocol.MAX_REQUEST_BYTES + 1]));
 	}

@@ -192,7 +192,7 @@ servidor numa versão antiga sem `CAPABILITY`, o botão aparece em modo legado d
 primeira abertura da sessão (nas seguintes e no resize, na hora) e `You need cheats to use
 Checkpoints.` continua valendo no clique. O op vê as
 timelines/checkpoints do mundo do servidor (abas, `Current`, 3 por página, miniaturas 32×18
-dos checkpoints que têm screenshot) e pode **Save checkpoint**: na Fatia 4b-4b o Save remoto
+dos checkpoints com preview remoto válido, 320×180 ≤ 256 KiB) e pode **Save checkpoint**: na Fatia 4b-4b o Save remoto
 ganhou a caixa **Take screenshot** (marcada por padrão; o cliente captura sem a GUI, recorta
 em 16:9 e envia um preview 320×180 ≤ 256 KiB; o servidor salva o mundo, commita e guarda o PNG
 em `.git/checkpoint-meta/screenshots/<hash>.png`; se o screenshot falhar o checkpoint fica

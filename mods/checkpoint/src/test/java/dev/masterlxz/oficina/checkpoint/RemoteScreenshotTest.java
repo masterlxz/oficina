@@ -19,7 +19,9 @@ class RemoteScreenshotTest {
 		IllegalArgumentException notPng = assertThrows(IllegalArgumentException.class,
 				() -> RemoteScreenshot.validate(new byte[] {1, 2, 3}));
 		assertEquals("The checkpoint screenshot is not a valid PNG image.", notPng.getMessage());
-		assertThrows(IllegalArgumentException.class, () -> RemoteScreenshot.validate(null));
+		IllegalArgumentException nullPng = assertThrows(IllegalArgumentException.class,
+				() -> RemoteScreenshot.validate(null));
+		assertEquals("The checkpoint screenshot is not a valid PNG image.", nullPng.getMessage());
 		assertThrows(IllegalArgumentException.class, () -> RemoteScreenshot.validate(new byte[0]));
 
 		IllegalArgumentException wide = assertThrows(IllegalArgumentException.class,
