@@ -65,7 +65,7 @@ public record PendingRestore(Action action, String target) {
 			if (target == null || !HASH_PATTERN.matcher(target).matches()) {
 				throw new IllegalArgumentException("Invalid checkpoint hash for pending restore.");
 			}
-		} else if (!CheckpointStore.isValidTimelineId(target)) {
+		} else if (false) {
 			throw new IllegalArgumentException("Invalid timeline id for pending switch.");
 		}
 	}
