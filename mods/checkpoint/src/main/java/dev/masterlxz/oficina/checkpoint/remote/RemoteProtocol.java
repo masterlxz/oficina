@@ -28,7 +28,7 @@ public final class RemoteProtocol {
 		SWITCH((byte) 4),
 		RENAME((byte) 5),
 		DELETE((byte) 6),
-		CAPABILITY((byte) 7);
+		CAPABILITY((byte) 8);
 
 		private final byte id;
 
