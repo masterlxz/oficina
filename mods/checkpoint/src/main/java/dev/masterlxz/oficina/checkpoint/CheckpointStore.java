@@ -1160,7 +1160,7 @@ public final class CheckpointStore {
 		Path marker = dotGit.resolve(MARKER_NAME);
 		try {
 			if (!hasOwnMarker(marker, MARKER_CONTENT)
-					&& !hasOwnMarker(dotGit.resolve(LEGACY_MARKER_NAME), LEGACY_MARKER_CONTENT)) {
+					&& !hasOwnMarker(dotGit.resolve(LEGACY_MARKER_NAME), MARKER_CONTENT)) {
 				throw repoNotOurs();
 			}
 			rejectSymlinksUnder(dotGit);
