@@ -174,7 +174,7 @@
   sem JUnit (limite registrado).
 - **Mutações**: 30 PRs rascunho #305–#334 (`mut/22b-m01`..`m30`, base `800ecec`), gerados por
   `/tmp/opencode/oficina-fatia4b4b/gerar_mut.py` (previsão `previsao.txt`), todos fechados por
-  `fechar-mutacoes.sh`; nenhum sobrevivente, todos com 241 testes e queda nos testes previstos
+  `fechar-mutacoes.sh`; nenhum sobrevivente, todos com 244 testes e queda nos testes previstos
   (nomes lidos com `gh run view --log`; `Pack` falhou e `CI Private Files` passou em todos):
   `m01` (encode aceita screenshot vazio) `saveScreenshotAndThumbnailsRequestsRoundTrip`; `m02`
   (encode sem teto de 256 KiB) o mesmo; `m03` (decode sem validação de length do screenshot)
