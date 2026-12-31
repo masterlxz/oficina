@@ -257,6 +257,9 @@ class SortRulesTest {
 		assertEquals(new SortRules.ContainerScope(5, 5, 1), SortRules.containerScope(mock(HopperMenu.class)));
 		assertEquals(new SortRules.ContainerScope(9, 3, 3), SortRules.containerScope(mock(DispenserMenu.class)));
 		assertNull(SortRules.containerScope(mock(MerchantMenu.class)));
+		ChestMenu invalid = mock(ChestMenu.class);
+		when(invalid.getRowCount()).thenReturn(0);
+		assertNull(SortRules.containerScope(invalid));
 	}
 
 	private static List<ItemStack> emptySlots(int count) {

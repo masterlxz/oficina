@@ -30,6 +30,9 @@ public final class SortRules {
 	public static ContainerScope containerScope(AbstractContainerMenu menu) {
 		if (menu instanceof ChestMenu chest) {
 			int rows = chest.getRowCount();
+			if (rows < 1) {
+				return null;
+			}
 			return new ContainerScope(rows * 9, 9, rows);
 		}
 		if (menu instanceof ShulkerBoxMenu) {
@@ -75,14 +78,6 @@ public final class SortRules {
 				groups.add(match);
 			}
 			match.total += stack.getCount();
-		}
-		long needed = 0;
-		for (Group group : groups) {
-			int max = Math.max(1, group.prototype.getMaxStackSize());
-			needed += (group.total + max - 1L) / max;
-		}
-		if (needed > scope.slots()) {
-			return new ArrayList<>(stacks);
 		}
 		groups.sort(Comparator.comparing(group -> itemId(group.prototype)));
 

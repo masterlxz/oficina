@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 
 class SortClientTest {
 	@BeforeAll
@@ -24,13 +25,34 @@ class SortClientTest {
 
 	@Test
 	void buttonPositionsPlaceBothButtonsAboveTopRightOfGui() {
-		int[] positions = SortClient.buttonPositions(10, 30, 176);
+		int[] positions = SortClient.buttonPositions(10, 30, 176, 320);
 
 		assertEquals(144, positions[0]);
 		assertEquals(8, positions[1]);
 		assertEquals(166, positions[2]);
 		assertEquals(8, positions[3]);
 		assertTrue(positions[1] + SortClient.BUTTON_SIZE <= 30);
+	}
+
+	@Test
+	void buttonPositionsFallBackToRightOfGuiWhenNoRoomAbove() {
+		int[] positions = SortClient.buttonPositions(125, 9, 176, 426);
+
+		assertEquals(303, positions[0]);
+		assertEquals(9, positions[1]);
+		assertEquals(325, positions[2]);
+		assertEquals(9, positions[3]);
+		assertTrue(positions[1] >= 0);
+	}
+
+	@Test
+	void buttonPositionsFallBackToTopEdgeWhenNoRoomAboveOrRight() {
+		int[] positions = SortClient.buttonPositions(10, 9, 176, 200);
+
+		assertEquals(144, positions[0]);
+		assertEquals(0, positions[1]);
+		assertEquals(166, positions[2]);
+		assertEquals(0, positions[3]);
 	}
 
 	@Test
@@ -46,14 +68,24 @@ class SortClientTest {
 	}
 
 	@Test
-	void clickSendsSortPayloadForEachMode() throws Exception {
+	void rowsButtonSendsOnlyRows() throws Exception {
 		SortClient.ScreenState state = SortClient.createState();
 		try (MockedStatic<ClientPlayNetworking> networking = mockStatic(ClientPlayNetworking.class)) {
 			press(state.rowsButton);
-			press(state.columnsButton);
 
 			networking.verify(() -> ClientPlayNetworking.send(new SortRequestPayload(SortMode.ROWS)));
+			networking.verify(() -> ClientPlayNetworking.send(new SortRequestPayload(SortMode.COLUMNS)), never());
+		}
+	}
+
+	@Test
+	void columnsButtonSendsOnlyColumns() throws Exception {
+		SortClient.ScreenState state = SortClient.createState();
+		try (MockedStatic<ClientPlayNetworking> networking = mockStatic(ClientPlayNetworking.class)) {
+			press(state.columnsButton);
+
 			networking.verify(() -> ClientPlayNetworking.send(new SortRequestPayload(SortMode.COLUMNS)));
+			networking.verify(() -> ClientPlayNetworking.send(new SortRequestPayload(SortMode.ROWS)), never());
 		}
 	}
 

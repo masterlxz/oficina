@@ -84,16 +84,25 @@ public final class SortClient {
 
 	private static void updatePositions(ScreenState state, AbstractContainerScreen<?> screen) {
 		ContainerScreenAccessor accessor = (ContainerScreenAccessor) screen;
-		int[] positions = buttonPositions(accessor.getLeftPos(), accessor.getTopPos(), accessor.getImageWidth());
+		int[] positions = buttonPositions(
+				accessor.getLeftPos(), accessor.getTopPos(), accessor.getImageWidth(), screen.width);
 		state.rowsButton.setPosition(positions[0], positions[1]);
 		state.columnsButton.setPosition(positions[2], positions[3]);
 	}
 
-	static int[] buttonPositions(int left, int top, int imageWidth) {
-		int rowsX = left + imageWidth - (2 * BUTTON_SIZE + GAP);
-		int columnsX = rowsX + BUTTON_SIZE + GAP;
-		int y = top - BUTTON_SIZE - GAP;
-		return new int[] {rowsX, y, columnsX, y};
+	static int[] buttonPositions(int left, int top, int imageWidth, int screenWidth) {
+		int buttonsWidth = 2 * BUTTON_SIZE + GAP;
+		int aboveY = top - BUTTON_SIZE - GAP;
+		if (aboveY >= 0) {
+			int rowsX = left + imageWidth - buttonsWidth;
+			return new int[] {rowsX, aboveY, rowsX + BUTTON_SIZE + GAP, aboveY};
+		}
+		int rightX = left + imageWidth + GAP;
+		if (rightX + buttonsWidth <= screenWidth) {
+			return new int[] {rightX, top, rightX + BUTTON_SIZE + GAP, top};
+		}
+		int rowsX = left + imageWidth - buttonsWidth;
+		return new int[] {rowsX, 0, rowsX + BUTTON_SIZE + GAP, 0};
 	}
 
 	static void sendSort(SortMode mode) {

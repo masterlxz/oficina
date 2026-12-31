@@ -38,9 +38,12 @@ class ModResourcesTest {
 	@Test
 	void mixinsJsonListsClientAccessors() throws IOException {
 		String json = resource("simplebutbetter.mixins.json");
+		int clientStart = json.indexOf("\"client\"");
+		int clientEnd = json.indexOf(']', clientStart);
+		String clientBlock = json.substring(clientStart, clientEnd);
 
-		assertTrue(json.contains("\"MerchantScreenAccessor\""), json);
-		assertTrue(json.contains("\"ContainerScreenAccessor\""), json);
+		assertTrue(clientBlock.contains("\"MerchantScreenAccessor\""), json);
+		assertTrue(clientBlock.contains("\"ContainerScreenAccessor\""), json);
 	}
 
 	private static Properties gradleProperties() throws IOException {

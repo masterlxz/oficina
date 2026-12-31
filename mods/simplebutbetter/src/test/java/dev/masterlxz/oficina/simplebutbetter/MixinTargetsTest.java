@@ -53,6 +53,7 @@ class MixinTargetsTest {
 			assertFalse(Modifier.isStatic(field.getModifiers()), accessor.value());
 			checked++;
 		}
+		assertEquals(ContainerScreenAccessor.class.getDeclaredMethods().length, checked);
 		assertEquals(3, checked);
 	}
 
