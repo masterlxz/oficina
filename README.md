@@ -188,8 +188,9 @@ Fatia 4b-1 (Etapa 2 do ADR 0004), conectado a um servidor dedicado com o mod (fo
 menu de pausa ganha **Checkpoints** para quem tem cheats/op: o cliente pergunta ao servidor por
 handshake (`CAPABILITY`) e só mostra o botão quando a permissão é confirmada (não-op não vê o
 botão; quem clicar por outro caminho recebe `You need cheats to use Checkpoints.`). Com o
-servidor numa versão antiga sem `CAPABILITY`, o botão aparece em modo legado depois de 5 s
-(`You need cheats to use Checkpoints.` continua valendo no clique). O op vê as
+servidor numa versão antiga sem `CAPABILITY`, o botão aparece em modo legado depois de 5 s na
+primeira abertura da sessão (nas seguintes e no resize, na hora) e `You need cheats to use
+Checkpoints.` continua valendo no clique. O op vê as
 timelines/checkpoints do mundo do servidor (abas, `Current`, 3 por página, sem miniaturas de
 screenshot) e pode **Save checkpoint** (sem screenshot; o servidor salva o mundo e commita). Na Fatia 4b-2 a `Main` com
 checkpoint selecionado ganhou **Go back to this checkpoint** e as laterais **Switch to this
@@ -218,7 +219,8 @@ excluiu; nada é apagado). Cuidado: um **Delete** do alvo de
 um **Go back** já agendado faz a aplicação falhar na parada e deixa o pendente armado até o
 admin remover o arquivo (renomear lateral não afeta Switch). Quem não é op não vê o botão
 **Checkpoints** (handshake `CAPABILITY` negado; com servidor antigo sem `CAPABILITY` o botão
-aparece após 5 s em modo legado e o clique continua recusado); se tentar por outro caminho,
+aparece após 5 s na primeira abertura em modo legado — nas seguintes, na hora — e o clique
+continua recusado); se tentar por outro caminho,
 recebe `You need cheats to use Checkpoints.` no padrão de erro da tela. Miniaturas/screenshot
 remotos ficam para a próxima fatia. A instalação segue exigindo **Fabric 26.4.1 + Fabric
 API**, o jar em `mods/` e `git` no `PATH`.
