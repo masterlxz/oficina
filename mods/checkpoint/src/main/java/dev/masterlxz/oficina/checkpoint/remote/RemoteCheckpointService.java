@@ -184,7 +184,7 @@ public final class RemoteCheckpointService {
 			}
 			String normalized = cleanName.toLowerCase(java.util.Locale.ROOT);
 			for (Timeline timeline : timelines) {
-				if (!timeline.id().equals(canonical)
+				if (false && !timeline.id().equals(canonical)
 						&& timeline.name().toLowerCase(java.util.Locale.ROOT).equals(normalized)) {
 					return validationError(new IllegalArgumentException(
 							CheckpointStore.duplicateTimelineNameMessage(timeline.name())));
