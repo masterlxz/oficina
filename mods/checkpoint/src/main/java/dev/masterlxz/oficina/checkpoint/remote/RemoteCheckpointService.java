@@ -282,7 +282,7 @@ public final class RemoteCheckpointService {
 			String normalized = CheckpointStore.timelineNameKey(cleanName);
 			for (Timeline timeline : timelines) {
 				if (!timeline.id().equals(canonical)
-						&& CheckpointStore.timelineNameKey(timeline.name()).equals(normalized)) {
+						&& timeline.name().equalsIgnoreCase(normalized)) {
 					return validationError(new IllegalArgumentException(
 							CheckpointStore.duplicateTimelineNameMessage(timeline.name())));
 				}
