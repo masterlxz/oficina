@@ -360,7 +360,12 @@ public final class CheckpointStore {
 	}
 
 	private void cleanupOrphanScreenshots(Path dotGit) {
-		Path dir = dotGit.resolve(META_DIR_NAME).resolve(SCREENSHOTS_DIR_NAME);
+		Path dir;
+		try {
+			dir = screenshotsDir(dotGit, false);
+		} catch (IllegalArgumentException e) {
+			return;
+		}
 		if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
 			return;
 		}
@@ -390,7 +395,7 @@ public final class CheckpointStore {
 					LOGGER.warn("Could not delete orphan checkpoint screenshot {}", entry, e);
 				}
 			}
-		} catch (IOException e) {
+		} catch (IOException | RuntimeException e) {
 			LOGGER.warn("Could not clean up checkpoint screenshots in {}", dir, e);
 		}
 	}
