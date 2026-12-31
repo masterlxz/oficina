@@ -58,10 +58,10 @@ abertura; pedidos de mudança são feitos pelo chat e viram edições no reposit
 
 ## Fora de escopo agora
 
-- `.mrpack`, zip de instância Prism, resource packs/texturas nossos, CurseForge, outras versões
-  do Minecraft além de 26.4.1, hospedagem gerenciada/outro loader.
-- Publicar os mods próprios no Modrinth (os jars próprios já saem pelo pack/Pages; o artefato do
-  CI continua disponível para o servidor/instalação manual).
+- zip de instância Prism, resource packs/texturas nossos, CurseForge, outras versões do
+  Minecraft além de 26.4.1, hospedagem gerenciada/outro loader.
+- Publicar recursos de terceiros no Modrinth (o `.mrpack` e os mods próprios são publicados via
+  job `publish` do `Pack`; ver ADR 0010 e README).
 - Auto-restart do servidor e restore/troca ao vivo sem restart (Etapa 2; ADR 0004).
 - Pausa de saves automáticos via mixin, compactação/`git gc` e recuperação automática de
   `.git/index.lock` antigo (decisões em P-07).

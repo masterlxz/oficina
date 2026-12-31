@@ -22,6 +22,24 @@ um mantém a própria licença.
 - Decisões: [`project/adr/`](project/adr/)
 - Pendências: [`project/PENDING.md`](project/PENDING.md)
 
+## Modrinth
+
+O modpack e os dois mods próprios têm páginas no Modrinth (slugs em `project/modrinth.toml`:
+`oficina`, `oficina-checkpoint` e `simplebutbetter`). Para ligar a publicação automática (uma
+vez, em Settings do repositório):
+
+1. Crie os três projetos no Modrinth (nome/ícone em `modrinth/icons/`, descrições em
+   `modrinth/descriptions/`; o slug de cada um tem de bater com `project/modrinth.toml`).
+2. Crie o environment `modrinth` com regra de deployment só para a branch `main` e adicione o
+   secret `MODRINTH_TOKEN` (token pessoal do Modrinth) nele.
+3. Crie a variable `MODRINTH_ENABLED=true`.
+
+Enquanto a variable não existir, o job `publish` do `Pack` fica pulado. Quando ligado, cada
+push na `main` gera o `.mrpack` (`tools/mrpack.py`) e publica `checkpoint-<versao>.jar`,
+`simplebutbetter-<versao>.jar` e o modpack (`tools/modrinth_publish.py`), pulando o que já
+existe com o mesmo hash e falhando se a mesma versão mudar de conteúdo (faça bump de
+`mod_version`/`version`).
+
 ## O que está no pack
 
 | Parte | Conteúdo |

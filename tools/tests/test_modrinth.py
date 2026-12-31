@@ -148,6 +148,19 @@ fabric = "0.20.1"
             self.build()
         self.assertIn("v1", str(ctx.exception))
 
+    def test_rejects_unsafe_filename_in_pw_toml(self) -> None:
+        toml = self.site_root / "v" / MC / "padrao" / "mods" / "sodium.pw.toml"
+        toml.write_text(toml.read_text(encoding="utf-8").replace('filename = "sodium.jar"', 'filename = "../escape.jar"'), encoding="utf-8")
+        with self.assertRaises(mrpack.MrpackError) as ctx:
+            self.build()
+        self.assertIn("filename", str(ctx.exception))
+
+    def test_rejects_non_cdn_url(self) -> None:
+        self.files["v1"]["files"][0]["url"] = "https://example.test/sodium.jar"
+        with self.assertRaises(mrpack.MrpackError) as ctx:
+            self.build()
+        self.assertIn("CDN", str(ctx.exception))
+
 
 class FakeTransport:
     def __init__(self, routes: dict[tuple[str, str], tuple[int, bytes]]) -> None:
@@ -221,6 +234,11 @@ class PublishTest(unittest.TestCase):
         with self.assertRaises(modrinth_publish.PublishError) as ctx:
             modrinth_publish.publish_artifact(api, "oficina", "1.0.0", "Oficina 1.0.0", MC, ["fabric"], "oficina.mrpack", b"x")
         self.assertIn("bump", str(ctx.exception))
+
+    def test_publish_rejects_empty_token(self) -> None:
+        with self.assertRaises(modrinth_publish.PublishError) as ctx:
+            modrinth_publish.ModrinthApi("")
+        self.assertIn("MODRINTH_TOKEN", str(ctx.exception))
 
     def test_publish_reports_missing_project(self) -> None:
         api, _transport = self.make_api({})

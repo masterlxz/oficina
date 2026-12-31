@@ -6,6 +6,8 @@ import argparse
 import hashlib
 import json
 import os
+import re
+import secrets
 import sys
 import tomllib
 import urllib.error
@@ -15,7 +17,7 @@ from pathlib import Path
 
 API_BASE = "https://api.modrinth.com/v2"
 USER_AGENT = "masterlxz-oficina-modrinth-publish/1.0"
-BOUNDARY = "----oficina-modrinth-boundary"
+FILE_RE = re.compile(r"^[A-Za-z0-9._+-]+$")
 
 
 class PublishError(Exception):
@@ -23,24 +25,31 @@ class PublishError(Exception):
 
 
 def _multipart(data: dict, filename: str, content: bytes) -> tuple[str, bytes]:
+    if not FILE_RE.fullmatch(filename):
+        raise PublishError(f"nome de arquivo inválido para upload: {filename!r}")
     parts: list[bytes] = []
+    boundary = ""
     json_bytes = json.dumps(data, ensure_ascii=False).encode("utf-8")
+    while not boundary:
+        candidate = "----oficina-" + secrets.token_hex(16)
+        if candidate.encode() not in content and candidate.encode() not in json_bytes:
+            boundary = candidate
     parts.append(
-        f"--{BOUNDARY}\r\n"
+        f"--{boundary}\r\n"
         'Content-Disposition: form-data; name="data"\r\n'
         "Content-Type: application/json\r\n\r\n".encode("utf-8")
         + json_bytes
         + b"\r\n"
     )
     parts.append(
-        f"--{BOUNDARY}\r\n"
+        f"--{boundary}\r\n"
         f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
         "Content-Type: application/octet-stream\r\n\r\n".encode("utf-8")
         + content
         + b"\r\n"
     )
-    parts.append(f"--{BOUNDARY}--\r\n".encode("utf-8"))
-    return f"multipart/form-data; boundary={BOUNDARY}", b"".join(parts)
+    parts.append(f"--{boundary}--\r\n".encode("utf-8"))
+    return f"multipart/form-data; boundary={boundary}", b"".join(parts)
 
 
 class ModrinthApi:
@@ -196,8 +205,8 @@ def main(argv: list[str] | None = None) -> int:
         slugs = {}
         for key in ("modpack", "checkpoint", "simplebutbetter"):
             value = projects.get(key)
-            if not isinstance(value, str) or not value.strip():
-                raise PublishError(f"project/modrinth.toml: slug ausente para {key}")
+            if not isinstance(value, str) or not FILE_RE.fullmatch(value.strip()):
+                raise PublishError(f"project/modrinth.toml: slug inválido para {key}")
             slugs[key] = value.strip()
         results = []
         for key, mod_id, jar_arg in (

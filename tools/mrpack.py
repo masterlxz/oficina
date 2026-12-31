@@ -22,7 +22,8 @@ KIND_DIRS = ("mods", "resourcepacks", "shaderpacks")
 ZIP_DATE = (1980, 1, 1, 0, 0, 0)
 API_BASE = "https://api.modrinth.com/v2"
 USER_AGENT = "masterlxz-oficina-mrpack/1.0"
-NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+NAME_RE = re.compile(r"^[A-Za-z0-9._+-]+$")
+FILE_RE = re.compile(r"^[A-Za-z0-9._+-]+$")
 
 
 class MrpackError(Exception):
@@ -55,6 +56,8 @@ def _env_for_side(side: str) -> dict[str, str]:
 
 
 def _fetch_version(version_id: str) -> dict:
+    if not NAME_RE.fullmatch(version_id):
+        raise MrpackError(f"version id inválido do Modrinth: {version_id!r}")
     url = f"{API_BASE}/version/{version_id}"
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
@@ -84,6 +87,8 @@ def build_mrpack(
     pack = _read_toml(pack_path)
     name = _require(pack, "name", str(pack_path))
     version = _require(pack, "version", str(pack_path))
+    if not NAME_RE.fullmatch(version):
+        raise MrpackError(f"versão do pack imprópria: {version!r}")
     description = pack.get("description", "")
     if not isinstance(description, str):
         description = ""
@@ -106,6 +111,8 @@ def build_mrpack(
             rel_meta = meta_path.relative_to(profile_dir).as_posix()
             data = _read_toml(meta_path)
             filename = _require(data, "filename", rel_meta)
+            if not FILE_RE.fullmatch(filename) or filename in {".", ".."}:
+                raise MrpackError(f"{rel_meta}: filename inválido: {filename!r}")
             side = data.get("side", "both")
             if not isinstance(side, str):
                 side = "both"
