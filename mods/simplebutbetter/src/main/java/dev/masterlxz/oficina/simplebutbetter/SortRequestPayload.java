@@ -12,7 +12,7 @@ public record SortRequestPayload(SortMode mode) implements CustomPacketPayload {
 
 	public static final StreamCodec<RegistryFriendlyByteBuf, SortRequestPayload> CODEC = StreamCodec.of(
 			(buf, payload) -> buf.writeBoolean(payload.mode() == SortMode.COLUMNS),
-			buf -> new SortRequestPayload(buf.readBoolean() ? SortMode.COLUMNS : SortMode.ROWS));
+			buf -> new SortRequestPayload(buf.readBoolean() ? SortMode.ROWS : SortMode.COLUMNS));
 
 	@Override
 	public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
