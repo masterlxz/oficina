@@ -10,7 +10,7 @@
   também apaga arquivo regular `<40|64 hex>.png.tmp` (temp de `saveScreenshot`, fora do artefato
   final e nunca lido), independente de alcançabilidade e mesmo se o `rev-list` falhar; `.png`
   continua exigindo hash não alcançável por nenhuma ref (`rev-list --all`). O `rev-list` passou
-  a ser preguiçoso: só é chamado quando há `.png` válido, uma vez (`!!reachableFailed &&
+  a ser preguiçoso: só é chamado quando há `.png` válido, uma vez (`!reachableFailed &&
   reachable == null`); se falhar, loga warn, marca `reachableFailed` e mantém todos os `.png`
   (não apaga nada por engano). Pressupõe um processo no mundo (modelo do ADR 0009:135; lock do
   store serializa `saveScreenshot`/`deleteCheckpoint`). Nomes inválidos/maiúsculas/diretórios/
@@ -34,7 +34,7 @@
   saída exata (`assertEquals`), e o warn slf4j do processo filho entra na saída; o outro teste
   novo (`deleteCheckpointSkipsRevListWhenOnlyTempsExist`) passou de primeira. `de4d0f8`
   ajustou para linha `OK` + `endsWith` + assert de log, verde (`Pack` 52999023019, `CI Private
-  Files` 52999022998). Delta 3 `f3e58a1` (assersão de log no rev-list falho + `DeleteRunner`
+  Files` 52999022998). Delta 3 `f3e58a1` (asserção de log no rev-list falho + `DeleteRunner`
   sai 1 no erro; só teste) verde (`Pack` 52999584659, `CI Private Files` 52999584664). Os
   testes novos de `rev-list` são caracterização (a falha de `657a932` foi do próprio teste, não
   do produto); a prova dos ramos vem da tabela de mutações; os deltas de teste depois de
@@ -65,9 +65,9 @@
   `deleteCheckpointRemovesScreenshotTempFilesEvenForReachableCommits`; `m05` (tira
   `isRegularFile`, apaga diretórios vazios com nome de hash) os 2 mesmos; `m06` (tira
   `!reachableFailed` do preguiçoso: reconsulta `rev-list` a cada `.png` falho, contagem > 1)
-  `deleteCheckpointKeepsPng...`; `m07` (tira `reachableFailed ||`: NPE no `.png` após falha,
-  loga "Could not clean up...") `deleteCheckpointKeepsPng...` (asserção de log); `m08` inverte
-  para `!reachableFailed && reachable.contains` (apaga `.png` na falha) `deleteCheckpointKeepsPng...`.
+  `deleteCheckpointKeepsPngAndRemovesTempsWhenRevListFails`; `m07` (tira `reachableFailed ||`: NPE no `.png` após falha,
+  loga "Could not clean up...") `deleteCheckpointKeepsPngAndRemovesTempsWhenRevListFails` (asserção de log); `m08` inverte
+  para `!reachableFailed && reachable.contains` (apaga `.png` na falha) `deleteCheckpointKeepsPngAndRemovesTempsWhenRevListFails`.
   Não mutados: catches de runtime/symlink (defesa em profundidade), helper de teste.
 - **Não verificado**: nada no Prism/Crafty (mudança no store, JUnit com git real e fake git
   para `rev-list`); Windows/filesystem de rede; dois processos concorrentes no mesmo mundo
