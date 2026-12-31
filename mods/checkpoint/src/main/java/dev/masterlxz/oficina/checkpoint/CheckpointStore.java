@@ -940,7 +940,7 @@ public final class CheckpointStore {
 				throw new IllegalArgumentException(
 						"The checkpoint timeline metadata is invalid: repeated timeline id.");
 			}
-			if (!names.add(timelineNameKey(name))) {
+			if (!names.add(name.toUpperCase(Locale.ROOT))) {
 				throw new IllegalArgumentException(
 						"The checkpoint timeline metadata is invalid: repeated timeline name.");
 			}
