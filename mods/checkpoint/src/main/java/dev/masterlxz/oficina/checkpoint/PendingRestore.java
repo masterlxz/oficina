@@ -123,7 +123,7 @@ public record PendingRestore(Action action, String target) {
 
 	private static String serialize(PendingRestore pending) {
 		if (pending.action() == Action.RESTORE) {
-			return HEADER_V2 + "\n" + ACTION_PREFIX + Action.RESTORE.fileValue() + "\n"
+			return HEADER_V1 + "\n" + ACTION_PREFIX + Action.RESTORE.fileValue() + "\n"
 					+ HASH_PREFIX + pending.target() + "\n";
 		}
 		return HEADER_V2 + "\n" + ACTION_PREFIX + Action.SWITCH.fileValue() + "\n"
