@@ -5,7 +5,7 @@ package dev.masterlxz.oficina.simplebutbetter.client;
  * ("oficina à noite"); {@code SimpleButBetterColorsTest} reads the CSS and checks both colors.
  */
 public final class SimpleButBetterColors {
-	public static final int FRAME = 0xFF303B44; // --line
+	public static final int FRAME = 0xFF555555; // --line
 	public static final int ACCENT = 0xFFD7A95A; // --brass
 
 	private SimpleButBetterColors() {
