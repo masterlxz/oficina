@@ -870,7 +870,7 @@ public final class CheckpointStore {
 	private static boolean containsName(Map<String, String> metadata, String name) {
 		String key = timelineNameKey(name);
 		for (String existing : metadata.values()) {
-			if (timelineNameKey(existing).equals(key)) {
+			if (existing.equalsIgnoreCase(name)) {
 				return true;
 			}
 		}
