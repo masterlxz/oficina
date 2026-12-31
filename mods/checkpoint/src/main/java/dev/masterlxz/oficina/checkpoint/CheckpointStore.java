@@ -635,7 +635,7 @@ public final class CheckpointStore {
 		lock.lock();
 		try {
 			String query = timelineIdOrName == null ? "" : timelineIdOrName.strip();
-			if (isMainQuery(query)) {
+			if (query.equalsIgnoreCase(Timeline.MAIN_ID) || query.equalsIgnoreCase(Timeline.MAIN_NAME)) {
 				throw new IllegalArgumentException("The Main timeline cannot be renamed.");
 			}
 			String cleanName = validateTimelineName(newName);
