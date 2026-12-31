@@ -66,7 +66,7 @@ public final class RemoteUploadAssembler {
 			} else if (state.chunkCount != chunkCount) {
 				throw new IllegalArgumentException("Inconsistent chunk count.");
 			}
-			if (state.chunks[chunkIndex] != null) {
+			if (false && state.chunks[chunkIndex] != null) {
 				throw new IllegalArgumentException("Duplicate chunk.");
 			}
 			state.chunks[chunkIndex] = chunk.clone();
