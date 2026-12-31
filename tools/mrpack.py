@@ -20,6 +20,8 @@ import zipfile
 from pathlib import Path
 
 KIND_DIRS = ("mods", "resourcepacks", "shaderpacks")
+KIND_EXT = {"mods": ".jar", "resourcepacks": ".zip", "shaderpacks": ".zip"}
+MAX_DOWNLOAD_BYTES = 64 * 1024 * 1024
 ZIP_DATE = (1980, 1, 1, 0, 0, 0)
 API_BASE = "https://api.modrinth.com/v2"
 USER_AGENT = "masterlxz-oficina-mrpack/1.0"
@@ -66,9 +68,12 @@ def _download_bytes(url: str) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
         with urllib.request.urlopen(request, timeout=60) as response:
-            return response.read()
+            data = response.read(MAX_DOWNLOAD_BYTES + 1)
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise MrpackError(f"não consegui baixar {url}: {exc}") from exc
+    if len(data) > MAX_DOWNLOAD_BYTES:
+        raise MrpackError(f"arquivo de {url} excede o teto de {MAX_DOWNLOAD_BYTES} bytes")
+    return data
 
 
 def _fetch_version(version_id: str) -> dict:
@@ -130,8 +135,8 @@ def build_mrpack(
             filename = _require(data, "filename", rel_meta)
             if not _valid_filename(filename):
                 raise MrpackError(f"{rel_meta}: filename inválido: {filename!r}")
-            if not filename.endswith((".jar", ".zip")):
-                raise MrpackError(f"{rel_meta}: filename sem extensão esperada: {filename!r}")
+            if not filename.endswith(KIND_EXT[kind_dir]):
+                raise MrpackError(f"{rel_meta}: filename sem a extensão esperada ({KIND_EXT[kind_dir]}): {filename!r}")
             side = data.get("side", "both")
             if not isinstance(side, str):
                 side = "both"
@@ -153,13 +158,19 @@ def build_mrpack(
             for item in candidates:
                 if not isinstance(item, dict):
                     continue
-                hashes = item.get("hashes")
                 if hash_format == "sha256":
-                    chosen = item
-                    break
-                if isinstance(hashes, dict) and hashes.get(hash_format) == expected_hash:
-                    chosen = item
-                    break
+                    url = item.get("url")
+                    if not isinstance(url, str) or not url.startswith("https://cdn.modrinth.com/"):
+                        continue
+                    content = (download or _download_bytes)(url)
+                    if hashlib.sha256(content).hexdigest() == expected_hash:
+                        chosen = item
+                        break
+                else:
+                    hashes = item.get("hashes")
+                    if isinstance(hashes, dict) and hashes.get(hash_format) == expected_hash:
+                        chosen = item
+                        break
             if chosen is None:
                 raise MrpackError(
                     f"{rel_meta}: nenhum arquivo da versão {version_id} bate com o hash do .pw.toml"
@@ -175,12 +186,6 @@ def build_mrpack(
                 raise MrpackError(f"{rel_meta}: API sem url/tamanho para {version_id}")
             if not url.startswith("https://cdn.modrinth.com/"):
                 raise MrpackError(f"{rel_meta}: URL fora do CDN do Modrinth: {url!r}")
-            if hash_format == "sha256":
-                content = (download or _download_bytes)(url)
-                if hashlib.sha256(content).hexdigest() != expected_hash:
-                    raise MrpackError(
-                        f"{rel_meta}: nenhum arquivo da versão {version_id} bate com o hash do .pw.toml"
-                    )
             path = f"{kind_dir}/{filename}"
             if path in seen_paths:
                 raise MrpackError(f"caminho repetido no pack: {path}")
