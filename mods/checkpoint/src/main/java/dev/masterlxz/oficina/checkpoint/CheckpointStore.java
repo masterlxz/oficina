@@ -981,7 +981,7 @@ public final class CheckpointStore {
 	}
 
 	public static String duplicateTimelineNameMessage(String name) {
-		return "There is already a timeline named \"" + name + "\".";
+		return "There is already a timeline named '" + name + "'.";
 	}
 
 	public static String validateName(String name) {
