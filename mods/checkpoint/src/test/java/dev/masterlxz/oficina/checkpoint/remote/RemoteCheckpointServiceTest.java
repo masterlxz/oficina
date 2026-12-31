@@ -588,6 +588,25 @@ class RemoteCheckpointServiceTest {
 	}
 
 	@Test
+	void opDeleteRejectsStaleMainTopWithoutChanges() throws Exception {
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String baseHash = store.saveCheckpoint("Base").orElseThrow();
+		write(worldDir.resolve("level.dat"), "second");
+		store.saveCheckpoint("Later").orElseThrow();
+		String staleTop = store.listCheckpoints().get(0).hash();
+		write(worldDir.resolve("level.dat"), "third");
+		store.saveCheckpoint("Newer").orElseThrow();
+
+		RemoteProtocol.Response response = requestDelete(worldDir, baseHash, staleTop, true);
+
+		assertFalse(response.ok());
+		assertEquals(RemoteCheckpointService.LIST_CHANGED, response.error());
+		assertEquals(List.of("Newer", "Later", "Base"),
+				store.listCheckpoints().stream().map(Checkpoint::message).toList());
+		assertEquals("third", read(worldDir.resolve("level.dat")));
+	}
+
+	@Test
 	void nonOpRenameAndDeleteAreDeniedWithoutSideEffects() throws Exception {
 		createSideTimeline(worldDir);
 		CheckpointStore store = new CheckpointStore(worldDir);
@@ -619,7 +638,7 @@ class RemoteCheckpointServiceTest {
 				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.RENAME, "t1", "Casa"),
 				false, true, worldDir, pendingFile, () -> {}));
 		assertNull(RemoteCheckpointService.handleRequest(
-				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.DELETE, baseHash),
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.DELETE, baseHash, baseHash),
 				false, true, worldDir, pendingFile, () -> {}));
 		assertEquals(List.of("Main", "Timeline 1"),
 				store.listTimelines().stream().map(Timeline::name).toList());
@@ -642,7 +661,8 @@ class RemoteCheckpointServiceTest {
 
 		RemoteProtocol.Response delete = RemoteProtocol.decodeResponse(
 				RemoteCheckpointService.handleRequest(
-						RemoteProtocol.encodeRequest(RemoteProtocol.Kind.DELETE, "0".repeat(40)),
+						RemoteProtocol.encodeRequest(RemoteProtocol.Kind.DELETE, "0".repeat(40),
+								"0".repeat(40)),
 						true, true, brokenWorld, pendingFile, () -> {}));
 		assertFalse(delete.ok());
 		assertEquals(CheckpointText.error(null), delete.error());
@@ -657,8 +677,9 @@ class RemoteCheckpointServiceTest {
 				new byte[] {1, 4, 0, 0, 0, 2, 't', '1', 'x'},
 				new byte[] {1, 5, 0, 0, 0, 2, 't', '1'},
 				new byte[] {1, 5, 0, 0, 0, 2, 't', '1', 0, 0, 0, 1, 'x', 0},
-				new byte[] {1, 6, 0, 0, 0, 5, 'a'},
+				new byte[] {1, 6, 0, 0, 0, 1, 'a'},
 				new byte[] {1, 6, 0, 0, 0, 1, 'a', 0},
+				new byte[] {1, 6, 0, 0, 0, 1, 'a', 0, 0, 0, 1, 'b', 0},
 				new byte[] {1, 9, 0, 0, 0, 0},
 				new byte[] {2, 3, 0, 0, 0, 0});
 		for (byte[] data : malformed) {
@@ -691,8 +712,15 @@ class RemoteCheckpointServiceTest {
 	}
 
 	private RemoteProtocol.Response requestDelete(Path worldDir, String hash, boolean allowed) {
+		List<Checkpoint> checkpoints = new CheckpointStore(worldDir).listCheckpoints();
+		String expectedMainTop = checkpoints.isEmpty() ? "" : checkpoints.get(0).hash();
+		return requestDelete(worldDir, hash, expectedMainTop, allowed);
+	}
+
+	private RemoteProtocol.Response requestDelete(Path worldDir, String hash, String expectedMainTop,
+			boolean allowed) {
 		byte[] response = RemoteCheckpointService.handleRequest(
-				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.DELETE, hash),
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.DELETE, hash, expectedMainTop),
 				true, allowed, worldDir, pendingFile, () -> {});
 		assertNotNull(response);
 		return RemoteProtocol.decodeResponse(response);

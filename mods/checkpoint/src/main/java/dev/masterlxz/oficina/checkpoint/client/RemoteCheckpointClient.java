@@ -44,8 +44,9 @@ final class RemoteCheckpointClient {
 		return send(RemoteProtocol.Kind.RENAME, timelineId, name, callback);
 	}
 
-	static int delete(String hash, BiConsumer<RemoteProtocol.Response, String> callback) {
-		return send(RemoteProtocol.Kind.DELETE, hash, callback);
+	static int delete(String hash, String expectedMainTop,
+			BiConsumer<RemoteProtocol.Response, String> callback) {
+		return send(RemoteProtocol.Kind.DELETE, hash, expectedMainTop, callback);
 	}
 
 	private static int send(RemoteProtocol.Kind kind, String argument,

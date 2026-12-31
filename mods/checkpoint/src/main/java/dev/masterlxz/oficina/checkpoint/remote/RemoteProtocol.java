@@ -50,9 +50,6 @@ public final class RemoteProtocol {
 	}
 
 	public record Request(Kind kind, String argument, String secondArgument) {
-		public Request(Kind kind, String argument) {
-			this(kind, argument, null);
-		}
 	}
 
 	public record Response(boolean ok, String error, Kind kind, List<Timeline> timelines,
@@ -109,17 +106,18 @@ public final class RemoteProtocol {
 		if (argument == null) {
 			throw new IllegalArgumentException("Missing request argument.");
 		}
-		if (kind == Kind.RENAME && secondArgument == null) {
+		boolean twoArguments = kind == Kind.RENAME || kind == Kind.DELETE;
+		if (twoArguments && secondArgument == null) {
 			throw new IllegalArgumentException("Missing request argument.");
 		}
-		if (kind != Kind.RENAME && secondArgument != null) {
+		if (!twoArguments && secondArgument != null) {
 			throw new IllegalArgumentException("Unexpected request argument.");
 		}
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
 		out.write(VERSION & 0xFF);
 		out.write(kind.id() & 0xFF);
 		writeString(out, argument, MAX_STRING_BYTES);
-		if (kind == Kind.RENAME) {
+		if (twoArguments) {
 			writeString(out, secondArgument, MAX_STRING_BYTES);
 		}
 		byte[] bytes = out.toByteArray();
@@ -143,7 +141,8 @@ public final class RemoteProtocol {
 		}
 		Kind kind = Kind.fromId((byte) in.readByte());
 		String argument = in.readString(MAX_STRING_BYTES);
-		String secondArgument = kind == Kind.RENAME ? in.readString(MAX_STRING_BYTES) : null;
+		String secondArgument = (kind == Kind.RENAME || kind == Kind.DELETE)
+				? in.readString(MAX_STRING_BYTES) : null;
 		in.requireEnd();
 		return new Request(kind, argument, secondArgument);
 	}

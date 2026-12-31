@@ -946,6 +946,21 @@ class CheckpointStoreTest {
 		write(worldDir.resolve("session.lock"), "lock");
 	}
 
+	@Test
+	void resolvePrefersFull64HexHashOverCheckpointNamedLikeHash() {
+		String hashA = "a".repeat(64);
+		String hashB = "b".repeat(64);
+		Checkpoint target = new Checkpoint(hashA, "2026-12-31T12:00:00Z", "Base");
+		Checkpoint namedLikeTarget = new Checkpoint(hashB, "2026-12-31T12:05:00Z", hashA);
+		List<Checkpoint> checkpoints = List.of(namedLikeTarget, target);
+
+		assertEquals(target, CheckpointStore.resolve(checkpoints, hashA));
+		assertEquals(target,
+				CheckpointStore.resolve(checkpoints, hashA.toUpperCase(java.util.Locale.ROOT)));
+		assertEquals(namedLikeTarget, CheckpointStore.resolve(checkpoints, hashB));
+		assertEquals(target, CheckpointStore.resolve(checkpoints, "a".repeat(12)));
+	}
+
 	private static void write(Path path, String content) throws IOException {
 		Files.createDirectories(path.getParent());
 		Files.writeString(path, content, StandardCharsets.UTF_8);

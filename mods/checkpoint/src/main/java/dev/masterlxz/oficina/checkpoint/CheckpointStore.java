@@ -443,7 +443,7 @@ public final class CheckpointStore {
 		run("clean", "-fdx", "-e", "session.lock");
 	}
 
-	private static Checkpoint resolve(List<Checkpoint> checkpoints, String nameOrHash) {
+	static Checkpoint resolve(List<Checkpoint> checkpoints, String nameOrHash) {
 		String query = nameOrHash == null ? "" : nameOrHash.strip();
 		if (query.isEmpty()) {
 			throw new IllegalArgumentException("Choose the name or the beginning of the code of a checkpoint.");
@@ -454,7 +454,7 @@ public final class CheckpointStore {
 		String normalized = query.toLowerCase(Locale.ROOT);
 		boolean looksLikeHash = query.length() >= 4
 				&& query.chars().allMatch(ch -> Character.digit(ch, 16) >= 0);
-		if (looksLikeHash && query.length() == 40) {
+		if (looksLikeHash && (query.length() == 40 || query.length() == 64)) {
 			for (Checkpoint checkpoint : checkpoints) {
 				if (checkpoint.hash().toLowerCase(Locale.ROOT).equals(normalized)) {
 					return checkpoint;
@@ -634,7 +634,7 @@ public final class CheckpointStore {
 			String normalized = cleanName.toLowerCase(Locale.ROOT);
 			for (SideTimeline side : sides) {
 				if (!side.id().equals(chosen.id()) && side.name().toLowerCase(Locale.ROOT).equals(normalized)) {
-					throw new IllegalArgumentException("There is already a timeline named \"" + side.name() + "\".");
+					throw new IllegalArgumentException(duplicateTimelineNameMessage(side.name()));
 				}
 			}
 			Map<String, String> meta = metadataMap(sides);
@@ -978,6 +978,10 @@ public final class CheckpointStore {
 		} catch (IOException e) {
 			throw new GitException("Could not write the checkpoint timeline metadata: " + e.getMessage(), e);
 		}
+	}
+
+	public static String duplicateTimelineNameMessage(String name) {
+		return "There is already a timeline named \"" + name + "\".";
 	}
 
 	public static String validateName(String name) {

@@ -19,6 +19,7 @@ public final class RemoteCheckpointService {
 	public static final String TOO_LARGE = "The checkpoint list is too large to show here.";
 	public static final String CHECKPOINT_NOT_FOUND = "Could not find that checkpoint.";
 	public static final String TIMELINE_NOT_FOUND = "Could not find that timeline.";
+	public static final String LIST_CHANGED = "The checkpoint list changed. Reopen Checkpoints and try again.";
 	private static final Logger LOGGER = LoggerFactory.getLogger(RemoteCheckpointService.class);
 
 	private RemoteCheckpointService() {
@@ -44,7 +45,7 @@ public final class RemoteCheckpointService {
 			case GO_BACK -> handleGoBack(request.argument(), worldDir, pendingFile);
 			case SWITCH -> handleSwitch(request.argument(), worldDir, pendingFile);
 			case RENAME -> handleRename(request.argument(), request.secondArgument(), worldDir);
-			case DELETE -> handleDelete(request.argument(), worldDir);
+			case DELETE -> handleDelete(request.argument(), request.secondArgument(), worldDir);
 		};
 	}
 
@@ -186,7 +187,7 @@ public final class RemoteCheckpointService {
 				if (!timeline.id().equals(canonical)
 						&& timeline.name().toLowerCase(java.util.Locale.ROOT).equals(normalized)) {
 					return validationError(new IllegalArgumentException(
-							"There is already a timeline named \"" + timeline.name() + "\"."));
+							CheckpointStore.duplicateTimelineNameMessage(timeline.name())));
 				}
 			}
 			store.renameTimeline(canonical, cleanName);
@@ -197,11 +198,16 @@ public final class RemoteCheckpointService {
 		}
 	}
 
-	private static byte[] handleDelete(String rawHash, Path worldDir) {
+	private static byte[] handleDelete(String rawHash, String expectedMainTop, Path worldDir) {
 		try {
 			CheckpointStore store = new CheckpointStore(worldDir);
+			List<Checkpoint> checkpoints = store.listCheckpoints();
+			String currentTop = checkpoints.isEmpty() ? null : checkpoints.get(0).hash();
+			if (currentTop == null || !currentTop.equals(expectedMainTop)) {
+				return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(LIST_CHANGED));
+			}
 			String canonical = null;
-			for (Checkpoint checkpoint : store.listCheckpoints()) {
+			for (Checkpoint checkpoint : checkpoints) {
 				if (checkpoint.hash().equals(rawHash)) {
 					canonical = checkpoint.hash();
 					break;

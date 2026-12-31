@@ -244,10 +244,16 @@ public final class CheckpointTimelineScreen extends Screen {
 				if (!state.canRename()) {
 					return;
 				}
-				addButtonRow(
-						new String[] {"Switch to this timeline", "Rename", "Close"},
-						new Runnable[] {() -> requestConfirm(TimelineUiState.Confirm.SWITCH), this::openRename, this::onClose},
-						new int[] {54, 26, 20});
+				if (state.canSwitch()) {
+					addButtonRow(
+							new String[] {"Switch to this timeline", "Rename", "Close"},
+							new Runnable[] {() -> requestConfirm(TimelineUiState.Confirm.SWITCH), this::openRename,
+									this::onClose},
+							new int[] {54, 26, 20});
+				} else {
+					addButtonRow(new String[] {"Rename", "Close"},
+							new Runnable[] {this::openRename, this::onClose}, new int[] {60, 40});
+				}
 			}
 			return;
 		}
@@ -845,7 +851,8 @@ public final class CheckpointTimelineScreen extends Screen {
 		messageError = false;
 		rebuildWidgets();
 		Minecraft client = this.minecraft;
-		remoteRequestId = RemoteCheckpointClient.delete(target.hash(), (response, error) -> {
+		String expectedMainTop = mainTopHash == null ? "" : mainTopHash;
+		remoteRequestId = RemoteCheckpointClient.delete(target.hash(), expectedMainTop, (response, error) -> {
 			if (client.gui.screen() != this) {
 				return;
 			}
