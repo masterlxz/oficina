@@ -162,14 +162,14 @@ fabric = "0.20.1"
 """,
         )
         sources = self.root / "versions" / VERSION
-        for rel in [
-            "core/mods/fabric-api.pw.toml",
-            "modules/performance/mods/lithium.pw.toml",
-            "modules/visual/mods/iris.pw.toml",
-            "modules/visual/resourcepacks/faithful.pw.toml",
-            "modules/visual/shaderpacks/truelight.pw.toml",
+        for rel, dest in [
+            ("core/mods/fabric-api.pw.toml", "mods/fabric-api.pw.toml"),
+            ("modules/performance/mods/lithium.pw.toml", "mods/lithium.pw.toml"),
+            ("modules/visual/mods/iris.pw.toml", "mods/iris.pw.toml"),
+            ("modules/visual/resourcepacks/faithful.pw.toml", "resourcepacks/faithful.pw.toml"),
+            ("modules/visual/shaderpacks/truelight.pw.toml", "shaderpacks/truelight.pw.toml"),
         ]:
-            dst = profile / rel.split("/", 1)[1]
+            dst = profile / dest
             if not dst.exists():
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 dst.write_text((sources / rel).read_text(encoding="utf-8"), encoding="utf-8")
