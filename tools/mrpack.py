@@ -1,8 +1,9 @@
 """Gera um .mrpack determinístico a partir do perfil composto em `_site`.
 
 Os arquivos de terceiros apontam para o CDN do Modrinth (URL, sha1/sha512 e tamanho
-obtidos da API pública por version id, conferidos contra o hash do `.pw.toml`); os
-arquivos locais (jars próprios e configs) entram em `overrides/`.
+obtidos da API pública por version id, conferidos contra o hash do `.pw.toml`; para
+`hash-format = "sha256"` o arquivo é baixado com teto de 64 MiB para conferir o sha256);
+os arquivos locais (jars próprios e configs) entram em `overrides/`.
 """
 
 from __future__ import annotations
@@ -26,7 +27,6 @@ ZIP_DATE = (1980, 1, 1, 0, 0, 0)
 API_BASE = "https://api.modrinth.com/v2"
 USER_AGENT = "masterlxz-oficina-mrpack/1.0"
 NAME_RE = re.compile(r"^[A-Za-z0-9._+-]+$")
-FILE_RE = re.compile(r"^[A-Za-z0-9._+-]+$")
 
 
 class MrpackError(Exception):
@@ -102,7 +102,7 @@ def build_mrpack(
     fetch_version,
     default_version: str,
     default_profile: str,
-    download=None,
+    download_bytes=None,
 ) -> Path:
     profile_dir = Path(site_root) / "v" / default_version / default_profile
     pack_path = profile_dir / "pack.toml"
@@ -162,7 +162,10 @@ def build_mrpack(
                     url = item.get("url")
                     if not isinstance(url, str) or not url.startswith("https://cdn.modrinth.com/"):
                         continue
-                    content = (download or _download_bytes)(url)
+                    try:
+                        content = (download_bytes or _download_bytes)(url)
+                    except MrpackError:
+                        continue
                     if hashlib.sha256(content).hexdigest() == expected_hash:
                         chosen = item
                         break

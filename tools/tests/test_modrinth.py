@@ -171,6 +171,42 @@ fabric = "0.20.1"
         sodium = [f for f in manifest["files"] if f["path"] == "mods/sodium.jar"][0]
         self.assertEqual({"sha1": "a" * 40, "sha512": DIGEST}, sodium["hashes"])
 
+    def test_sha256_downloads_candidates_until_hash_matches(self) -> None:
+        content = b"sha-content"
+        sha = hashlib.sha256(content).hexdigest()
+        toml = self.site_root / "v" / MC / "padrao" / "mods" / "sodium.pw.toml"
+        toml.write_text(
+            toml.read_text(encoding="utf-8")
+            .replace('hash-format = "sha512"', 'hash-format = "sha256"')
+            .replace(DIGEST, sha),
+            encoding="utf-8",
+        )
+        self.files["v1"]["files"] = [
+            {
+                "filename": "sodium-other.jar",
+                "url": "https://cdn.modrinth.com/data/sodium/versions/v1/other.jar",
+                "hashes": {"sha1": "a" * 40, "sha512": DIGEST},
+                "size": 5,
+            },
+            {
+                "filename": "sodium.jar",
+                "url": "https://cdn.modrinth.com/data/sodium/versions/v1/sodium.jar",
+                "hashes": {"sha1": "a" * 40, "sha512": DIGEST},
+                "size": len(content),
+            },
+        ]
+        downloaded = []
+
+        def download(url: str) -> bytes:
+            downloaded.append(url)
+            return b"wrong" if url.endswith("other.jar") else content
+
+        out = mrpack.build_mrpack(self.site_root, self.root / "shaout", self.fetch, MC, "padrao", download_bytes=download)
+        with zipfile.ZipFile(out) as archive:
+            sodium = [f for f in json.loads(archive.read("modrinth.index.json"))["files"] if f["path"] == "mods/sodium.jar"][0]
+        self.assertEqual(["https://cdn.modrinth.com/data/sodium/versions/v1/sodium.jar"], sodium["downloads"])
+        self.assertEqual(2, len(downloaded))
+
     def test_rejects_non_cdn_url(self) -> None:
         self.files["v1"]["files"][0]["url"] = "https://example.test/sodium.jar"
         with self.assertRaises(mrpack.MrpackError) as ctx:
