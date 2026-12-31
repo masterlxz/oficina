@@ -5,6 +5,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
@@ -151,18 +152,24 @@ class PendingRestoreTest {
 		Path realTarget = root.resolve("real-target.txt");
 		Files.writeString(realTarget, "keep");
 		Files.createSymbolicLink(symlinkTarget, realTarget);
-		assertThrows(IllegalArgumentException.class, () -> PendingRestore.write(symlinkTarget, HASH));
+		assertEquals("The pending action file is not a normal file.",
+				assertThrows(IllegalArgumentException.class,
+						() -> PendingRestore.write(symlinkTarget, HASH)).getMessage());
 		assertTrue(Files.isSymbolicLink(symlinkTarget));
 
 		Path directoryTarget = PendingRestore.path(root.resolve("directory-target"));
 		Files.createDirectories(directoryTarget);
-		assertThrows(IllegalArgumentException.class, () -> PendingRestore.write(directoryTarget, HASH));
+		assertEquals("The pending action file is not a normal file.",
+				assertThrows(IllegalArgumentException.class,
+						() -> PendingRestore.write(directoryTarget, HASH)).getMessage());
 
 		Path tempDir = PendingRestore.path(root.resolve("temp-dir"));
 		Files.createDirectories(tempDir.getParent());
 		Path temp = tempDir.resolveSibling(tempDir.getFileName() + ".tmp");
 		Files.createDirectory(temp);
-		assertThrows(IllegalArgumentException.class, () -> PendingRestore.write(tempDir, HASH));
+		assertEquals("The pending action temp file is not a normal file.",
+				assertThrows(IllegalArgumentException.class,
+						() -> PendingRestore.write(tempDir, HASH)).getMessage());
 		assertFalse(Files.exists(tempDir));
 	}
 
@@ -226,6 +233,50 @@ class PendingRestoreTest {
 		Path realFile = realServer.resolve("config").resolve("checkpoint").resolve("pending-restore.txt");
 		assertTrue(Files.isRegularFile(realFile));
 		assertFalse(Files.isSymbolicLink(realFile));
+		PendingRestore.delete(file);
+		assertFalse(Files.exists(realFile));
+		assertEquals(Optional.empty(), PendingRestore.read(file));
+	}
+
+	@Test
+	void writeReadAndDeleteAllowSymlinkAboveServerDirectory() throws Exception {
+		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "symlink test is POSIX only");
+		Path realParent = Files.createDirectories(root.resolve("real-parent"));
+		Path linkParent = root.resolve("link-parent");
+		Files.createSymbolicLink(linkParent, realParent);
+		Path serverDir = Files.createDirectories(linkParent.resolve("server"));
+		Path file = PendingRestore.path(serverDir);
+
+		PendingRestore.write(file, PendingRestore.restore(HASH));
+
+		assertEquals(Optional.of(PendingRestore.restore(HASH)), PendingRestore.read(file));
+		Path realFile = realParent.resolve("server").resolve("config").resolve("checkpoint")
+				.resolve("pending-restore.txt");
+		assertTrue(Files.isRegularFile(realFile));
+		PendingRestore.delete(file);
+		assertFalse(Files.exists(realFile));
+	}
+
+	@Test
+	void writeReadAndDeleteUseTheNormalizedTargetPath() throws Exception {
+		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "symlink test is POSIX only");
+		Path serverDir = Files.createDirectories(root.resolve("server-norm"));
+		Path config = Files.createDirectories(serverDir.resolve("config"));
+		Path outside = Files.createDirectories(root.resolve("outside"));
+		Files.createSymbolicLink(config.resolve("link"), outside);
+		Path expected = PendingRestore.path(serverDir);
+		Path tricky = config.resolve("link").resolve("..").resolve("checkpoint")
+				.resolve("pending-restore.txt");
+
+		PendingRestore.write(tricky, PendingRestore.restore(HASH));
+
+		assertTrue(Files.isRegularFile(expected));
+		assertEquals(Optional.of(PendingRestore.restore(HASH)), PendingRestore.read(expected));
+		assertFalse(Files.exists(root.resolve("checkpoint").resolve("pending-restore.txt")));
+		assertEquals(Optional.of(PendingRestore.restore(HASH)), PendingRestore.read(tricky));
+		PendingRestore.delete(tricky);
+		assertFalse(Files.exists(expected));
+		assertEquals(Optional.empty(), PendingRestore.read(expected));
 	}
 
 	@Test
@@ -243,7 +294,8 @@ class PendingRestoreTest {
 		assertEquals(expected, assertThrows(IllegalArgumentException.class,
 				() -> PendingRestore.delete(file)).getMessage());
 		assertEquals("not a directory", Files.readString(config));
-		assertFalse(Files.exists(config.resolve("checkpoint")));
+		assertTrue(Files.isRegularFile(config, LinkOption.NOFOLLOW_LINKS));
+		assertFalse(Files.isSymbolicLink(config));
 	}
 
 	@Test
@@ -255,16 +307,22 @@ class PendingRestoreTest {
 		Path target = root.resolve("real-pending.txt");
 		Files.writeString(target, "version=1\nhash=" + HASH + "\n");
 		Files.createSymbolicLink(symlinkFile, target);
-		assertThrows(IllegalArgumentException.class, () -> PendingRestore.read(symlinkFile));
+		assertEquals("The pending action file is not a normal file.",
+				assertThrows(IllegalArgumentException.class,
+						() -> PendingRestore.read(symlinkFile)).getMessage());
 
 		Path directoryFile = PendingRestore.path(root.resolve("dir-server"));
 		Files.createDirectories(directoryFile);
-		assertThrows(IllegalArgumentException.class, () -> PendingRestore.read(directoryFile));
+		assertEquals("The pending action file is not a normal file.",
+				assertThrows(IllegalArgumentException.class,
+						() -> PendingRestore.read(directoryFile)).getMessage());
 
 		Path bigFile = PendingRestore.path(root.resolve("big-server"));
 		Files.createDirectories(bigFile.getParent());
 		Files.writeString(bigFile, "x".repeat(257));
-		assertThrows(IllegalArgumentException.class, () -> PendingRestore.read(bigFile));
+		assertEquals("The pending action file is too big.",
+				assertThrows(IllegalArgumentException.class,
+						() -> PendingRestore.read(bigFile)).getMessage());
 	}
 
 	@Test
@@ -276,13 +334,17 @@ class PendingRestoreTest {
 		Path real = root.resolve("real-delete-target.txt");
 		Files.writeString(real, "keep");
 		Files.createSymbolicLink(symlinkFile, real);
-		assertThrows(IllegalArgumentException.class, () -> PendingRestore.delete(symlinkFile));
+		assertEquals("The pending action file is not a normal file.",
+				assertThrows(IllegalArgumentException.class,
+						() -> PendingRestore.delete(symlinkFile)).getMessage());
 		assertTrue(Files.exists(real));
 		assertTrue(Files.isSymbolicLink(symlinkFile));
 
 		Path directory = PendingRestore.path(root.resolve("delete-dir"));
 		Files.createDirectories(directory);
-		assertThrows(IllegalArgumentException.class, () -> PendingRestore.delete(directory));
+		assertEquals("The pending action file is not a normal file.",
+				assertThrows(IllegalArgumentException.class,
+						() -> PendingRestore.delete(directory)).getMessage());
 		assertTrue(Files.isDirectory(directory));
 	}
 
