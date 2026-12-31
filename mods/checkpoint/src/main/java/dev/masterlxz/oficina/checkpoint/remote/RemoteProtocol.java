@@ -157,7 +157,7 @@ public final class RemoteProtocol {
 				}
 			} else if (response.kind() == Kind.SAVE) {
 				writeString(out, response.saveHash() == null ? "" : response.saveHash(), MAX_STRING_BYTES);
-			} else if (response.kind() != Kind.GO_BACK && response.kind() != Kind.SWITCH) {
+			} else if (response.kind() != Kind.SWITCH) {
 				throw new IllegalArgumentException("Unknown response kind.");
 			}
 		}
