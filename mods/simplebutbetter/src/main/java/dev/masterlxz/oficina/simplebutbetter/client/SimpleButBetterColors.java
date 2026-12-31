@@ -6,7 +6,7 @@ package dev.masterlxz.oficina.simplebutbetter.client;
  */
 public final class SimpleButBetterColors {
 	public static final int FRAME = 0xFF303B44; // --line
-	public static final int ACCENT = 0xFFD7A95A; // --brass
+	public static final int ACCENT = 0xFFFFFF55; // --brass
 
 	private SimpleButBetterColors() {
 	}
