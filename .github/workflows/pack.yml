@@ -117,6 +117,9 @@ jobs:
             --mod-jar "checkpoint=${checkpoint_jars[0]}" \
             --mod-jar "simplebutbetter=${simplebutbetter_jars[0]}"
 
+      - name: Gerar site (1)
+        run: python3 tools/site.py --repo . --site _site
+
       - name: Montar site (2) para conferir determinismo
         run: |
           set -euo pipefail
@@ -132,6 +135,9 @@ jobs:
           python3 tools/compose.py build-all --packwiz "$(go env GOPATH)/bin/packwiz" --out _site2 \
             --mod-jar "checkpoint=${checkpoint_jars[0]}" \
             --mod-jar "simplebutbetter=${simplebutbetter_jars[0]}"
+
+      - name: Gerar site (2)
+        run: python3 tools/site.py --repo . --site _site2
 
       - name: Conferir determinismo
         run: diff -ru _site _site2
