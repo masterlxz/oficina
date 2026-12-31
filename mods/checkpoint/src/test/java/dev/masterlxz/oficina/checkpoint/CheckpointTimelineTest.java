@@ -259,15 +259,26 @@ class CheckpointTimelineTest {
 		store.saveCheckpoint("B").orElseThrow();
 		store.restoreCheckpoint("A");
 
-		assertEquals(new Timeline("t1", "maın", false), store.renameTimeline("t1", "maın"));
-		assertEquals(List.of("B", "A"), store.listCheckpoints("maın").stream().map(Checkpoint::message).toList());
+		for (String reserved : List.of("main", "MAIN", "maın", "maİn", "MAıN")) {
+			IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+					() -> store.renameTimeline("t1", reserved));
+			assertTrue(error.getMessage().contains("reserved"), reserved + ": " + error.getMessage());
+		}
+		assertEquals(new Timeline("t1", "ı", false), store.renameTimeline("t1", "ı"));
+		assertEquals(List.of("B", "A"), store.listCheckpoints("ı").stream().map(Checkpoint::message).toList());
 		assertEquals(List.of("A"), store.listCheckpoints("MAIN").stream().map(Checkpoint::message).toList());
+		assertTrue(assertThrows(IllegalArgumentException.class,
+				() -> store.listCheckpoints("maın")).getMessage().contains("Could not find timeline"));
+		assertTrue(assertThrows(IllegalArgumentException.class,
+				() -> store.renameTimeline("maın", "Casa")).getMessage().contains("Could not find timeline"));
+		assertTrue(assertThrows(IllegalArgumentException.class,
+				() -> store.switchTimeline("maın")).getMessage().contains("Could not find timeline"));
 		assertTrue(assertThrows(IllegalArgumentException.class,
 				() -> store.renameTimeline("Main", "Casa")).getMessage().contains("Main timeline cannot be renamed"));
 		assertTrue(assertThrows(IllegalArgumentException.class,
 				() -> store.switchTimeline("MAIN")).getMessage().contains("already on the Main timeline"));
-		assertTrue(assertThrows(IllegalArgumentException.class,
-				() -> store.renameTimeline("maın", "main")).getMessage().contains("reserved"));
+		RestoreResult switched = store.switchTimeline("ı");
+		assertEquals("B", switched.target().message());
 	}
 
 	@Test
@@ -375,6 +386,7 @@ class CheckpointTimelineTest {
 				"t1\tA\nt1\tB\n",
 				"t1\tA\nt2\ta\n",
 				"t1\tMain\n",
+				"t1\tmaın\n",
 				"t1\tTimeline 1")) {
 			Files.writeString(metaFile, invalid, StandardCharsets.UTF_8);
 			IllegalArgumentException error = assertThrows(IllegalArgumentException.class, store::listTimelines,

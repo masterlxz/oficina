@@ -878,7 +878,7 @@ public final class CheckpointStore {
 	}
 
 	/** Case-insensitive key for timeline names: lower-case in the root locale, shared by lookup and duplicates. */
-	private static String timelineNameKey(String name) {
+	public static String timelineNameKey(String name) {
 		return name.toLowerCase(Locale.ROOT);
 	}
 
@@ -1046,7 +1046,8 @@ public final class CheckpointStore {
 		if (cleanName.length() > MAX_NAME_LENGTH) {
 			throw new IllegalArgumentException("The timeline name can have at most " + MAX_NAME_LENGTH + " characters.");
 		}
-		if (isMainQuery(cleanName)) {
+		if (isMainQuery(cleanName) || cleanName.equalsIgnoreCase(Timeline.MAIN_ID)
+				|| cleanName.equalsIgnoreCase(Timeline.MAIN_NAME)) {
 			throw new IllegalArgumentException("The timeline name \"" + Timeline.MAIN_NAME + "\" is reserved.");
 		}
 		if (TIMELINE_ID_PATTERN.matcher(timelineNameKey(cleanName)).matches()) {
