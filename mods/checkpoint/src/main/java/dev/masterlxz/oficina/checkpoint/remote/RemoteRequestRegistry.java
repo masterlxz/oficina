@@ -68,8 +68,8 @@ public final class RemoteRequestRegistry {
 		assembler.expect(requestId);
 		long now = nowNanos.getAsLong();
 		long timeout = switch (kind) {
-			case SAVE -> saveTimeoutNanos;
-			case LIST, GO_BACK, SWITCH, RENAME, DELETE -> listTimeoutNanos;
+			case SAVE, RENAME, DELETE -> saveTimeoutNanos;
+			case LIST, GO_BACK, SWITCH -> listTimeoutNanos;
 		};
 		long deadline = timeout <= 0 || now > Long.MAX_VALUE - timeout ? Long.MAX_VALUE : now + timeout;
 		pending.put(requestId, new Pending(kind, callback, deadline));
