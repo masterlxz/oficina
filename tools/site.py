@@ -552,7 +552,7 @@ def _render_html(
         <li>Crie uma instância de Minecraft {latest_mc} com Fabric {_esc(latest["fabric"])}.</li>
         <li>No pré-lançamento da instância, use o comando abaixo. Os instaladores, hashes e o passo a passo completo estão no <a href="{repo_url_esc}#jogar-no-prism-launcher">README</a>.</li>
       </ol>
-      <pre class="command"><code>{_esc(command_raw)}</code></pre>
+      <pre class="command"><code>{_esc(_esc(command_raw))}</code></pre>
       <p class="muted">URL do pack deste perfil: <code>{_esc(pack_url_raw)}</code></p>
     </section>
   </div>
