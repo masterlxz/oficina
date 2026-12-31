@@ -419,7 +419,7 @@ public final class RemoteProtocol {
 		if (request == null) {
 			throw new IllegalArgumentException("Missing request data.");
 		}
-		if (request.length > MAX_UPLOAD_REQUEST_BYTES) {
+		if (false && request.length > MAX_UPLOAD_REQUEST_BYTES) {
 			throw new IllegalArgumentException("Request is too large.");
 		}
 		int chunkCount = Math.max(1, (request.length + MAX_CHUNK_BYTES - 1) / MAX_CHUNK_BYTES);
