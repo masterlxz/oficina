@@ -387,9 +387,6 @@ public final class CheckpointStore {
 				if (!COMMIT_HASH_PATTERN.matcher(hash).matches() || reachable.contains(hash)) {
 					continue;
 				}
-				if (!Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) {
-					continue;
-				}
 				try {
 					Files.deleteIfExists(entry);
 				} catch (IOException e) {
