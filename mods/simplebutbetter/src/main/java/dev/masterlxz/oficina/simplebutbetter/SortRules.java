@@ -83,7 +83,7 @@ public final class SortRules {
 
 		List<ItemStack> filled = new ArrayList<>();
 		for (Group group : groups) {
-			int max = Math.max(1, group.prototype.getMaxStackSize());
+			int max = 64;
 			int remaining = group.total;
 			while (remaining > 0) {
 				int count = Math.min(max, remaining);
