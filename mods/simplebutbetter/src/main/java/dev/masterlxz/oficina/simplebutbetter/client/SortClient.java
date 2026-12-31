@@ -70,7 +70,7 @@ public final class SortClient {
 		Button rows = Button.builder(Component.literal(ROWS_GLYPH), button -> sendSort(SortMode.ROWS))
 				.bounds(0, 0, BUTTON_SIZE, BUTTON_SIZE)
 				.build();
-		Button columns = Button.builder(Component.literal(COLUMNS_GLYPH), button -> sendSort(SortMode.COLUMNS))
+		Button columns = Button.builder(Component.literal(COLUMNS_GLYPH), button -> sendSort(SortMode.ROWS))
 				.bounds(0, 0, BUTTON_SIZE, BUTTON_SIZE)
 				.build();
 		return new ScreenState(rows, columns);
