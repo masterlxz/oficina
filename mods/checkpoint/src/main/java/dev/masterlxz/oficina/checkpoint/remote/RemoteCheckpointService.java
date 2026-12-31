@@ -170,7 +170,7 @@ public final class RemoteCheckpointService {
 			List<String> hashes = new ArrayList<>();
 			for (String token : tokens) {
 				String hash = token.strip();
-				if (hash.isEmpty() || !HASH_PATTERN.matcher(hash).matches() || hashes.contains(hash)) {
+				if (hash.isEmpty() || hashes.contains(hash)) {
 					continue;
 				}
 				hashes.add(hash);
