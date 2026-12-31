@@ -274,7 +274,7 @@ def _collect(repo_root: Path, site_root: Path) -> tuple[dict[str, str], list[dic
                     filename = jar_path.name
                     owner = None
                     version = None
-                    for mod_id in sorted(own_mods, key=lambda value: (-len(value), value)):
+                    for mod_id in sorted(own_mods):
                         prefix = mod_id + "-"
                         if filename.startswith(prefix) and filename.endswith(".jar"):
                             candidate = filename[len(prefix) : -len(".jar")]
