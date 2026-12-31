@@ -277,7 +277,7 @@ def build_mrpack(
                         raise MrpackError(f"{rel_meta}: {exc}") from exc
                     except MrpackError:
                         continue
-                    if len(content) > limit:
+                    if len(content) >= limit:
                         if limit < MAX_DOWNLOAD_BYTES:
                             raise MrpackError(
                                 f"{rel_meta}: downloads para conferir sha256 excedem o teto total de "
