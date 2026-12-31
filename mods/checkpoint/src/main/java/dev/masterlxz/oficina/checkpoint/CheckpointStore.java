@@ -720,12 +720,12 @@ public final class CheckpointStore {
 			Checkpoint target = resolve(checkpoints, nameOrHash);
 			int index = checkpoints.indexOf(target);
 			String parent = index + 1 < checkpoints.size() ? checkpoints.get(index + 1).hash() : null;
+			cleanupOrphanScreenshots(dotGit);
 			if (parent == null) {
 				run("update-ref", "-d", MAIN_REF);
 			} else {
 				run("update-ref", MAIN_REF, parent);
 			}
-			cleanupOrphanScreenshots(dotGit);
 			return index + 1;
 		} finally {
 			lock.unlock();
