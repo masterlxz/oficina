@@ -100,6 +100,7 @@ class _CdnRedirectHandler(urllib.request.HTTPRedirectHandler):
 _DOWNLOAD_OPENER = urllib.request.build_opener(_CdnRedirectHandler())
 
 
+# Mesma checagem existe em modrinth_publish.py; manter as duas em sincronia.
 def _is_api_url(url: str) -> bool:
     if not isinstance(url, str):
         return False

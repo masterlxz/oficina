@@ -323,6 +323,31 @@ fabric = "0.20.1"
         self.assertIn("teto total", str(ctx.exception))
         self.assertEqual(["https://cdn.modrinth.com/data/sodium/versions/v1/other.jar"], downloaded)
 
+    def test_sha256_total_cap_sums_across_mods(self) -> None:
+        first = b"1" * 6
+        second = b"2" * 6
+        for meta_name, filename, version_id, content in (
+            ("fabric-api", "fabric-api.jar", "v2", first),
+            ("sodium", "sodium.jar", "v1", second),
+        ):
+            toml = self.site_root / "v" / MC / "padrao" / "mods" / f"{meta_name}.pw.toml"
+            toml.write_text(
+                toml.read_text(encoding="utf-8")
+                .replace('hash-format = "sha512"', 'hash-format = "sha256"')
+                .replace(DIGEST, hashlib.sha256(content).hexdigest()),
+                encoding="utf-8",
+            )
+
+        def download(url: str) -> bytes:
+            return first if url.endswith("fabric-api.jar") else second
+
+        with mock.patch.object(mrpack, "MAX_TOTAL_DOWNLOAD_BYTES", 10):
+            with self.assertRaises(mrpack.MrpackError) as ctx:
+                mrpack.build_mrpack(
+                    self.site_root, self.root / "acrossmods", self.fetch, MC, "padrao", download_bytes=download
+                )
+        self.assertIn("teto total", str(ctx.exception))
+
     def test_sha256_exact_total_cap_is_accepted(self) -> None:
         content = b"sha-content"
         sha = hashlib.sha256(content).hexdigest()
@@ -1227,6 +1252,20 @@ class PublishMainTest(unittest.TestCase):
             with mock.patch.object(modrinth_publish, "ModrinthApi", lambda token: api):
                 with contextlib.redirect_stderr(err):
                     code = modrinth_publish.main(self.argv(bad))
+        self.assertEqual(1, code)
+        self.assertIn(".mrpack inválido", err.getvalue())
+        self.assertEqual([], api.created)
+
+    def test_main_rejects_runtime_error_from_mrpack_read(self) -> None:
+        api = RecordingApi("token")
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, {"MODRINTH_TOKEN": "token-123"}):
+            with mock.patch.object(modrinth_publish, "ModrinthApi", lambda token: api):
+                with mock.patch.object(
+                    modrinth_publish.zipfile.ZipFile, "read", side_effect=RuntimeError("File is encrypted")
+                ):
+                    with contextlib.redirect_stderr(err):
+                        code = modrinth_publish.main(self.argv())
         self.assertEqual(1, code)
         self.assertIn(".mrpack inválido", err.getvalue())
         self.assertEqual([], api.created)

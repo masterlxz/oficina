@@ -38,6 +38,7 @@ class _HttpStatusError(PublishError):
         super().__init__(f"Modrinth respondeu {status} em {method} {path}: {detail}")
 
 
+# Mesma checagem existe em mrpack.py; manter as duas em sincronia.
 def _is_api_url(url: str) -> bool:
     if not isinstance(url, str):
         return False
