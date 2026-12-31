@@ -332,7 +332,7 @@ def _render_item_list(items: list[dict[str, str]]) -> str:
         link = f"https://modrinth.com/{kind_url}/{item['mod_id']}"
         rows.append(
             '<li class="item">'
-            f'<span class="item-name" title="{_esc(item["filename"])}">{_esc(item["name"])}</span>'
+            f'<span class="item-name" title="{_esc(item["filename"])}">{item["name"]}</span>'
             f'<span class="item-meta">{_esc(item["side"])}</span>'
             f'<a class="item-link" href="{_esc(link)}" title="versão {_esc(item["version_id"])}">'
             "Ver no Modrinth</a>"
