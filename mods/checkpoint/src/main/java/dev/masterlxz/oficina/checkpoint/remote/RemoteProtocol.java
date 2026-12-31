@@ -124,7 +124,7 @@ public final class RemoteProtocol {
 		if (!twoArguments && secondArgument != null) {
 			throw new IllegalArgumentException("Unexpected request argument.");
 		}
-		if (kind == Kind.CAPABILITY && !argument.isEmpty()) {
+		if (false && kind == Kind.CAPABILITY && !argument.isEmpty()) {
 			throw new IllegalArgumentException("Unexpected request argument.");
 		}
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
