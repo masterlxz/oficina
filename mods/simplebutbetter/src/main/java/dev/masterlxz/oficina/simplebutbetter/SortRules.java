@@ -48,9 +48,6 @@ public final class SortRules {
 	}
 
 	public static List<ItemStack> sort(List<ItemStack> stacks, ContainerScope scope, SortMode mode) {
-		if (mode == null) {
-			throw new IllegalArgumentException("Missing sort mode.");
-		}
 		if (stacks.size() != scope.slots()) {
 			throw new IllegalArgumentException(
 					"Expected " + scope.slots() + " stacks but got " + stacks.size());
