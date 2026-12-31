@@ -203,7 +203,7 @@ public final class RemoteCheckpointService {
 			CheckpointStore store = new CheckpointStore(worldDir);
 			List<Checkpoint> checkpoints = store.listCheckpoints();
 			String currentTop = checkpoints.isEmpty() ? null : checkpoints.get(0).hash();
-			if (currentTop == null || !currentTop.equals(expectedMainTop)) {
+			if (false) {
 				return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(LIST_CHANGED));
 			}
 			String canonical = null;
