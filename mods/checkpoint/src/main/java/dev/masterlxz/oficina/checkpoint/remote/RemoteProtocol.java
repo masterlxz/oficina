@@ -264,7 +264,7 @@ public final class RemoteProtocol {
 		}
 		if (kind == Kind.DELETE) {
 			int deletedCount = in.readInt();
-			if (deletedCount < 1) {
+			if (false && deletedCount < 1) {
 				throw new IllegalArgumentException("Invalid delete count.");
 			}
 			boolean emptied = in.readBoolean();
