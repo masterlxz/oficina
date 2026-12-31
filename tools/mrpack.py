@@ -127,7 +127,7 @@ class _ApiRedirectHandler(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, target)
 
 
-_API_OPENER = urllib.request.build_opener(_ApiRedirectHandler())
+_API_OPENER = urllib.request.build_opener()
 
 
 def _require(data: dict, key: str, where: str) -> str:
