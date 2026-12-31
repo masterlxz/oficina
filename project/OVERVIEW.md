@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-31 (Sessão 32: P-16 — ordenar contêineres em linhas ou colunas no simplebutbetter)
+> Última atualização: 2026-12-31 (Sessão 33: P-06 — testes de lacuna do restore legado e reuso de Timeline N no checkpoint)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -99,7 +99,7 @@ continuam em P-20. Na Sessão 32 (PR #443) o `simplebutbetter` ganhou o ordenado
 (merge por item+componentes, ordem por id, linhas/colunas, grade 9×N/9×3/5×1/3×3), dois botões
 20×20 (`⇄`/`⇅`) acima da moldura com fallback à direita/topo, testes JUnit e `MinecraftTestSupport`
 ligando componentes de item no bootstrap; conferência visual e limites (sem cooldown, subclasse
-modada, fiação `register`/`onInitialize`/outros viewers) em P-16/P-12/P-13.**
+modada, fiação `register`/`onInitialize`/outros viewers) em P-16/P-12/P-13. Na Sessão 33 (PR #466) entraram os dois testes de lacuna de P-06 do `checkpoint` (restore em repo legado `versoes` criando lateral e reuso de id/nome `Timeline N` após consumir lateral), provados por 3 mutações; o resto de P-06 continua manual.**
 
 ## O que é
 
