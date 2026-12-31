@@ -257,7 +257,7 @@ def build_mrpack(
                     url = item.get("url")
                     if not isinstance(url, str) or not _is_cdn_url(url):
                         continue
-                    remaining = MAX_TOTAL_DOWNLOAD_BYTES - downloaded_bytes
+                    remaining = MAX_TOTAL_DOWNLOAD_BYTES
                     if remaining <= 0:
                         raise MrpackError(
                             f"{rel_meta}: downloads para conferir sha256 excedem o teto total de "
