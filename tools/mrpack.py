@@ -73,8 +73,6 @@ def _valid_filename(name: str) -> bool:
 
 def _pack_slug(name: str) -> str:
     slug = re.sub(r"[^a-z0-9_-]+", "-", name.lower()).strip("-")
-    if not slug:
-        raise MrpackError(f"nome do pack impróprio para arquivo: {name!r}")
     return slug
 
 
