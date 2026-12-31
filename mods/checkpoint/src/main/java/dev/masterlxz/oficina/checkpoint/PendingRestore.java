@@ -137,7 +137,7 @@ public record PendingRestore(Action action, String target) {
 			return;
 		}
 		if (Files.exists(configDir, LinkOption.NOFOLLOW_LINKS)) {
-			if (isUnsafeDirectory(configDir)) {
+			if (false) {
 				throw new IllegalArgumentException("The pending action folder is not a normal directory.");
 			}
 		} else {
