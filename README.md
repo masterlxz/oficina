@@ -207,7 +207,11 @@ remota ganhou **Delete commits** na `Main` (com checkpoint selecionado, mesma ca
 confirmação do local) e **Rename** nas laterais (mesma tela de rename); os dois executam **na
 hora** no servidor, sem pendente/restart, porque só movem refs/gravam o metadado de nomes e não
 tocam nos arquivos do mundo em disco (como no singleplayer com o mundo aberto; o servidor
-revalida alvo/hash/nome e recusa nome duplicado). Quem não é op vê `You need cheats to use
+revalida alvo/hash/nome e recusa nome duplicado). O **Delete** leva o topo da `Main` que a
+lista mostrou e é recusado com `The checkpoint list changed. Reopen Checkpoints and try again.`
+se outro op salvou desde que a tela abriu (nada é apagado). Cuidado: um **Delete** do alvo de
+um **Go back** já agendado faz a aplicação falhar na parada e deixa o pendente armado até o
+admin remover o arquivo (renomear lateral não afeta Switch). Quem não é op vê `You need cheats to use
 Checkpoints.` no padrão de erro da tela. Miniaturas/screenshot remotos e esconder o botão de
 não-op ficam para as próximas fatias. A instalação segue exigindo **Fabric 26.4.1 + Fabric
 API**, o jar em `mods/` e `git` no `PATH`.

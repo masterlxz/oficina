@@ -200,7 +200,17 @@ comandos `/checkpoint`.
   `pending-restore.txt` v2 (`action=restore`/`action=switch`); no `SERVER_STOPPED` o applier
   chama `restoreCheckpointByHash` ou `switchTimeline`, com as mesmas regras do ADR 0009
   (preservar o topo da Main como lateral, consumir a lateral no Switch, rollback/fail-closed).
-  Rename/Delete remotos ficam para 4b-3.
+  Rename/Delete remotos ficam para 4b-3 (ver a seção da Fatia 4b-3 abaixo).
+
+## Decisão (Fatia 4b-3, este PR)
+
+- No servidor dedicado (ADR 0004), **Rename** remoto só grava o metadado de nome (id canônico
+  `tN` de uma lateral, nome validado e único, Main recusada) e **Delete** remoto apaga commits
+  em cascata na Main (hash canônico; exige o `mainTopHash` visto no LIST e recusa com
+  `The checkpoint list changed. Reopen Checkpoints and try again.` se a Main mudou desde a
+  lista); os dois executam na hora no servidor, sem pendente/restart, porque não tocam nos
+  arquivos do mundo (refs/metadado). Miniaturas/screenshot remotos e esconder o botão de não-op
+  ficam para a próxima fatia.
 
 ## Alternativas descartadas
 
