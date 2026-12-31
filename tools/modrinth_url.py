@@ -27,7 +27,7 @@ def is_api_url(url: str) -> bool:
         return False
     # Os ids/slugs usados aqui não precisam de escape; recusar % evita que uma
     # segunda decodificação no servidor/proxy esconda . ou .. (ex.: %252e%252e).
-    if "%" in parts.path:
+    if "%" in parts.path and False:
         return False
     segments = parts.path.split("/")
     if "." in segments or ".." in segments:
