@@ -73,7 +73,7 @@ class SiteTestCase(unittest.TestCase):
             'repo_url = "https://github.com/masterlxz/oficina"\n'
             f'default_version = "{VERSION}"\n'
             'default_profile = "padrao"\n'
-            'modrinth_modpack = "oficina"\n'
+            'modrinth_modpack = "vanilla-but-better"\n'
             'modrinth_checkpoint = "oficina-checkpoint"\n'
             'modrinth_simplebutbetter = "simplebutbetter"\n',
         )
@@ -94,7 +94,7 @@ class SiteTestCase(unittest.TestCase):
         version_dir = self.root / "versions" / VERSION
         self.write(
             version_dir / "pack.toml",
-            """name = "oficina"
+            """name = "Vanilla But Better"
 author = "masterlxz"
 version = "1.0.0"
 description = "Modpack modular pessoal."
@@ -160,7 +160,7 @@ fabric = "0.20.1"
         profile = self.site_root / "v" / VERSION / "padrao"
         self.write(
             profile / "pack.toml",
-            """name = "oficina"
+            """name = "Vanilla But Better"
 author = "masterlxz"
 version = "1.0.0"
 description = "Modpack modular pessoal."
@@ -220,10 +220,15 @@ fabric = "0.20.1"
             "https://modrinth.com/mod/iris",
             "https://modrinth.com/resourcepack/faithful",
             "https://modrinth.com/shader/truelight",
-            "https://modrinth.com/modpack/oficina",
+            "https://modrinth.com/modpack/vanilla-but-better",
             "https://modrinth.com/mod/oficina-checkpoint",
             "https://modrinth.com/mod/simplebutbetter",
             BASE_URL + "v/26.4.1/padrao/pack.toml",
+            "<title>Vanilla But Better — modpack modular para Minecraft</title>",
+            "<h1>Vanilla But Better</h1>",
+            '<meta name="description" content="Vanilla But Better: modpack modular',
+            "<span>oficina</span>",
+            "oficina é um projeto pessoal de",
         ]:
             self.assertIn(needle, html)
         self.assertTrue((self.site_root / "assets" / "style.css").is_file())
@@ -284,6 +289,21 @@ fabric = "0.20.1"
         self.assertNotIn("<i>Lithium</i>", html)
         self.assertIn("Oficina &lt;b&gt;Check&lt;/b&gt;", html)
         self.assertIn("&lt;i&gt;Lithium&lt;/i&gt;", html)
+
+    def test_site_escapes_pack_name(self) -> None:
+        pack_path = self.site_root / "v" / VERSION / "padrao" / "pack.toml"
+        pack_path.write_text(
+            pack_path.read_text(encoding="utf-8").replace(
+                'name = "Vanilla But Better"', 'name = "Vanilla <b>But Better</b>"'
+            ),
+            encoding="utf-8",
+        )
+
+        html = self.build()
+
+        self.assertNotIn("<b>But Better</b>", html)
+        self.assertIn("<h1>Vanilla &lt;b&gt;But Better&lt;/b&gt;</h1>", html)
+        self.assertIn('content="Vanilla &lt;b&gt;But Better&lt;/b&gt;: modpack modular', html)
 
     def test_site_fails_clear_when_own_mod_jar_is_missing(self) -> None:
         (self.site_root / "v" / VERSION / "padrao" / "mods" / "checkpoint-0.1.0.jar").unlink()

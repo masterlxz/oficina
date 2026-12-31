@@ -56,7 +56,7 @@ class MrpackTest(unittest.TestCase):
         profile = self.site_root / "v" / MC / "padrao"
         write(
             profile / "pack.toml",
-            f"""name = "oficina"
+            f"""name = "Vanilla But Better"
 author = "masterlxz"
 version = "1.0.0"
 description = "Modpack modular."
@@ -111,7 +111,7 @@ fabric = "0.20.1"
         first = first_path.read_bytes()
         second = self.build("out2").read_bytes()
         self.assertEqual(first, second)
-        self.assertEqual("oficina-1.0.0.mrpack", first_path.name)
+        self.assertEqual("vanilla-but-better-1.0.0.mrpack", first_path.name)
 
         with zipfile.ZipFile(io.BytesIO(first)) as archive:
             names = archive.namelist()
@@ -125,7 +125,7 @@ fabric = "0.20.1"
             self.assertEqual(1, manifest["formatVersion"])
             self.assertEqual("minecraft", manifest["game"])
             self.assertEqual("1.0.0", manifest["versionId"])
-            self.assertEqual("oficina", manifest["name"])
+            self.assertEqual("Vanilla But Better", manifest["name"])
             self.assertEqual({"minecraft": MC, "fabric-loader": "0.20.1"}, manifest["dependencies"])
             files = {entry["path"]: entry for entry in manifest["files"]}
             self.assertEqual(["mods/fabric-api.jar", "mods/sodium.jar"], sorted(files))
@@ -141,6 +141,26 @@ fabric = "0.20.1"
             self.assertEqual(b"jar-bytes", archive.read("overrides/mods/checkpoint-0.1.0.jar"))
             for info in archive.infolist():
                 self.assertEqual((1980, 1, 1, 0, 0, 0), info.date_time)
+
+    def test_pack_name_derives_lowercase_slug_for_filename(self) -> None:
+        pack_path = self.site_root / "v" / MC / "padrao" / "pack.toml"
+        pack_path.write_text(
+            pack_path.read_text(encoding="utf-8").replace(
+                'name = "Vanilla But Better"', 'name = " Vanilla  But Better! "'
+            ),
+            encoding="utf-8",
+        )
+        self.assertEqual("vanilla-but-better-1.0.0.mrpack", self.build().name)
+
+    def test_rejects_pack_name_without_file_slug(self) -> None:
+        pack_path = self.site_root / "v" / MC / "padrao" / "pack.toml"
+        pack_path.write_text(
+            pack_path.read_text(encoding="utf-8").replace('name = "Vanilla But Better"', 'name = "###"'),
+            encoding="utf-8",
+        )
+        with self.assertRaises(mrpack.MrpackError) as ctx:
+            self.build()
+        self.assertIn("nome do pack impróprio", str(ctx.exception))
 
     def test_rejects_hash_mismatch_with_api(self) -> None:
         self.files["v1"]["files"][0]["hashes"]["sha512"] = "d" * 128
@@ -517,8 +537,8 @@ fabric = "0.20.1"
             with contextlib.redirect_stdout(out):
                 code = mrpack.main(["--repo", str(repo), "--site", str(self.site_root), "--out-dir", str(out_dir)])
         self.assertEqual(0, code)
-        self.assertTrue((out_dir / "oficina-1.0.0.mrpack").is_file())
-        self.assertIn("oficina-1.0.0.mrpack", out.getvalue())
+        self.assertTrue((out_dir / "vanilla-but-better-1.0.0.mrpack").is_file())
+        self.assertIn("vanilla-but-better-1.0.0.mrpack", out.getvalue())
 
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
@@ -1072,7 +1092,7 @@ class PublishMainTest(unittest.TestCase):
         self.repo = self.root / "repo"
         write(
             self.repo / "project" / "modrinth.toml",
-            '[projects]\nmodpack = "oficina"\ncheckpoint = "oficina-checkpoint"\nsimplebutbetter = "simplebutbetter"\n',
+            '[projects]\nmodpack = "vanilla-but-better"\ncheckpoint = "oficina-checkpoint"\nsimplebutbetter = "simplebutbetter"\n',
         )
         for mod_id, name in (("checkpoint", "Checkpoint"), ("simplebutbetter", "Simple But Better")):
             write(
@@ -1084,8 +1104,8 @@ class PublishMainTest(unittest.TestCase):
                 json.dumps({"name": name}),
             )
             (self.root / f"{mod_id}-0.1.0.jar").write_bytes(f"jar-{mod_id}".encode())
-        self.mrpack = self.root / "oficina-1.0.0.mrpack"
-        manifest = {"name": "oficina", "versionId": "1.0.0", "dependencies": {"minecraft": "26.4.1"}}
+        self.mrpack = self.root / "vanilla-but-better-1.0.0.mrpack"
+        manifest = {"name": "Vanilla But Better", "versionId": "1.0.0", "dependencies": {"minecraft": "26.4.1"}}
         with zipfile.ZipFile(self.mrpack, "w") as archive:
             archive.writestr("modrinth.index.json", json.dumps(manifest))
 
@@ -1131,7 +1151,7 @@ class PublishMainTest(unittest.TestCase):
             [
                 ("id-oficina-checkpoint", "checkpoint-0.1.0.jar"),
                 ("id-simplebutbetter", "simplebutbetter-0.1.0.jar"),
-                ("id-oficina", "oficina-1.0.0.mrpack"),
+                ("id-vanilla-but-better", "vanilla-but-better-1.0.0.mrpack"),
             ],
             created,
         )
