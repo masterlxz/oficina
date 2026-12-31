@@ -82,8 +82,6 @@ def _is_cdn_url(url: str) -> bool:
     return (
         parts.scheme == "https"
         and parts.hostname == CDN_HOST
-        and parts.username is None
-        and parts.password is None
         and port in (None, 443)
         and parts.path.startswith("/")
     )
