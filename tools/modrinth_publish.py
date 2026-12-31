@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -22,6 +23,22 @@ FILE_RE = re.compile(r"^[A-Za-z0-9._+-]+$")
 
 class PublishError(Exception):
     pass
+
+
+class _HttpStatusError(PublishError):
+    def __init__(self, method: str, path: str, status: int, detail: str) -> None:
+        self.method = method
+        self.path = path
+        self.status = status
+        self.detail = detail
+        super().__init__(f"Modrinth respondeu {status} em {method} {path}: {detail}")
+
+
+def _decode_json(payload: bytes, where: str):
+    try:
+        return json.loads(payload.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise PublishError(f"resposta inválida do Modrinth em {where}: {exc}") from exc
 
 
 def _multipart(data: dict, filename: str, content: bytes) -> tuple[str, bytes]:
@@ -61,13 +78,13 @@ class ModrinthApi:
         self._transport = request or self._urllib_request
 
     def _urllib_request(self, method: str, url: str, headers: dict, body: bytes | None):
-        request = urllib.request.Request(url, data=body, headers=headers, method=method)
         try:
+            request = urllib.request.Request(url, data=body, headers=headers, method=method)
             with urllib.request.urlopen(request, timeout=60) as response:
                 return response.status, response.read()
         except urllib.error.HTTPError as exc:
             return exc.code, exc.read()
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
             raise PublishError(f"falha de rede falando com o Modrinth: {exc}") from exc
 
     def _request(self, method: str, path: str, body: bytes | None = None, extra_headers: dict | None = None):
@@ -77,22 +94,26 @@ class ModrinthApi:
         status, payload = self._transport(method, self.base_url + path, headers, body)
         if status < 200 or status >= 300:
             detail = payload.decode("utf-8", errors="replace")[:300]
-            raise PublishError(f"Modrinth respondeu {status} em {method} {path}: {detail}")
+            raise _HttpStatusError(method, path, status, detail)
         return payload
 
     def get_project(self, slug: str) -> dict:
         try:
             payload = self._request("GET", f"/project/{slug}")
-        except PublishError as exc:
-            raise PublishError(f"projeto não encontrado no Modrinth: {slug} (crie-o uma vez no site): {exc}") from exc
-        data = json.loads(payload.decode("utf-8"))
+        except _HttpStatusError as exc:
+            if exc.status == 404:
+                raise PublishError(
+                    f"projeto não encontrado no Modrinth: {slug} (crie-o uma vez no site): {exc}"
+                ) from exc
+            raise
+        data = _decode_json(payload, f"/project/{slug}")
         if not isinstance(data, dict) or not isinstance(data.get("id"), str):
             raise PublishError(f"resposta sem id para o projeto {slug}")
         return data
 
     def list_versions(self, slug: str) -> list[dict]:
         payload = self._request("GET", f"/project/{slug}/version")
-        data = json.loads(payload.decode("utf-8"))
+        data = _decode_json(payload, f"/project/{slug}/version")
         if not isinstance(data, list):
             raise PublishError(f"lista de versões inválida para {slug}")
         return data
@@ -100,7 +121,7 @@ class ModrinthApi:
     def create_version(self, data: dict, filename: str, content: bytes) -> dict:
         content_type, body = _multipart(data, filename, content)
         payload = self._request("POST", "/version", body, {"Content-Type": content_type})
-        return json.loads(payload.decode("utf-8"))
+        return _decode_json(payload, "POST /version")
 
 
 def publish_artifact(
@@ -161,8 +182,11 @@ def _gradle_property(path: Path, key: str) -> str:
         raise PublishError(f"arquivo ausente: {path}")
     for line in path.read_text(encoding="utf-8").splitlines():
         stripped = line.strip()
-        if stripped.startswith(key + "="):
-            value = stripped.split("=", 1)[1].strip()
+        if "=" not in stripped:
+            continue
+        name, value = stripped.split("=", 1)
+        if name.strip() == key:
+            value = value.strip()
             if value:
                 return value
     raise PublishError(f"{path}: propriedade ausente ou vazia: {key}")

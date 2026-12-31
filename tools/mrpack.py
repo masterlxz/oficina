@@ -2,20 +2,23 @@
 
 Os arquivos de terceiros apontam para o CDN do Modrinth (URL, sha1/sha512 e tamanho
 obtidos da API pública por version id, conferidos contra o hash do `.pw.toml`; para
-`hash-format = "sha256"` o arquivo é baixado com teto de 64 MiB para conferir o sha256);
-os arquivos locais (jars próprios e configs) entram em `overrides/`.
+`hash-format = "sha256"` o arquivo é baixado do CDN do Modrinth com teto de 64 MiB por
+arquivo e 64 MiB no total por build para conferir o sha256); os arquivos locais (jars
+próprios e configs) entram em `overrides/`.
 """
 
 from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import io
 import json
 import re
 import sys
 import tomllib
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -23,6 +26,11 @@ from pathlib import Path
 KIND_DIRS = ("mods", "resourcepacks", "shaderpacks")
 KIND_EXT = {"mods": ".jar", "resourcepacks": ".zip", "shaderpacks": ".zip"}
 MAX_DOWNLOAD_BYTES = 64 * 1024 * 1024
+MAX_TOTAL_DOWNLOAD_BYTES = 64 * 1024 * 1024
+CDN_HOST = "cdn.modrinth.com"
+WINDOWS_RESERVED_NAMES = frozenset(
+    ["CON", "PRN", "AUX", "NUL"] + [f"COM{i}" for i in range(1, 10)] + [f"LPT{i}" for i in range(1, 10)]
+)
 ZIP_DATE = (1980, 1, 1, 0, 0, 0)
 API_BASE = "https://api.modrinth.com/v2"
 USER_AGENT = "masterlxz-oficina-mrpack/1.0"
@@ -30,6 +38,10 @@ NAME_RE = re.compile(r"^[A-Za-z0-9._+-]+$")
 
 
 class MrpackError(Exception):
+    pass
+
+
+class _DownloadLimitError(MrpackError):
     pass
 
 
@@ -44,9 +56,40 @@ def _read_toml(path: Path) -> dict:
 
 
 def _valid_filename(name: str) -> bool:
-    if not name or name in {".", ".."} or name != name.strip():
+    if not name or name in {".", ".."} or name != name.strip() or name.endswith("."):
         return False
-    return not any(ch in "/\\" or ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in name)
+    if any(ch in '/\\<>:"|?*' or ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in name):
+        return False
+    return name.split(".", 1)[0].upper() not in WINDOWS_RESERVED_NAMES
+
+
+def _is_cdn_url(url: str) -> bool:
+    if not isinstance(url, str):
+        return False
+    try:
+        parts = urllib.parse.urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return False
+    return (
+        parts.scheme == "https"
+        and parts.hostname == CDN_HOST
+        and parts.username is None
+        and parts.password is None
+        and port in (None, 443)
+        and parts.path.startswith("/")
+    )
+
+
+class _CdnRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urllib.parse.urljoin(req.full_url, newurl)
+        if not _is_cdn_url(target):
+            raise MrpackError(f"redirect para fora do CDN do Modrinth: {target!r}")
+        return super().redirect_request(req, fp, code, msg, headers, target)
+
+
+_DOWNLOAD_OPENER = urllib.request.build_opener(_CdnRedirectHandler())
 
 
 def _require(data: dict, key: str, where: str) -> str:
@@ -64,15 +107,20 @@ def _env_for_side(side: str) -> dict[str, str]:
     return {"client": "required", "server": "required"}
 
 
-def _download_bytes(url: str) -> bytes:
+def _download_bytes(url: str, max_bytes: int = MAX_DOWNLOAD_BYTES) -> bytes:
+    if not _is_cdn_url(url):
+        raise MrpackError(f"URL fora do CDN do Modrinth: {url!r}")
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:
-            data = response.read(MAX_DOWNLOAD_BYTES + 1)
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        with _DOWNLOAD_OPENER.open(request, timeout=60) as response:
+            final_url = response.geturl()
+            if not _is_cdn_url(final_url):
+                raise MrpackError(f"download redirecionado para fora do CDN do Modrinth: {final_url!r}")
+            data = response.read(max_bytes + 1)
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
         raise MrpackError(f"não consegui baixar {url}: {exc}") from exc
-    if len(data) > MAX_DOWNLOAD_BYTES:
-        raise MrpackError(f"arquivo de {url} excede o teto de {MAX_DOWNLOAD_BYTES} bytes")
+    if len(data) > max_bytes:
+        raise _DownloadLimitError(f"arquivo de {url} excede o teto de {max_bytes} bytes")
     return data
 
 
@@ -84,7 +132,7 @@ def _fetch_version(version_id: str) -> dict:
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
             return json.loads(response.read().decode("utf-8"))
-    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
         raise MrpackError(f"não consegui consultar a versão {version_id} no Modrinth: {exc}") from exc
 
 
@@ -125,6 +173,7 @@ def build_mrpack(
     manifest_files: list[dict] = []
     local: dict[str, bytes] = {}
     seen_paths: set[str] = set()
+    downloaded_bytes = 0
     for kind_dir in KIND_DIRS:
         folder = profile_dir / kind_dir
         if not folder.is_dir():
@@ -160,12 +209,32 @@ def build_mrpack(
                     continue
                 if hash_format == "sha256":
                     url = item.get("url")
-                    if not isinstance(url, str) or not url.startswith("https://cdn.modrinth.com/"):
+                    if not isinstance(url, str) or not _is_cdn_url(url):
                         continue
+                    remaining = MAX_TOTAL_DOWNLOAD_BYTES - downloaded_bytes
+                    if remaining <= 0:
+                        raise MrpackError(
+                            f"{rel_meta}: downloads para conferir sha256 excedem o teto total de "
+                            f"{MAX_TOTAL_DOWNLOAD_BYTES} bytes"
+                        )
+                    limit = min(MAX_DOWNLOAD_BYTES, remaining)
                     try:
-                        content = (download_bytes or _download_bytes)(url)
+                        content = download_bytes(url) if download_bytes is not None else _download_bytes(url, limit)
+                    except _DownloadLimitError as exc:
+                        if limit < MAX_DOWNLOAD_BYTES:
+                            raise MrpackError(
+                                f"{rel_meta}: downloads para conferir sha256 excedem o teto total de "
+                                f"{MAX_TOTAL_DOWNLOAD_BYTES} bytes"
+                            ) from exc
+                        raise MrpackError(f"{rel_meta}: {exc}") from exc
                     except MrpackError:
                         continue
+                    if len(content) > limit:
+                        raise MrpackError(
+                            f"{rel_meta}: downloads para conferir sha256 excedem o teto total de "
+                            f"{MAX_TOTAL_DOWNLOAD_BYTES} bytes"
+                        )
+                    downloaded_bytes += len(content)
                     if hashlib.sha256(content).hexdigest() == expected_hash:
                         chosen = item
                         break
@@ -187,7 +256,7 @@ def build_mrpack(
             size = chosen.get("size")
             if not isinstance(url, str) or not isinstance(size, int):
                 raise MrpackError(f"{rel_meta}: API sem url/tamanho para {version_id}")
-            if not url.startswith("https://cdn.modrinth.com/"):
+            if not _is_cdn_url(url):
                 raise MrpackError(f"{rel_meta}: URL fora do CDN do Modrinth: {url!r}")
             path = f"{kind_dir}/{filename}"
             if path in seen_paths:
