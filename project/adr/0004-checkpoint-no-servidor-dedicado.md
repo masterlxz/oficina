@@ -140,7 +140,11 @@ e não tem como rodar no servidor.
   string crua do cliente. Pedido novo sobrescreve o pendente anterior (o último vence, como no
   antigo `/checkpoint restore`); um pendente é apagado só quando o applier aplica com sucesso
   (se o delete falhar, a mensagem diz "Restore/Switch applied, but could not delete pending
-  restore file ..." e o arquivo fica para inspeção; o jogador não cancela pela tela).
+  action file ..." e o arquivo fica para inspeção; o jogador não cancela pela tela). A recusa de
+  symlink/não-diretório cobre só `config/` e `checkpoint/` abaixo do diretório do servidor (não
+  ancestrais acima dele, para um servidor em caminho com symlink continuar funcionando); as
+  operações são por caminho, então trocar esses diretórios entre a checagem e o I/O é um limite
+  local conhecido.
 - **Protocolo (sem bump de versão):** `checkpoint:remote_request` ganha `Kind.GO_BACK` (id 3,
   argumento hash de 40 hex) e `Kind.SWITCH` (id 4, argumento id `tN`); a resposta de sucesso
   tem o mesmo `kind` e nenhum payload (`Response.scheduled`); `VERSION` continua 1, então

@@ -174,14 +174,18 @@ class PendingRestoreTest {
 		Path serverDir = Files.createDirectories(root.resolve("server-symlink-config"));
 		Files.createSymbolicLink(serverDir.resolve("config"), realConfig);
 		Path file = PendingRestore.path(serverDir);
+		String expected = "The pending action folder is not a normal directory.";
 
-		assertThrows(IllegalArgumentException.class, () -> PendingRestore.write(file, HASH));
+		assertEquals(expected, assertThrows(IllegalArgumentException.class,
+				() -> PendingRestore.write(file, HASH)).getMessage());
 		assertFalse(Files.exists(realConfig.resolve("checkpoint").resolve("pending-restore.txt")));
 
 		Files.writeString(realConfig.resolve("checkpoint").resolve("pending-restore.txt"),
 				"version=1\nhash=" + HASH + "\n");
-		assertThrows(IllegalArgumentException.class, () -> PendingRestore.read(file));
-		assertThrows(IllegalArgumentException.class, () -> PendingRestore.delete(file));
+		assertEquals(expected, assertThrows(IllegalArgumentException.class,
+				() -> PendingRestore.read(file)).getMessage());
+		assertEquals(expected, assertThrows(IllegalArgumentException.class,
+				() -> PendingRestore.delete(file)).getMessage());
 		assertTrue(Files.exists(realConfig.resolve("checkpoint").resolve("pending-restore.txt")));
 	}
 
@@ -193,25 +197,53 @@ class PendingRestoreTest {
 		Path realCheckpoint = Files.createDirectories(root.resolve("real-checkpoint"));
 		Files.createSymbolicLink(config.resolve("checkpoint"), realCheckpoint);
 		Path file = PendingRestore.path(serverDir);
+		String expected = "The pending action folder is not a normal directory.";
 
-		assertThrows(IllegalArgumentException.class, () -> PendingRestore.write(file, HASH));
+		assertEquals(expected, assertThrows(IllegalArgumentException.class,
+				() -> PendingRestore.write(file, HASH)).getMessage());
 		assertFalse(Files.exists(realCheckpoint.resolve("pending-restore.txt")));
 
 		Files.writeString(realCheckpoint.resolve("pending-restore.txt"),
 				"version=1\nhash=" + HASH + "\n");
-		assertThrows(IllegalArgumentException.class, () -> PendingRestore.read(file));
-		assertThrows(IllegalArgumentException.class, () -> PendingRestore.delete(file));
+		assertEquals(expected, assertThrows(IllegalArgumentException.class,
+				() -> PendingRestore.read(file)).getMessage());
+		assertEquals(expected, assertThrows(IllegalArgumentException.class,
+				() -> PendingRestore.delete(file)).getMessage());
 		assertTrue(Files.exists(realCheckpoint.resolve("pending-restore.txt")));
 	}
 
 	@Test
-	void writeRejectsNonDirectoryParentComponent() throws Exception {
-		Path serverDir = Files.createDirectories(root.resolve("server-file-config"));
-		Files.writeString(serverDir.resolve("config"), "not a directory");
-		Path file = PendingRestore.path(serverDir);
+	void writeAllowsSymlinkedServerDirectoryAndChecksOnlyConfigAndCheckpoint() throws Exception {
+		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "symlink test is POSIX only");
+		Path realServer = Files.createDirectories(root.resolve("real-server"));
+		Path linkServer = root.resolve("link-server");
+		Files.createSymbolicLink(linkServer, realServer);
+		Path file = PendingRestore.path(linkServer);
 
-		assertThrows(IllegalArgumentException.class, () -> PendingRestore.write(file, HASH));
-		assertFalse(Files.exists(serverDir.resolve("config").resolve("checkpoint")));
+		PendingRestore.write(file, PendingRestore.switchTimeline("t2"));
+
+		assertEquals(Optional.of(PendingRestore.switchTimeline("t2")), PendingRestore.read(file));
+		Path realFile = realServer.resolve("config").resolve("checkpoint").resolve("pending-restore.txt");
+		assertTrue(Files.isRegularFile(realFile));
+		assertFalse(Files.isSymbolicLink(realFile));
+	}
+
+	@Test
+	void writeReadAndDeleteRejectNonDirectoryParentComponent() throws Exception {
+		Path serverDir = Files.createDirectories(root.resolve("server-file-config"));
+		Path config = serverDir.resolve("config");
+		Files.writeString(config, "not a directory");
+		Path file = PendingRestore.path(serverDir);
+		String expected = "The pending action folder is not a normal directory.";
+
+		assertEquals(expected, assertThrows(IllegalArgumentException.class,
+				() -> PendingRestore.write(file, HASH)).getMessage());
+		assertEquals(expected, assertThrows(IllegalArgumentException.class,
+				() -> PendingRestore.read(file)).getMessage());
+		assertEquals(expected, assertThrows(IllegalArgumentException.class,
+				() -> PendingRestore.delete(file)).getMessage());
+		assertEquals("not a directory", Files.readString(config));
+		assertFalse(Files.exists(config.resolve("checkpoint")));
 	}
 
 	@Test

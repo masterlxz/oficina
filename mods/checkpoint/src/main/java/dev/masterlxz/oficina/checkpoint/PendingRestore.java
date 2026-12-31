@@ -15,7 +15,13 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-/** Pending checkpoint action saved outside the world so the next server stop applies it. */
+/**
+ * Pending checkpoint action saved outside the world so the next server stop applies it.
+ * Symlink checks cover only config/ and checkpoint/ below the server directory (not
+ * ancestor symlinks, so a server path through a symlink keeps working). File operations
+ * are by path, so replacing those directories between the check and the I/O is a known
+ * local-window limit.
+ */
 public record PendingRestore(Action action, String target) {
 	public enum Action {
 		RESTORE("restore"),
@@ -84,14 +90,15 @@ public record PendingRestore(Action action, String target) {
 		if (pending == null) {
 			throw new IllegalArgumentException("Missing pending action.");
 		}
-		Path parent = file.getParent();
+		Path target = file.toAbsolutePath().normalize();
+		Path parent = target.getParent();
 		if (parent != null) {
 			ensureParentDirectory(parent);
 		}
-		if (isUnsafeExisting(file)) {
+		if (isUnsafeExisting(target)) {
 			throw new IllegalArgumentException("The pending action file is not a normal file.");
 		}
-		Path temp = file.resolveSibling(file.getFileName() + TEMP_SUFFIX);
+		Path temp = target.resolveSibling(target.getFileName() + TEMP_SUFFIX);
 		if (isUnsafeExisting(temp)) {
 			throw new IllegalArgumentException("The pending action temp file is not a normal file.");
 		}
@@ -101,9 +108,9 @@ public record PendingRestore(Action action, String target) {
 					StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE,
 					LinkOption.NOFOLLOW_LINKS);
 			try {
-				Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+				Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
 			} catch (AtomicMoveNotSupportedException e) {
-				Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+				Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
 			}
 		} finally {
 			try {
@@ -124,41 +131,53 @@ public record PendingRestore(Action action, String target) {
 	}
 
 	private static void ensureParentDirectory(Path parent) throws IOException {
-		Path absolute = parent.toAbsolutePath().normalize();
-		Path current = absolute.getRoot();
-		for (Path name : absolute) {
-			current = current == null ? name : current.resolve(name);
-			if (Files.exists(current, LinkOption.NOFOLLOW_LINKS)) {
-				if (isUnsafeDirectory(current)) {
-					throw new IllegalArgumentException("The pending action folder is not a normal directory.");
-				}
-				continue;
+		Path configDir = parent.getParent();
+		if (configDir == null) {
+			ensureDirectory(parent);
+			return;
+		}
+		if (Files.exists(configDir, LinkOption.NOFOLLOW_LINKS)) {
+			if (isUnsafeDirectory(configDir)) {
+				throw new IllegalArgumentException("The pending action folder is not a normal directory.");
 			}
-			try {
-				Files.createDirectory(current);
-			} catch (FileAlreadyExistsException e) {
-				if (isUnsafeDirectory(current)) {
-					throw new IllegalArgumentException("The pending action folder is not a normal directory.");
-				}
+		} else {
+			Path serverDir = configDir.getParent();
+			if (serverDir != null && !Files.exists(serverDir)) {
+				Files.createDirectories(serverDir);
+			}
+			ensureDirectory(configDir);
+		}
+		ensureDirectory(parent);
+	}
+
+	private static void ensureDirectory(Path directory) throws IOException {
+		if (Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
+			if (isUnsafeDirectory(directory)) {
+				throw new IllegalArgumentException("The pending action folder is not a normal directory.");
+			}
+			return;
+		}
+		try {
+			Files.createDirectory(directory);
+		} catch (FileAlreadyExistsException e) {
+			if (isUnsafeDirectory(directory)) {
+				throw new IllegalArgumentException("The pending action folder is not a normal directory.");
 			}
 		}
 	}
 
-	private static void checkExistingParentDirectories(Path file) {
-		Path parent = file.getParent();
-		if (parent == null) {
+	private static void checkExistingParentDirectories(Path target) {
+		Path checkpointDir = target.getParent();
+		if (checkpointDir == null) {
 			return;
 		}
-		Path absolute = parent.toAbsolutePath().normalize();
-		Path current = absolute.getRoot();
-		for (Path name : absolute) {
-			current = current == null ? name : current.resolve(name);
-			if (!Files.exists(current, LinkOption.NOFOLLOW_LINKS)) {
-				return;
-			}
-			if (isUnsafeDirectory(current)) {
-				throw new IllegalArgumentException("The pending action folder is not a normal directory.");
-			}
+		Path configDir = checkpointDir.getParent();
+		if (configDir != null && Files.exists(configDir, LinkOption.NOFOLLOW_LINKS)
+				&& isUnsafeDirectory(configDir)) {
+			throw new IllegalArgumentException("The pending action folder is not a normal directory.");
+		}
+		if (Files.exists(checkpointDir, LinkOption.NOFOLLOW_LINKS) && isUnsafeDirectory(checkpointDir)) {
+			throw new IllegalArgumentException("The pending action folder is not a normal directory.");
 		}
 	}
 
@@ -174,10 +193,11 @@ public record PendingRestore(Action action, String target) {
 	}
 
 	public static Optional<PendingRestore> read(Path file) throws IOException {
-		checkExistingParentDirectories(file);
+		Path target = file.toAbsolutePath().normalize();
+		checkExistingParentDirectories(target);
 		BasicFileAttributes attributes;
 		try {
-			attributes = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+			attributes = Files.readAttributes(target, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
 		} catch (NoSuchFileException e) {
 			return Optional.empty();
 		}
@@ -185,7 +205,7 @@ public record PendingRestore(Action action, String target) {
 			throw new IllegalArgumentException("The pending action file is not a normal file.");
 		}
 		byte[] bytes;
-		try (InputStream in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+		try (InputStream in = Files.newInputStream(target, LinkOption.NOFOLLOW_LINKS)) {
 			bytes = in.readNBytes(MAX_FILE_BYTES + 1);
 			if (bytes.length > MAX_FILE_BYTES || in.read() != -1) {
 				throw new IllegalArgumentException("The pending action file is too big.");
@@ -215,16 +235,17 @@ public record PendingRestore(Action action, String target) {
 	}
 
 	public static void delete(Path file) throws IOException {
-		checkExistingParentDirectories(file);
+		Path target = file.toAbsolutePath().normalize();
+		checkExistingParentDirectories(target);
 		BasicFileAttributes attributes;
 		try {
-			attributes = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+			attributes = Files.readAttributes(target, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
 		} catch (NoSuchFileException e) {
 			return;
 		}
 		if (attributes.isSymbolicLink() || !attributes.isRegularFile()) {
 			throw new IllegalArgumentException("The pending action file is not a normal file.");
 		}
-		Files.delete(file);
+		Files.delete(target);
 	}
 }
