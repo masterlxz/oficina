@@ -2,6 +2,7 @@ package dev.masterlxz.oficina.checkpoint;
 
 import dev.masterlxz.oficina.checkpoint.remote.CheckpointNetwork;
 import dev.masterlxz.oficina.checkpoint.remote.RemoteCheckpointService;
+import dev.masterlxz.oficina.checkpoint.remote.RemoteProtocol;
 import dev.masterlxz.oficina.checkpoint.remote.RemoteRequestPayload;
 import dev.masterlxz.oficina.checkpoint.remote.RemoteUploadAssembler;
 import dev.masterlxz.oficina.checkpoint.remote.RemoteUploadPayload;
@@ -95,6 +96,15 @@ public final class CheckpointServer {
 			request = complete.get();
 		} catch (RuntimeException e) {
 			CheckpointMod.LOGGER.warn("Malformed checkpoint upload from {}", uuid, e);
+			if (payload.requestId() > 0) {
+				try {
+					CheckpointNetwork.sendResponse(player, payload.requestId(),
+							RemoteProtocol.encodeResponse(
+									RemoteProtocol.Response.error(CheckpointText.error(null))));
+				} catch (Throwable t) {
+					CheckpointMod.LOGGER.warn("Could not send the checkpoint upload error", t);
+				}
+			}
 			return;
 		}
 		byte[] response;

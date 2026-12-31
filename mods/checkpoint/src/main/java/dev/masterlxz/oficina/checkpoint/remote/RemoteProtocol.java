@@ -276,10 +276,10 @@ public final class RemoteProtocol {
 				}
 				writeInt(out, thumbnails.size());
 				for (Thumbnail thumbnail : thumbnails) {
-					if (thumbnail == null || thumbnail.png() == null
-							|| thumbnail.png().length < 1 || thumbnail.png().length > RemoteScreenshot.MAX_BYTES) {
+					if (thumbnail == null) {
 						throw new IllegalArgumentException("Invalid thumbnail.");
 					}
+					RemoteScreenshot.validate(thumbnail.png());
 					writeString(out, thumbnail.hash() == null ? "" : thumbnail.hash(), MAX_STRING_BYTES);
 					writeBytes(out, thumbnail.png());
 				}
@@ -394,7 +394,9 @@ public final class RemoteProtocol {
 				if (length < 1 || length > RemoteScreenshot.MAX_BYTES) {
 					throw new IllegalArgumentException("Invalid thumbnail length.");
 				}
-				thumbnails.add(new Thumbnail(hash, in.readBytes(length)));
+				byte[] png = in.readBytes(length);
+				RemoteScreenshot.validate(png);
+				thumbnails.add(new Thumbnail(hash, png));
 			}
 			in.requireEnd();
 			return Response.thumbnails(thumbnails);

@@ -283,8 +283,11 @@ e não tem como rodar no servidor.
   `.git/checkpoint-meta/screenshots/<hash>.png` (formato fora do commit, como no local). Se o
   screenshot falhar (PNG inválido, dimensão errada, gravação), o checkpoint fica salvo e a
   resposta traz `screenshotError` com a mensagem existente do store/validação (`The checkpoint
-  screenshot is not a valid PNG image.` / `The checkpoint screenshot is too big.`); se o hash
-  for vazio ("Nothing changed"), nenhuma screenshot é validada nem gravada, como no local.
+  screenshot is not a valid PNG image.` / `The checkpoint screenshot is too big.`); outras
+  falhas de store/I/O (que podem conter caminho absoluto do servidor) só são logadas no servidor
+  e viram `unknown error` na resposta (`screenshotErrorMessage`, allowlist das duas mensagens de
+  validação); se o hash for vazio ("Nothing changed"), nenhuma screenshot é validada nem
+  gravada, como no local.
 - **Mensagem de falha espelha o local:** o cliente mostra `CheckpointText.saveResult` no
   sucesso, `CheckpointText.screenshotFailed` (novo overload de `String`, mesmo texto do local:
   `Checkpoint saved, but the screenshot could not be saved: <erro>.`) para `screenshotError` ou
@@ -296,9 +299,12 @@ e não tem como rodar no servidor.
   separados por vírgula (mais de 3 tokens → erro genérico `unknown error`; token inválido ou
   desconhecido é ignorado; duplicado é removido; vazio devolve lista vazia). A resposta leva até
   3 pares `(hash, PNG)` com cada PNG ≤ 256 KiB (o total máximo 3×256 KiB = 768 KiB cabe no teto
-  de 1 MiB da resposta em chunks); o servidor lê `CheckpointStore.readScreenshots` e só inclui
+  de 1 MiB da resposta em chunks); o servidor lê `CheckpointStore.readScreenshots(hashes,
+  RemoteScreenshot.MAX_BYTES)` (teto por arquivo na leitura, sem alocar até 32 MiB) e só inclui
   arquivo que passa `RemoteScreenshot.validate` (arquivo > 256 KiB ou com dimensão errada é
-  omitido com log; erro por arquivo é logado sem derrubar a página). O cliente
+  omitido com log; erro por arquivo é logado sem derrubar a página). O encode e o decode de
+  `THUMBNAILS` também validam cada PNG com `RemoteScreenshot.validate`, então bytes de um
+  servidor hostil são recusados antes de `NativeImage.read` no cliente. O cliente
   (`CheckpointTimelineScreen`) pede as miniaturas da página visível quando
   `FEATURE_THUMBNAILS` está no `CAPABILITY`, com token/cancelamento próprios e limpeza no
   `removed()`, decodifica/reduz para 32×18 na virtual thread e registra as texturas pelo mesmo
@@ -311,11 +317,13 @@ e não tem como rodar no servidor.
   como na 4b-4a. Não medido em jogo.
 - **Limites conhecidos:** o arquivo remoto é um preview 320×180 (não full-res como o local; é o
   que a miniatura 32×18 mostra); screenshots remotas continuam fora do `git gc` e sem limpeza
-  (P-07); upload interrompido no meio deixa chunks pendentes no assembler do jogador até o
-  disconnect (memória limitada por 4 uploads × 288 KiB); `SAVE_SCREENSHOT` roda `git` na thread
-  do servidor como `SAVE`; falha ao gravar screenshot não desfaz o checkpoint (decisão do
-  dono, igual ao local); `THUMBNAILS` só devolve arquivos existentes e válidos, sem mensagem
-  própria quando o arquivo é omitido.
+  (P-07); upload pendente no assembler expira por ociosidade em 2 min (`PENDING_TIMEOUT_NANOS`)
+  e, com os 4 pendentes ocupados, um pedido novo descarta o mais antigo (cleanup no disconnect
+  também); memória limitada por 4 uploads × 288 KiB; `SAVE_SCREENSHOT` roda `git` na thread do
+  servidor como `SAVE`, sem timeout no cliente (o Back cancela só a espera local), e uma recusa
+  do assembler responde erro `unknown error` em vez de silenciar; falha ao gravar screenshot não
+  desfaz o checkpoint (decisão do dono, igual ao local); `THUMBNAILS` só devolve arquivos
+  existentes e válidos, sem mensagem própria quando o arquivo é omitido.
 
 ## Alternativas descartadas
 

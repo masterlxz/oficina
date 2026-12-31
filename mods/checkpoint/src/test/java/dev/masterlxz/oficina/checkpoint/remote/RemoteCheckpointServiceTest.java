@@ -931,6 +931,22 @@ class RemoteCheckpointServiceTest {
 	}
 
 	@Test
+	void screenshotErrorMessageKeepsValidationTextAndHidesPaths() {
+		assertEquals("The checkpoint screenshot is too big.",
+				RemoteCheckpointService.screenshotErrorMessage(
+						new IllegalArgumentException("The checkpoint screenshot is too big.")));
+		assertEquals("The checkpoint screenshot is not a valid PNG image.",
+				RemoteCheckpointService.screenshotErrorMessage(
+						new IllegalArgumentException("The checkpoint screenshot is not a valid PNG image.")));
+		String leaked = RemoteCheckpointService.screenshotErrorMessage(new RuntimeException(
+				"Could not save the checkpoint screenshot: /srv/world/.git/checkpoint-meta/screenshots/a.png.tmp"));
+		assertEquals(CheckpointText.error(null), leaked);
+		assertFalse(leaked.contains("/srv"));
+		assertEquals(CheckpointText.error(null), RemoteCheckpointService.screenshotErrorMessage(
+				new IllegalArgumentException("The checkpoint screenshots folder is not a normal directory")));
+	}
+
+	@Test
 	void opThumbnailsSkipsInvalidOrOversizedStoredFiles() throws Exception {
 		write(worldDir.resolve("level.dat"), "a");
 		byte[] good = png(RemoteScreenshot.WIDTH, RemoteScreenshot.HEIGHT, "good");

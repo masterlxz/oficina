@@ -1,26 +1,48 @@
 package dev.masterlxz.oficina.checkpoint.remote;
 
-import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.LongSupplier;
 
 /** Reassembles chunked client uploads with a bounded pending count (pure, no Minecraft types). */
 public final class RemoteUploadAssembler {
 	public static final int MAX_PENDING = 4;
+	public static final long PENDING_TIMEOUT_NANOS = 120_000_000_000L;
 
 	private static final class Pending {
 		private int chunkCount = -1;
 		private byte[][] chunks;
 		private int received;
+		private long deadlineNanos;
 	}
 
-	private final Map<Integer, Pending> pending = new HashMap<>();
+	private final LongSupplier nowNanos;
+	private final long pendingTimeoutNanos;
+	private final Map<Integer, Pending> pending = new LinkedHashMap<>();
+
+	public RemoteUploadAssembler() {
+		this(System::nanoTime, PENDING_TIMEOUT_NANOS);
+	}
+
+	RemoteUploadAssembler(LongSupplier nowNanos, long pendingTimeoutNanos) {
+		if (nowNanos == null || pendingTimeoutNanos < 0) {
+			throw new IllegalArgumentException("Invalid upload assembler clock or timeout.");
+		}
+		this.nowNanos = nowNanos;
+		this.pendingTimeoutNanos = pendingTimeoutNanos;
+	}
 
 	public Optional<byte[]> accept(int requestId, int chunkIndex, int chunkCount, byte[] chunk) {
+		long now = nowNanos.getAsLong();
+		purgeExpired(now);
 		Pending state = pending.get(requestId);
 		if (state == null) {
 			if (pending.size() >= MAX_PENDING) {
-				throw new IllegalArgumentException("Too many pending uploads.");
+				Iterator<Integer> oldest = pending.keySet().iterator();
+				oldest.next();
+				oldest.remove();
 			}
 			state = new Pending();
 			pending.put(requestId, state);
@@ -46,6 +68,8 @@ public final class RemoteUploadAssembler {
 			}
 			state.chunks[chunkIndex] = chunk.clone();
 			state.received++;
+			state.deadlineNanos = pendingTimeoutNanos <= 0 || now > Long.MAX_VALUE - pendingTimeoutNanos
+					? Long.MAX_VALUE : now + pendingTimeoutNanos;
 			if (state.received < state.chunkCount) {
 				return Optional.empty();
 			}
@@ -70,6 +94,15 @@ public final class RemoteUploadAssembler {
 		} catch (RuntimeException e) {
 			pending.remove(requestId);
 			throw e;
+		}
+	}
+
+	private void purgeExpired(long now) {
+		Iterator<Map.Entry<Integer, Pending>> iterator = pending.entrySet().iterator();
+		while (iterator.hasNext()) {
+			if (now >= iterator.next().getValue().deadlineNanos) {
+				iterator.remove();
+			}
 		}
 	}
 

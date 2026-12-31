@@ -141,9 +141,7 @@ public final class RemoteCheckpointService {
 					store.saveScreenshot(hash.get(), screenshot);
 				} catch (RuntimeException e) {
 					LOGGER.warn("Remote checkpoint screenshot failed for {}", worldDir, e);
-					String message = e.getMessage() == null ? CheckpointText.error(null)
-							: e.getMessage().replace("\u00a7", "section sign");
-					screenshotError = CheckpointText.cleanDisplay(CheckpointText.truncate(message, 180));
+					screenshotError = screenshotErrorMessage(e);
 				}
 			}
 			return encodeOrTooLarge(RemoteProtocol.Response.saveWithScreenshot(hash.orElse(null), screenshotError));
@@ -151,6 +149,15 @@ public final class RemoteCheckpointService {
 			LOGGER.warn("Remote checkpoint save failed for {}", worldDir, t);
 			return genericError();
 		}
+	}
+
+	static String screenshotErrorMessage(RuntimeException e) {
+		String message = e.getMessage();
+		if ("The checkpoint screenshot is too big.".equals(message)
+				|| "The checkpoint screenshot is not a valid PNG image.".equals(message)) {
+			return message;
+		}
+		return CheckpointText.error(null);
 	}
 
 	private static byte[] handleThumbnails(String rawHashes, Path worldDir) {
@@ -171,7 +178,8 @@ public final class RemoteCheckpointService {
 			if (hashes.isEmpty()) {
 				return RemoteProtocol.encodeResponse(RemoteProtocol.Response.thumbnails(List.of()));
 			}
-			CheckpointStore.ScreenshotBatch batch = new CheckpointStore(worldDir).readScreenshots(hashes);
+			CheckpointStore.ScreenshotBatch batch = new CheckpointStore(worldDir)
+					.readScreenshots(hashes, RemoteScreenshot.MAX_BYTES);
 			for (Map.Entry<String, Throwable> error : batch.errors().entrySet()) {
 				LOGGER.warn("Could not read remote checkpoint screenshot {}", error.getKey(), error.getValue());
 			}
