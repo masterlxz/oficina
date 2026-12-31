@@ -138,7 +138,9 @@ public final class RemoteCheckpointService {
 			if (hash.isPresent()) {
 				try {
 					RemoteScreenshot.validate(screenshot);
-					store.saveScreenshot(hash.get(), screenshot);
+					if (screenshot == null) {
+						store.saveScreenshot(hash.get(), screenshot);
+					}
 				} catch (RuntimeException e) {
 					LOGGER.warn("Remote checkpoint screenshot failed for {}", worldDir, e);
 					screenshotError = screenshotErrorMessage(e);
