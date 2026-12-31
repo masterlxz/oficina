@@ -54,7 +54,9 @@ class RemoteUploadAssemblerTest {
 		assertThrows(IllegalArgumentException.class, () -> assembler.accept(2, 1, 3, new byte[] {2, 3}));
 		assertEquals(0, assembler.pendingCount());
 		assertTrue(assembler.accept(3, 0, 2, new byte[] {1}).isEmpty());
-		assertThrows(IllegalArgumentException.class, () -> assembler.accept(3, 0, 2, new byte[] {1}));
+		IllegalArgumentException duplicate = assertThrows(IllegalArgumentException.class,
+				() -> assembler.accept(3, 0, 2, new byte[] {1}));
+		assertEquals("Duplicate chunk.", duplicate.getMessage());
 		assertEquals(0, assembler.pendingCount());
 		assertTrue(assembler.accept(4, 0, 1, new byte[] {9}).isPresent());
 	}
