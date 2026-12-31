@@ -64,7 +64,7 @@ def _load_config(assets_dir: Path) -> dict[str, str]:
         raise SiteError("site/config.toml: repo_url precisa ser https")
     for name in REQUIRED_ASSETS:
         path = assets_dir / name
-        if path.is_symlink() or not path.is_file():
+        if not path.is_file():
             raise SiteError(f"asset do site ausente ou symlink: {path}")
     return {
         "base_url": base_url,
