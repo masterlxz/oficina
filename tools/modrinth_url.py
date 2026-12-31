@@ -16,7 +16,7 @@ API_BASE = f"https://{API_HOST}/v2"
 def is_api_url(url: str) -> bool:
     if not isinstance(url, str):
         return False
-    if not url.isascii() or any(ord(ch) <= 0x20 or ord(ch) == 0x7F for ch in url):
+    if any(ord(ch) <= 0x20 or ord(ch) == 0x7F for ch in url):
         return False
     if "?" in url or "#" in url or "\\" in url:
         return False
