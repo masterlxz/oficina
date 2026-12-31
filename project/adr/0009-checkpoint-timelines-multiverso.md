@@ -61,8 +61,8 @@ comandos `/checkpoint`.
   commit esvazia a timeline (`main` fica sem commits e o próximo Save cria a raiz; lateral
   escolhida vira `Main` vazia). Arquivos do mundo no disco não mudam; objetos git só saem do
   disco com `gc` (P-07). Excluir também não pega `session.lock` (só mexe em refs e apaga PNGs
-  órfãos, serializado pelo lock por mundo no processo); restore/troca continuam exigindo o
-  mundo fechado.
+  órfãos e temporários `.png.tmp`, serializado pelo lock por mundo no processo); restore/troca
+  continuam exigindo o mundo fechado.
 - **Sem comandos:** `CheckpointCommand`, `CheckpointAccess` e seus testes foram removidos;
   `/checkpoint` não é registrado. `PendingRestore`/`CheckpointServer` permanecem no código para
   a fatia do servidor dedicado (comandos não voltam; a tela remota virá depois).
@@ -139,11 +139,14 @@ comandos `/checkpoint`.
   continua devolvendo `Nothing changed since the last checkpoint.` e o screenshot é descartado
   (não anexa ao topo existente). Se a captura ou a gravação do PNG falhar depois de criar o
   checkpoint, o checkpoint **continua salvo** e a mensagem é `Checkpoint saved, but the
-  screenshot could not be saved: <erro>.`. Excluir commits apaga os PNGs de hashes que não
-  ficaram alcançáveis por nenhuma ref (`rev-list --all`: Main e laterais; P-07, fatia de
-  limpeza); só arquivo regular `<40|64 hex>.png` é apagado, `screenshots` não-normal é
-  ignorado pela limpeza (não seguido), `checkpoint-meta` não-normal já é recusado antes pelo
-  validate, e falha de limpeza só loga, sem desfazer o delete.
+  screenshot could not be saved: <erro>.`. Excluir commits apaga os arquivos regulares
+  `<40|64 hex>.png` de hashes que não ficaram alcançáveis por nenhuma ref (`rev-list --all`:
+  Main e laterais; P-07, fatia de limpeza) e também `<40|64 hex>.png.tmp` (temporários de
+  crash) mesmo com hash vivo e mesmo se o `rev-list` falhar (o `rev-list` só é consultado se
+  houver `.png`; se falhar, só os `.png` ficam). O temporário pressupõe um processo no mundo
+  (modelo do ADR 0009); `screenshots` não-normal é ignorado pela limpeza (não seguido),
+  `checkpoint-meta` não-normal já é recusado antes pelo validate, e falha de limpeza só loga,
+  sem desfazer o delete.
 - **Miniatura na timeline:** o cartão que tem screenshot mostra um PNG 32×18 à direita
   (`TimelineLayout.thumbnailX/thumbnailY`, texto com `textMaxWidth` menor) e o cartão sem
   screenshot fica igual. O cliente lê, decodifica (`NativeImage.read`) e faz o crop central

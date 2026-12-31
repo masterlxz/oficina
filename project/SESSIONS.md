@@ -2,6 +2,79 @@
 
 > Mais recente no topo.
 
+### 2026-12-31 — Sessão 25 (P-07: limpeza de `.png.tmp` de screenshots deixados por crash)
+
+- **Pedido**: depois da Sessão 24, o dono disse "pode seguir nessa"; recomendei limpar os
+  `.png.tmp` deixados por crash na gravação de screenshot (P-07) e ele confirmou o plano.
+- **Decisão**: `cleanupOrphanScreenshots` (chamado após o `update-ref` do `deleteCheckpoint`)
+  também apaga arquivo regular `<40|64 hex>.png.tmp` (temp de `saveScreenshot`, fora do artefato
+  final e nunca lido), independente de alcançabilidade e mesmo se o `rev-list` falhar; `.png`
+  continua exigindo hash não alcançável por nenhuma ref (`rev-list --all`). O `rev-list` passou
+  a ser preguiçoso: só é chamado quando há `.png` válido, uma vez (`!reachableFailed &&
+  reachable == null`); se falhar, loga warn, marca `reachableFailed` e mantém todos os `.png`
+  (não apaga nada por engano). Pressupõe um processo no mundo (modelo do ADR 0009:135; lock do
+  store serializa `saveScreenshot`/`deleteCheckpoint`). Nomes inválidos/maiúsculas/diretórios/
+  symlinks ficam; `screenshots`/`checkpoint-meta` não-normal e falhas só logam warn sem
+  propagar.
+- **Feito**: `CheckpointStore.java` (`cleanupOrphanScreenshots` com sufixo `.png.tmp` e
+  `rev-list` preguiçoso), `CheckpointStoreTest.java` (3 testes novos:
+  `deleteCheckpointRemovesScreenshotTempFilesEvenForReachableCommits`,
+  `deleteCheckpointKeepsPngAndRemovesTempsWhenRevListFails`,
+  `deleteCheckpointSkipsRevListWhenOnlyTempsExist`; helpers `runDeleteWithFailingRevList` com
+  fake git no PATH e `DeleteRunner` em processo filho), `README.md`, ADR 0009 (`:63` resumo,
+  `:142-148` detalhe), `PENDING.md` (P-07), `OVERVIEW.md`, esta entrada; PR #359.
+- **Testes/CI**: rodada vermelha em `400b1d0` (commit só de teste): `Pack` 52997389401 com 252
+  testes e 1 falha por asserção
+  (`deleteCheckpointRemovesScreenshotTempFilesEvenForReachableCommits`); `CI Private Files`
+  52997389399 verde. Implementação `23e5188` verde (`Pack` 52997589386, `CI Private Files`
+  52997589400, 252 testes). Delta `a1c6bd2` (rev-list preguiçoso + docs; testes inalterados)
+  verde (`Pack` 52998229158, `CI Private Files` 52998229159). Delta 2 `657a932` (2 testes
+  novos de `rev-list`) **falhou** `Pack` 52998757701 (254 testes, 1 falha em
+  `deleteCheckpointKeepsPngAndRemovesTempsWhenRevListFails`): era defeito do teste comparar a
+  saída exata (`assertEquals`), e o warn slf4j do processo filho entra na saída; o outro teste
+  novo (`deleteCheckpointSkipsRevListWhenOnlyTempsExist`) passou de primeira. `de4d0f8`
+  ajustou para linha `OK` + `endsWith` + assert de log, verde (`Pack` 52999023019, `CI Private
+  Files` 52999022998). Delta 3 `f3e58a1` (asserção de log no rev-list falho + `DeleteRunner`
+  sai 1 no erro; só teste) verde (`Pack` 52999584659, `CI Private Files` 52999584664). Os
+  testes novos de `rev-list` são caracterização (a falha de `657a932` foi do próprio teste, não
+  do produto); a prova dos ramos vem da tabela de mutações; os deltas de teste depois de
+  `ba5e63a` não tiveram rodada vermelha própria de comportamento.
+- **Revisões**: `adversarial-reviewer` e `security-auditor` em 3 rodadas (inicial
+  `0393a4a..23e5188`, delta `23e5188..a1c6bd2`, delta 2 `a1c6bd2..de4d0f8`; delta 3
+  `f3e58a1` é só teste e dispensa releitura), relatórios literais em
+  `/tmp/opencode/oficina-p07-tmp/relatorio-{adversarial,security}.md`, `-delta.md` e
+  `-delta2.md`. Sem críticos. Aplicados: docs com `.png.tmp` (ADR/README/PENDING/OVERVIEW,
+  low do security e importante 1 do adversarial); `rev-list` preguiçoso (sugestão 1 do
+  adversarial) + testes de falha do `rev-list` e de `rev-list` pulado só com temporários
+  (cobertura); asserção do log de `rev-list` falho e ausência do log de cleanup quebrado
+  (importante 1 do delta 2 adversarial); `DeleteRunner` sai 1 no erro e linha `OK 1` exata
+  (sugestão 1 do security/adversarial); frase-resumo do ADR `:63` ("PNGs órfãos e temporários
+  `.png.tmp`"). Não aplicado (baixa só de teste): escapar o caminho do `realGit` no script
+  fake herdado de `runRestoreWithFakeGit`; symlink/FIFO no cleanup segue defesa em
+  profundidade não exercitada (o validate recusa symlink antes; teste existente de fail-closed).
+- **Mutações**: 8 PRs rascunho #360–#367 (`mut/p07tmp-m01`..`m08`, base `f3e58a1`), gerados por
+  `/tmp/opencode/oficina-p07-tmp/patches/` (previsão `previsao.txt`), todos fechados por
+  `fechar-mutacoes.sh`; nenhum sobrevivente, todos com 254 testes e queda no `Pack` (`CI
+  Private Files` passou em todos), nomes lidos no log de cada run: `m01` (remove o tratamento
+  de `.png.tmp`) `deleteCheckpointRemovesScreenshotTempFilesEvenForReachableCommits`,
+  `deleteCheckpointKeepsPngAndRemovesTempsWhenRevListFails`,
+  `deleteCheckpointSkipsRevListWhenOnlyTempsExist`; `m02` (aplica a checagem de alcançável
+  também ao `.png.tmp`) os 3 mesmos; `m03` (falha do `rev-list` vira `reachable` vazio, apaga
+  todos os `.png`) `deleteCheckpointKeepsPngAndRemovesTempsWhenRevListFails`; `m04` (tira a
+  guarda de regex do hash) `deleteCheckpointRemovesOnlyUnreachableScreenshots` e
+  `deleteCheckpointRemovesScreenshotTempFilesEvenForReachableCommits`; `m05` (tira
+  `isRegularFile`, apaga diretórios vazios com nome de hash) os 2 mesmos; `m06` (tira
+  `!reachableFailed` do preguiçoso: reconsulta `rev-list` a cada `.png` falho, contagem > 1)
+  `deleteCheckpointKeepsPngAndRemovesTempsWhenRevListFails`; `m07` (tira `reachableFailed ||`: NPE no `.png` após falha,
+  loga "Could not clean up...") `deleteCheckpointKeepsPngAndRemovesTempsWhenRevListFails` (asserção de log); `m08` inverte
+  para `!reachableFailed && reachable.contains` (apaga `.png` na falha) `deleteCheckpointKeepsPngAndRemovesTempsWhenRevListFails`.
+  Não mutados: catches de runtime/symlink (defesa em profundidade), helper de teste.
+- **Não verificado**: nada no Prism/Crafty (mudança no store, JUnit com git real e fake git
+  para `rev-list`); Windows/filesystem de rede; dois processos concorrentes no mesmo mundo
+  (modelo ADR 0009); `rev-list` falho agora tem teste com fake git.
+- **Fica**: P-07 (medição de tamanho, `git gc`, lock), P-10 e P-06/P-12/P-13/P-14/P-15
+  (testes manuais Prism/Crafty), P-16/P-17. Produto da vez (anchor): nada.
+
 ### 2026-12-31 — Sessão 24 (P-07: limpeza de screenshots órfãos ao excluir commits)
 
 - **Pedido**: na abertura o dono pediu para continuar; recomendei a fatia de limpeza do P-07

@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2026-12-31 (Sessão 24, P-07 limpeza de screenshots)
+> Última atualização: 2026-12-31 (Sessão 25, P-07 .png.tmp)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -73,7 +73,8 @@ lista remota ganhou miniaturas 32×18 (`THUMBNAILS`). Na Sessão 23 (P-18) os no
 passaram a usar uma chave única `toLowerCase(Locale.ROOT)` em busca, duplicidade, `Main` de
 consulta, auto-nome e Rename remoto, com a reserva de `Main` mais estrita (ADR 0009). Na
 Sessão 24 (P-07, fatia de limpeza) excluir commits passou a apagar os PNGs de screenshots de
-hashes que não sobraram em nenhuma timeline (`rev-list --all`).**
+hashes que não sobraram em nenhuma timeline (`rev-list --all`); na Sessão 25 (PR #359) excluir
+commits também apaga os temporários `.png.tmp` deixados por crash, mesmo com hash vivo.**
 
 ## O que é
 
