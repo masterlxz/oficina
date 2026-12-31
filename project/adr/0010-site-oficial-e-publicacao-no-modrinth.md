@@ -1,6 +1,6 @@
 # 0010: Site oficial da oficina e publicação no Modrinth
 
-**Data:** 2026-12-31. **Status:** aprovado pelo dono (plano com o arquiteto: site no Pages, Modrinth com modpack + os dois mods próprios, publicação via GitHub Action com `MODRINTH_TOKEN`, telas in-game restilizadas; ADR autorizado em 2026-12-31). O site está no PR #368; a publicação no Modrinth e a UI in-game vêm nas fatias seguintes.
+**Data:** 2026-12-31. **Status:** aprovado pelo dono (plano com o arquiteto: site no Pages, Modrinth com modpack + os dois mods próprios, publicação via GitHub Action com `MODRINTH_TOKEN`, telas in-game restilizadas; ADR autorizado em 2026-12-31). O site está no PR #368, a publicação no Modrinth no PR #377 e a UI in-game no PR #382.
 
 ## Contexto
 O GitHub Pages só publica os arquivos packwiz em `/v/<mc>/<perfil>/`; não há página legível com o modpack, os mods próprios com jar baixável, os mods de terceiros, resource packs/shader packs e instruções. O dono queria um site simples e bonito, sempre atualizado pelo CI, além de distribuir o modpack e os mods próprios no Modrinth e de telas in-game mais cuidadas sem perder o comportamento.

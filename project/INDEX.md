@@ -77,5 +77,6 @@
   `_site` composto, assets/config em `site/`, chamado no `pack.yml` antes do `diff -ru` de
   determinismo; publicação no Modrinth (modpack + `checkpoint` + `simplebutbetter`) via job `publish` no
   `pack.yml` com `MODRINTH_TOKEN` em environment restrito à `main` (`tools/mrpack.py` +
-  `tools/modrinth_publish.py`; P-20 registra o que falta do lado do Modrinth); UI in-game na
-  fatia seguinte.
+  `tools/modrinth_publish.py`; P-20 registra o que falta do lado do Modrinth); UI in-game no
+  PR #382 (Sessão 28: paleta de `site/style.css` e painéis sobre os widgets atuais, sem mudar
+  layout/textos/fluxo; verificação visual em P-21).
