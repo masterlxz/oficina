@@ -644,7 +644,7 @@ public final class CheckpointStore {
 			SideTimeline chosen = findSideTimeline(sides, query);
 			String normalized = timelineNameKey(cleanName);
 			for (SideTimeline side : sides) {
-				if (!side.id().equals(chosen.id()) && timelineNameKey(side.name()).equals(normalized)) {
+				if (!side.id().equals(chosen.id()) && side.name().equalsIgnoreCase(normalized)) {
 					throw new IllegalArgumentException(duplicateTimelineNameMessage(side.name()));
 				}
 			}
