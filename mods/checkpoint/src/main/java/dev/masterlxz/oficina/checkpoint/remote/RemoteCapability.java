@@ -38,7 +38,7 @@ public final class RemoteCapability {
 		} else if (!response.ok()) {
 			deny(0);
 		} else if (response.allowed()) {
-			allow(response.features());
+			allow(0);
 		} else {
 			deny(response.features());
 		}
