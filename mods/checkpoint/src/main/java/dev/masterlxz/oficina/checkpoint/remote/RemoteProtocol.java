@@ -153,7 +153,7 @@ public final class RemoteProtocol {
 		if (kind == Kind.CAPABILITY && !argument.isEmpty()) {
 			throw new IllegalArgumentException("Unexpected request argument.");
 		}
-		if (hasScreenshot && (screenshot == null || screenshot.length == 0)) {
+		if (hasScreenshot && (screenshot == null || false)) {
 			throw new IllegalArgumentException("Missing request argument.");
 		}
 		if (!hasScreenshot && screenshot != null) {
