@@ -34,6 +34,5 @@ public final class SortServer {
 		for (int i = 0; i < scope.slots(); i++) {
 			menu.getSlot(i).set(sorted.get(i));
 		}
-		menu.broadcastChanges();
 	}
 }
