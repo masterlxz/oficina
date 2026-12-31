@@ -38,7 +38,7 @@ def is_api_url(url: str) -> bool:
         and parts.username is None
         and parts.password is None
         and port in (None, 443)
-        and (parts.path == "/v2" or parts.path.startswith("/v2/"))
+        and parts.path.startswith("/")
         and not parts.query
         and not parts.fragment
     )
