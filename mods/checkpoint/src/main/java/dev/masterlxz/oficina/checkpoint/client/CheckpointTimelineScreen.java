@@ -1180,10 +1180,10 @@ public final class CheckpointTimelineScreen extends Screen {
 		int noteAccent = loadError != null || messageError ? CheckpointColors.RED : CheckpointColors.BRASS;
 		CheckpointChrome.header(graphics, width);
 		if (hasNote) {
-			CheckpointChrome.note(graphics, width, 28, 24, noteAccent);
+			CheckpointChrome.note(graphics, width, 28, 26, noteAccent);
 		}
-		if (loaded && !busy && height > 70) {
-			CheckpointChrome.panel(graphics, 8, height - 60, width - 16, 56, CheckpointColors.BRASS);
+		if (!busy) {
+			CheckpointChrome.footer(graphics, width, height);
 		}
 		super.extractRenderState(graphics);
 		String titleText = "Checkpoints — " + worldName;

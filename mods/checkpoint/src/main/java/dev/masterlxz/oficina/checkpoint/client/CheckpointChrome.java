@@ -34,6 +34,13 @@ final class CheckpointChrome {
 		panel(graphics, NOTE_X, y, width - 2 * NOTE_X, height, accentColor);
 	}
 
+	static void footer(GuiGraphicsExtractor graphics, int width, int height) {
+		if (height <= 120) {
+			return;
+		}
+		panel(graphics, HEADER_X, height - 55, width - 2 * HEADER_X, 51, CheckpointColors.BRASS);
+	}
+
 	static void dashedLine(GuiGraphicsExtractor graphics, int x, int fromY, int toY, int color) {
 		if (toY <= fromY) {
 			return;

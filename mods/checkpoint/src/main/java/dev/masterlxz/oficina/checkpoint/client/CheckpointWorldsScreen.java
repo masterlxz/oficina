@@ -139,12 +139,10 @@ public final class CheckpointWorldsScreen extends Screen {
 			int start = page * PER_PAGE;
 			int end = Math.min(worlds.size(), start + PER_PAGE);
 			int visible = end - start;
-			CheckpointChrome.panel(graphics, width / 2 - 128, ROW_START - 8, 256, visible * ROW_HEIGHT + 8,
+			CheckpointChrome.panel(graphics, width / 2 - 128, ROW_START - 4, 256, visible * ROW_HEIGHT + 4,
 					CheckpointColors.BRASS);
 		}
-		if (loaded && loadError == null && height > 70) {
-			CheckpointChrome.panel(graphics, 8, height - 60, width - 16, 56, CheckpointColors.BRASS);
-		}
+		CheckpointChrome.footer(graphics, width, height);
 		super.extractRenderState(graphics);
 		String titleText = worlds.size() > PER_PAGE
 				? "World checkpoints — page " + (page + 1) + " of " + totalPages

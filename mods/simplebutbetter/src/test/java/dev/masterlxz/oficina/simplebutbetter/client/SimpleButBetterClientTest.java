@@ -121,8 +121,10 @@ class SimpleButBetterClientTest {
 
 		assertEquals(3, 251 - frame[0]);
 		assertEquals(3, 7 - frame[1]);
-		assertTrue(frame[0] + frame[2] >= 271 + 3);
-		assertTrue(frame[1] + frame[3] >= 71 + 3);
+		assertEquals(26, frame[2]);
+		assertEquals(70, frame[3]);
+		assertEquals(274, frame[0] + frame[2]);
+		assertEquals(74, frame[1] + frame[3]);
 	}
 
 	@Test

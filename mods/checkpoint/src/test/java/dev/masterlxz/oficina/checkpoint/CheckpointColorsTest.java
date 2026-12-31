@@ -72,7 +72,16 @@ class CheckpointColorsTest {
 	}
 
 	@Test
-	void derivedColorsKeepTextReadableAndFillsDistinct() {
+	void derivedColorsKeepTextReadableAndFillsDistinct() throws IOException {
+		Map<String, Integer> css = siteColors();
+		int panel = css.get("panel") & 0xFFFFFF;
+		int panel2 = css.get("panel-2") & 0xFFFFFF;
+		int select = css.get("select") & 0xFFFFFF;
+		for (int text : List.of(CheckpointColors.WHITE, CheckpointColors.GRAY, CheckpointColors.DARK_GRAY,
+				CheckpointColors.RED, CheckpointColors.YELLOW, CheckpointColors.GREEN)) {
+			assertTrue(contrast(text, panel) >= 4.5,
+					"text color " + Integer.toHexString(text) + " has low contrast on --panel");
+		}
 		assertEquals(0xFF, CheckpointColors.BRASS >>> 24);
 		assertEquals(0xFF, CheckpointColors.DARK_GRAY >>> 24);
 		assertNotEquals(CheckpointColors.GRAY, CheckpointColors.DARK_GRAY);
@@ -82,11 +91,33 @@ class CheckpointColorsTest {
 		assertNotEquals(CheckpointColors.CARD, CheckpointColors.CARD_HOVER);
 		assertNotEquals(CheckpointColors.CARD, CheckpointColors.CARD_SELECTED);
 		assertNotEquals(CheckpointColors.CARD_HOVER, CheckpointColors.CARD_SELECTED);
-		int selected = CheckpointColors.CARD_SELECTED;
-		int red = (selected >>> 16) & 0xFF;
-		int green = (selected >>> 8) & 0xFF;
-		int blue = selected & 0xFF;
-		assertTrue(blue > red && blue > green, "selected fill should carry the select accent: " + Integer.toHexString(selected));
+		assertEquals(0xDD000000 | blend(panel2, select, 20), CheckpointColors.CARD_SELECTED,
+				"selected fill should be --select blended over --panel-2");
+	}
+
+	private static double relativeLuminance(int argb) {
+		int[] shifts = {16, 8, 0};
+		double[] channels = new double[3];
+		for (int i = 0; i < 3; i++) {
+			double value = ((argb >>> shifts[i]) & 0xFF) / 255.0;
+			channels[i] = value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+		}
+		return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+	}
+
+	private static double contrast(int foreground, int backgroundRgb) {
+		double a = relativeLuminance(foreground);
+		double b = relativeLuminance(backgroundRgb);
+		double lighter = Math.max(a, b);
+		double darker = Math.min(a, b);
+		return (lighter + 0.05) / (darker + 0.05);
+	}
+
+	private static int blend(int baseRgb, int accentRgb, int percent) {
+		int red = (((baseRgb >>> 16) & 0xFF) * (100 - percent) + ((accentRgb >>> 16) & 0xFF) * percent) / 100;
+		int green = (((baseRgb >>> 8) & 0xFF) * (100 - percent) + ((accentRgb >>> 8) & 0xFF) * percent) / 100;
+		int blue = ((baseRgb & 0xFF) * (100 - percent) + (accentRgb & 0xFF) * percent) / 100;
+		return (red << 16) | (green << 8) | blue;
 	}
 
 	private static void assertOpaqueFromCss(Map<String, Integer> css, String name, int actual) {
