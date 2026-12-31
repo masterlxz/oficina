@@ -196,7 +196,7 @@ class CheckpointTextTest {
 		assertEquals("Checkpoint saved, but the screenshot could not be saved: disk full.",
 				CheckpointText.screenshotFailed(new RuntimeException("disk full\nmore")));
 		assertEquals("Checkpoint saved, but the screenshot could not be saved: unknown error.",
-				CheckpointText.screenshotFailed(null));
+				CheckpointText.screenshotFailed((Throwable) null));
 		assertEquals("Checkpoint saved, but the screenshot could not be saved: disk full.",
 				CheckpointText.screenshotFailed(new IllegalStateException("disk full.")));
 	}

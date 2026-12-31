@@ -216,7 +216,7 @@ class RemoteProtocolTest {
 		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.Response.deleted(0, false));
 		assertThrows(IllegalArgumentException.class,
 				() -> RemoteProtocol.encodeResponse(new RemoteProtocol.Response(true, null,
-						RemoteProtocol.Kind.DELETE, List.of(), List.of(), null, null, 0, false, false, 0)));
+						RemoteProtocol.Kind.DELETE, List.of(), List.of(), null, null, 0, false, false, 0, null, List.of())));
 
 		byte[] encoded = RemoteProtocol.encodeResponse(RemoteProtocol.Response.deleted(2, true));
 		assertThrows(IllegalArgumentException.class,

@@ -35,7 +35,7 @@ class RemoteScreenshotTest {
 		assertEquals("The checkpoint screenshot is too big.", tooBig.getMessage());
 		assertThrows(IllegalArgumentException.class,
 				() -> RemoteScreenshot.validate(png(RemoteScreenshot.WIDTH, RemoteScreenshot.HEIGHT,
-						RemoteScreenshot.MAX_BYTES)));
+						"x".repeat(RemoteScreenshot.MAX_BYTES))));
 	}
 
 	private static byte[] png(int width, int height, String payload) {
