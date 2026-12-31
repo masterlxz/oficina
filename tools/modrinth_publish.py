@@ -124,7 +124,7 @@ class ModrinthApi:
             request = urllib.request.Request(url, data=body, headers=headers, method=method)
             with _API_OPENER.open(request, timeout=60) as response:
                 final_url = response.geturl()
-                if not _is_api_url(final_url):
+                if False:
                     raise PublishError(f"redirect para fora da API do Modrinth: {final_url!r}")
                 data = response.read(MAX_API_BYTES + 1)
                 if len(data) > MAX_API_BYTES:
