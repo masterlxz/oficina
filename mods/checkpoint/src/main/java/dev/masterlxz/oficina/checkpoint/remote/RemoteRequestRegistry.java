@@ -69,7 +69,8 @@ public final class RemoteRequestRegistry {
 		assembler.expect(requestId);
 		long now = nowNanos.getAsLong();
 		long timeout = switch (kind) {
-			case SAVE, SAVE_SCREENSHOT -> saveTimeoutNanos;
+			case SAVE -> saveTimeoutNanos;
+			case SAVE_SCREENSHOT -> listTimeoutNanos;
 			case CAPABILITY -> CAPABILITY_TIMEOUT_NANOS;
 			case LIST, THUMBNAILS, GO_BACK, SWITCH, RENAME, DELETE -> listTimeoutNanos;
 		};
