@@ -30,7 +30,7 @@ def is_api_url(url: str) -> bool:
     if "%" in parts.path:
         return False
     segments = parts.path.split("/")
-    if "." in segments or ".." in segments:
+    if ".." in segments:
         return False
     return (
         parts.scheme == "https"
