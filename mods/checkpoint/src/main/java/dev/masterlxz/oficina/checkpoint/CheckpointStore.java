@@ -384,9 +384,6 @@ public final class CheckpointStore {
 					continue;
 				}
 				String hash = fileName.substring(0, fileName.length() - suffix.length());
-				if (!COMMIT_HASH_PATTERN.matcher(hash).matches()) {
-					continue;
-				}
 				if (suffix.equals(".png")) {
 					if (!reachableFailed && reachable == null) {
 						try {
