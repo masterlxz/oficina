@@ -61,9 +61,6 @@ public final class SortRules {
 				continue;
 			}
 			int max = Math.max(1, stack.getMaxStackSize());
-			if (stack.getCount() > max) {
-				return new ArrayList<>(stacks);
-			}
 			Group match = null;
 			for (Group group : groups) {
 				if (ItemStack.isSameItemSameComponents(group.prototype, stack)) {
