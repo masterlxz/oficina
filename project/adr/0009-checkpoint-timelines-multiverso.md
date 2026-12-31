@@ -211,8 +211,9 @@ comandos `/checkpoint`.
   lista); os dois executam na hora no servidor, sem pendente/restart, porque não tocam nos
   arquivos do mundo (refs/metadado). Miniaturas/screenshot remotos ficavam para a próxima
   fatia; o esconder o botão de não-op saiu na Fatia 4b-4a (este PR): o botão **Checkpoints** do
-  menu de pausa só aparece para op, depois do handshake `CAPABILITY` (ADR 0004); miniaturas/
-  screenshot remotos ficam para a 4b-4b.
+  menu de pausa só aparece para op, depois do handshake `CAPABILITY` (ADR 0004); na 4b-4b o Save remoto
+  ganhou screenshot opcional (preview 320×180) e a lista remota ganhou miniaturas 32×18
+  (`THUMBNAILS`), ver ADR 0004.
 
 ## Alternativas descartadas
 

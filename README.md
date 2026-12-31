@@ -191,8 +191,16 @@ botão; quem clicar por outro caminho recebe `You need cheats to use Checkpoints
 servidor numa versão antiga sem `CAPABILITY`, o botão aparece em modo legado depois de 5 s na
 primeira abertura da sessão (nas seguintes e no resize, na hora) e `You need cheats to use
 Checkpoints.` continua valendo no clique. O op vê as
-timelines/checkpoints do mundo do servidor (abas, `Current`, 3 por página, sem miniaturas de
-screenshot) e pode **Save checkpoint** (sem screenshot; o servidor salva o mundo e commita). Na Fatia 4b-2 a `Main` com
+timelines/checkpoints do mundo do servidor (abas, `Current`, 3 por página, miniaturas 32×18
+dos checkpoints que têm screenshot) e pode **Save checkpoint**: na Fatia 4b-4b o Save remoto
+ganhou a caixa **Take screenshot** (marcada por padrão; o cliente captura sem a GUI, recorta
+em 16:9 e envia um preview 320×180 ≤ 256 KiB; o servidor salva o mundo, commita e guarda o PNG
+em `.git/checkpoint-meta/screenshots/<hash>.png`; se o screenshot falhar o checkpoint fica
+salvo e a tela mostra `Checkpoint saved, but the screenshot could not be saved: ...`, e se
+nada mudou nenhuma screenshot é gravada). As miniaturas são carregadas depois da lista pelo
+pedido `THUMBNAILS` (até 3 por página; arquivos inválidos ou grandes demais são omitidos). Em
+servidor antigo sem as features (`CAPABILITY` com `features = 0` ou modo legado) a caixa de
+screenshot não aparece e as miniaturas não são pedidas. Na Fatia 4b-2 a `Main` com
 checkpoint selecionado ganhou **Go back to this checkpoint** e as laterais **Switch to this
 timeline**, com confirmação: o servidor só **agenda** a ação em
 `config/checkpoint/pending-restore.txt` (v2 com `action=restore` ou `action=switch`; o v1 antigo
@@ -221,9 +229,8 @@ admin remover o arquivo (renomear lateral não afeta Switch). Quem não é op n�
 **Checkpoints** (handshake `CAPABILITY` negado; com servidor antigo sem `CAPABILITY` o botão
 aparece após 5 s na primeira abertura em modo legado — nas seguintes, na hora — e o clique
 continua recusado); se tentar por outro caminho,
-recebe `You need cheats to use Checkpoints.` no padrão de erro da tela. Miniaturas/screenshot
-remotos ficam para a próxima fatia. A instalação segue exigindo **Fabric 26.4.1 + Fabric
-API**, o jar em `mods/` e `git` no `PATH`.
+recebe `You need cheats to use Checkpoints.` no padrão de erro da tela. A instalação segue
+exigindo **Fabric 26.4.1 + Fabric API**, o jar em `mods/` e `git` no `PATH`.
 
 ## Como o projeto é organizado
 

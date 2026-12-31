@@ -21,6 +21,9 @@ abaixo.
 dedicado via handshake `CAPABILITY` (o servidor responde `allowed` + `features`; o cliente só
 mostra o botão depois de `allowed=true`; timeout de 5 s cai em modo legado para servidor
 antigo). Miniaturas/screenshot remotos ficam para a 4b-4b. Decisão abaixo.
+**Nota (Sessão 22, Fatia 4b-4b):** a 4b-4b implementou o screenshot opcional no Save remoto
+(preview 320×180, até 256 KiB, enviado em chunks) e as miniaturas 32×18 na tela remota
+(`THUMBNAILS`); `CAPABILITY` passa a anunciar `FEATURES = 1|2`. Decisão abaixo.
 
 ## Contexto
 
@@ -260,6 +263,60 @@ e não tem como rodar no servidor.
   servidor, que responde `NEED_CHEATS`. A eviction por `MAX_PENDING` no resize foi eliminada
   cancelando o pedido pendente anterior.
 
+## Decisão (Etapa 2 / Fatia 4b-4b, este PR)
+
+- **Screenshot no Save remoto (`SAVE_SCREENSHOT=8`):** o `RemoteSaveCheckpointScreen` ganha a
+  caixa **Take screenshot** (mesmo rótulo e padrão marcado do local) só quando o servidor
+  anuncia `FEATURE_SCREENSHOT` no `CAPABILITY` (servidor antigo continua só com `SAVE`). A
+  captura é no cliente (`CheckpointScreenshotCapture`, sem GUI, timeout de 100 ticks como no
+  local); o cliente faz center-crop 16:9 e redimensiona para **320×180** PNG, valida com
+  `RemoteScreenshot` (PNG válido, 320×180 exato, ≤ 256 KiB) e envia o pedido em chunks no novo
+  payload `checkpoint:remote_upload` (`requestId`, `chunkIndex`, `chunkCount`, chunk ≤ 4096 B;
+  até 72 chunks = 288 KiB). O pedido `SAVE_SCREENSHOT` leva `[nome][bytes do PNG]` (string do
+  nome como no `SAVE`); a resposta é `saveHash` (pode ser nulo) + `screenshotError` (string
+  limpa/truncada em 180 ou nula). `VERSION=1` e os kinds 1–7 ficam byte a byte iguais.
+- **Validação e gravação no servidor:** `RemoteUploadAssembler` (puro) remonta por jogador com
+  até 4 uploads pendentes e limpa no disconnect (e descarta malformado/fora dos tetos;
+  `CheckpointServer` só aceita upload de op, no servidor dedicado). `handleSaveWithScreenshot`
+  valida o nome como no `SAVE`, chama `saveEverything`, salva o checkpoint e, **só se o hash
+  for não nulo**, valida o PNG com `RemoteScreenshot` e grava em
+  `.git/checkpoint-meta/screenshots/<hash>.png` (formato fora do commit, como no local). Se o
+  screenshot falhar (PNG inválido, dimensão errada, gravação), o checkpoint fica salvo e a
+  resposta traz `screenshotError` com a mensagem existente do store/validação (`The checkpoint
+  screenshot is not a valid PNG image.` / `The checkpoint screenshot is too big.`); se o hash
+  for vazio ("Nothing changed"), nenhuma screenshot é validada nem gravada, como no local.
+- **Mensagem de falha espelha o local:** o cliente mostra `CheckpointText.saveResult` no
+  sucesso, `CheckpointText.screenshotFailed` (novo overload de `String`, mesmo texto do local:
+  `Checkpoint saved, but the screenshot could not be saved: <erro>.`) para `screenshotError` ou
+  para falha de captura/preparo no cliente (que ainda salva pelo `SAVE` comum se o erro for de
+  captura), e os mesmos textos de erro de `SAVE` (`Could not save the checkpoint: ...`) para
+  falha do pedido. `Back (the checkpoint is still being saved)` continua cancelando só a espera
+  local; o servidor pode terminar o save/upload depois.
+- **Miniaturas na tela remota (`THUMBNAILS=9`):** o pedido leva até 3 hashes 40/64 hex
+  separados por vírgula (mais de 3 tokens → erro genérico `unknown error`; token inválido ou
+  desconhecido é ignorado; duplicado é removido; vazio devolve lista vazia). A resposta leva até
+  3 pares `(hash, PNG)` com cada PNG ≤ 256 KiB (o total máximo 3×256 KiB = 768 KiB cabe no teto
+  de 1 MiB da resposta em chunks); o servidor lê `CheckpointStore.readScreenshots` e só inclui
+  arquivo que passa `RemoteScreenshot.validate` (arquivo > 256 KiB ou com dimensão errada é
+  omitido com log; erro por arquivo é logado sem derrubar a página). O cliente
+  (`CheckpointTimelineScreen`) pede as miniaturas da página visível quando
+  `FEATURE_THUMBNAILS` está no `CAPABILITY`, com token/cancelamento próprios e limpeza no
+  `removed()`, decodifica/reduz para 32×18 na virtual thread e registra as texturas pelo mesmo
+  caminho do local; falha só loga (como no local); servidor sem a feature não recebe o pedido.
+- **Features e compatibilidade:** `RemoteProtocol.FEATURE_THUMBNAILS = 1`,
+  `FEATURE_SCREENSHOT = 2`, `RemoteCheckpointService.FEATURES = 3`. Cliente antigo × servidor
+  novo: kinds 1–7 intactos; cliente antigo nunca pede 8/9 e não tem checkbox/miniaturas. Cliente
+  novo × servidor antigo: `CAPABILITY` responde `features = 0` (ou cai em `LEGACY`), então não
+  mostra checkbox nem pede `THUMBNAILS` (nada de timeout extra de 30 s) e a tela remota fica
+  como na 4b-4a. Não medido em jogo.
+- **Limites conhecidos:** o arquivo remoto é um preview 320×180 (não full-res como o local; é o
+  que a miniatura 32×18 mostra); screenshots remotas continuam fora do `git gc` e sem limpeza
+  (P-07); upload interrompido no meio deixa chunks pendentes no assembler do jogador até o
+  disconnect (memória limitada por 4 uploads × 288 KiB); `SAVE_SCREENSHOT` roda `git` na thread
+  do servidor como `SAVE`; falha ao gravar screenshot não desfaz o checkpoint (decisão do
+  dono, igual ao local); `THUMBNAILS` só devolve arquivos existentes e válidos, sem mensagem
+  própria quando o arquivo é omitido.
+
 ## Alternativas descartadas
 
 - **Checar permissão só no cliente (sem handshake):** descartado; o cliente não tem o conjunto
@@ -299,12 +356,11 @@ e não tem como rodar no servidor.
 - Pending de restore fica fora do mundo e não é copiado pelo commit; um erro persistente mantém
   o arquivo e a tentativa se repete a cada parada graciosa até alguém corrigir/remover. Se o
   servidor for morto sem parada graciosa, é preciso outra parada (mais um Restart) para aplicar.
-- A tela remota cobre listar/Save (4b-1), Go back/Switch agendados (4b-2) e Rename/Delete
-  imediatos (4b-3) e, na 4b-4a, o botão **Checkpoints** só aparece depois do handshake
-  `CAPABILITY` permitir (não-op não vê o botão); no servidor dedicado, mudar o mundo exige um
-  stop/restart gracioso, e o último pedido de op antes do stop vence o pendente. Miniaturas e
-  screenshot remotos ainda não existem (ficam para a 4b-4b); a tela inicial continua listando
-  só mundos locais. Um
+- A tela remota cobre listar/Save (4b-1), Go back/Switch agendados (4b-2), Rename/Delete
+  imediatos (4b-3), o botão só para op depois do handshake `CAPABILITY` (4b-4a) e o screenshot
+  opcional no Save + miniaturas 32×18 na lista (4b-4b, preview 320×180 ≤ 256 KiB); no servidor
+  dedicado, mudar o mundo exige um stop/restart gracioso, e o último pedido de op antes do
+  stop vence o pendente. A tela inicial continua listando só mundos locais. Um
   SAVE remoto entre o agendamento e o stop pode mudar a lateral preservada/criada e o
   `alreadyAtTarget` que o stop decide; um Delete remoto do alvo de um Go back armado (ou de um
   commit mais antigo, que leva o alvo junto) faz o restore falhar no stop (`Could not find
@@ -350,6 +406,16 @@ e não tem como rodar no servidor.
   registry e `RemoteCapability` (inclusive `apply`) têm JUnit. Não medidos: cliente antigo ×
   servidor novo em jogo, op/deop no meio da sessão, ordem/timing real de `AFTER_INIT`/resize e
   resposta em voo, e erro de protocolo/kind divergente tratado como `LEGACY` (limite acima).
+- Fatia 4b-4b: nada do fluxo de screenshot/miniaturas remotos no Prism/Crafty real (P-10):
+  checkbox `Take screenshot`, captura/recorte/redimensionamento para 320×180, upload em chunks
+  pelo payload `checkpoint:remote_upload`, remontagem no servidor (limites/disconnect), Save
+  remoto com screenshot/erro e mensagem, miniaturas 32×18 na lista remota (carregar, trocar
+  página/timeline, cancelar no fechar) só têm compilação/CI e leitura; protocolo/serviço/
+  `RemoteUploadAssembler`/`RemoteScreenshot`/registry/textos têm JUnit. Não medidos: upload
+  real de até 288 KiB em rede lenta/instável, timeout de `SAVE_SCREENSHOT` (sem timeout como
+  `SAVE`), dois ops salvando/baixando miniaturas ao mesmo tempo, disconnect no meio do upload,
+  cliente antigo × servidor novo (não envia 8/9) e cliente novo × servidor antigo (sem
+  checkbox/miniaturas), e o recorte de janelas não-16:9 na prática.
 - Fatia 4b-2: nada do fluxo Go back/Switch remotos no Crafty/Prism real (canal Fabric,
   botões/confirmação/agendamento, restart aplicando e mensagem; P-10); a tela
   (`CheckpointTimelineScreen` remota) e a fiação Fabric só têm compilação/CI e leitura;
