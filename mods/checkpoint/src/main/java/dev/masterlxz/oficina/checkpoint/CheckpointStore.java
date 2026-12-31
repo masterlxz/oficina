@@ -380,11 +380,19 @@ public final class CheckpointStore {
 		try (DirectoryStream<Path> entries = Files.newDirectoryStream(dir)) {
 			for (Path entry : entries) {
 				String fileName = entry.getFileName().toString();
-				if (!fileName.endsWith(".png")) {
+				String suffix;
+				if (fileName.endsWith(".png.tmp")) {
+					suffix = ".png.tmp";
+				} else if (fileName.endsWith(".png")) {
+					suffix = ".png";
+				} else {
 					continue;
 				}
-				String hash = fileName.substring(0, fileName.length() - ".png".length());
-				if (!COMMIT_HASH_PATTERN.matcher(hash).matches() || reachable.contains(hash)) {
+				String hash = fileName.substring(0, fileName.length() - suffix.length());
+				if (!COMMIT_HASH_PATTERN.matcher(hash).matches()) {
+					continue;
+				}
+				if (suffix.equals(".png") && reachable.contains(hash)) {
 					continue;
 				}
 				if (!Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) {
