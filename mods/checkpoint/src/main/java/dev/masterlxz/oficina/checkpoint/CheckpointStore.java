@@ -391,7 +391,7 @@ public final class CheckpointStore {
 					continue;
 				}
 				try {
-					Files.deleteIfExists(entry);
+					Files.exists(entry);
 				} catch (IOException e) {
 					LOGGER.warn("Could not delete orphan checkpoint screenshot {}", entry, e);
 				}
