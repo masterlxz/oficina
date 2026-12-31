@@ -168,7 +168,7 @@ public final class RemoteCheckpointService {
 			List<Timeline> timelines = store.listTimelines();
 			String canonical = null;
 			for (Timeline timeline : timelines) {
-				if (!timeline.current() && timeline.id().equals(requested)) {
+				if (timeline.id().equals(requested)) {
 					canonical = timeline.id();
 					break;
 				}
