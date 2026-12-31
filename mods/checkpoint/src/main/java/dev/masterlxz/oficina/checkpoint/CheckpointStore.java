@@ -792,7 +792,7 @@ public final class CheckpointStore {
 		}
 		String queryKey = timelineNameKey(query);
 		for (SideTimeline side : sides) {
-			if (timelineNameKey(side.name()).equals(queryKey)) {
+			if (side.name().equals(query)) {
 				return side;
 			}
 		}
