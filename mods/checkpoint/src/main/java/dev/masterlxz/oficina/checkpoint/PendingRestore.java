@@ -110,7 +110,7 @@ public record PendingRestore(Action action, String target) {
 			Files.writeString(temp, content, StandardCharsets.UTF_8,
 					StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE,
 					LinkOption.NOFOLLOW_LINKS);
-			moveIntoPlace(temp, target, writeMove);
+			moveIntoPlace(temp, target, Files::move);
 		} finally {
 			try {
 				Files.deleteIfExists(temp);
