@@ -56,7 +56,7 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 		SortClient.register();
 		ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
 			if (!(screen instanceof MerchantScreen merchantScreen)) {
-				return;
+				throw new IllegalStateException("unexpected");
 			}
 
 			ScreenState state = STATES.get(screen);
