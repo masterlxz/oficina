@@ -5,7 +5,40 @@ public final class EditCheckpointFlow {
 	public record Result(String message, boolean error) {
 	}
 
+	public record RemoteResult(String message, boolean error, boolean keepScreen) {
+	}
+
 	private EditCheckpointFlow() {
+	}
+
+	public static boolean remoteEditVisible(boolean remote, boolean canEdit, boolean serverHasEditFeature) {
+		return canEdit && (!remote || serverHasEditFeature);
+	}
+
+	public static boolean photoCaptureAllowed(boolean remote, boolean worldClosed, boolean serverHasScreenshotFeature) {
+		return remote ? serverHasScreenshotFeature : !worldClosed;
+	}
+
+	public static RemoteResult remoteResult(boolean nameChanged, String transportError, boolean responseOk,
+			String responseError, String responseScreenshotError, Throwable localScreenshotError) {
+		if (transportError != null) {
+			return new RemoteResult("Could not edit the checkpoint: " + transportError, true, true);
+		}
+		if (!responseOk) {
+			String serverError = responseError == null ? "unknown error" : responseError;
+			return new RemoteResult("Could not edit the checkpoint: " + serverError, true, true);
+		}
+		if (responseScreenshotError != null) {
+			return new RemoteResult(CheckpointText.editScreenshotFailed(responseScreenshotError), false, false);
+		}
+		if (localScreenshotError != null) {
+			if (!nameChanged) {
+				return new RemoteResult("Could not edit the checkpoint: " + CheckpointText.error(localScreenshotError),
+						true, true);
+			}
+			return new RemoteResult(CheckpointText.editScreenshotFailed(localScreenshotError), false, false);
+		}
+		return new RemoteResult(CheckpointText.editResult(), false, false);
 	}
 
 	public static Result apply(CheckpointStore store, String hash, String currentName, String name,

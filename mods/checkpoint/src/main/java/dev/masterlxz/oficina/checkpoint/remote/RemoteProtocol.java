@@ -161,13 +161,16 @@ public final class RemoteProtocol {
 		if (kind == Kind.CAPABILITY && !argument.isEmpty()) {
 			throw new IllegalArgumentException("Unexpected request argument.");
 		}
-		if (screenshotRequired && (screenshot == null || screenshot.length == 0)) {
+		if (screenshotRequired && screenshot == null) {
 			throw new IllegalArgumentException("Missing request argument.");
 		}
 		if (!screenshotAllowed && screenshot != null) {
 			throw new IllegalArgumentException("Unexpected request argument.");
 		}
-		if (screenshot != null && (screenshot.length == 0 || screenshot.length > RemoteScreenshot.MAX_BYTES)) {
+		if (screenshot != null && screenshot.length == 0) {
+			throw new IllegalArgumentException("Missing request argument.");
+		}
+		if (screenshot != null && screenshot.length > RemoteScreenshot.MAX_BYTES) {
 			throw new IllegalArgumentException("Screenshot is too large.");
 		}
 		ByteArrayOutputStream out = new ByteArrayOutputStream();

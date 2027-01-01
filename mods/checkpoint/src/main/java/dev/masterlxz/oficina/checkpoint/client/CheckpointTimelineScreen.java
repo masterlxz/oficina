@@ -5,6 +5,7 @@ import dev.masterlxz.oficina.checkpoint.Checkpoint;
 import dev.masterlxz.oficina.checkpoint.CheckpointMod;
 import dev.masterlxz.oficina.checkpoint.CheckpointStore;
 import dev.masterlxz.oficina.checkpoint.CheckpointText;
+import dev.masterlxz.oficina.checkpoint.EditCheckpointFlow;
 import dev.masterlxz.oficina.checkpoint.RestoreResult;
 import dev.masterlxz.oficina.checkpoint.Timeline;
 import dev.masterlxz.oficina.checkpoint.remote.RemoteProtocol;
@@ -317,7 +318,8 @@ public final class CheckpointTimelineScreen extends Screen {
 	}
 
 	private boolean editVisible() {
-		return state.canEdit() && (!remote || RemoteCheckpointClient.hasFeature(RemoteProtocol.FEATURE_EDIT));
+		return EditCheckpointFlow.remoteEditVisible(remote, state.canEdit(),
+				RemoteCheckpointClient.hasFeature(RemoteProtocol.FEATURE_EDIT));
 	}
 
 	private void addEditButton() {

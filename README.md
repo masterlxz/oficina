@@ -222,7 +222,8 @@ dedicado/instalação manual. Requer `git` instalado no `PATH` do Minecraft.
   dedicado usa o mesmo jar e tem a seção própria abaixo (ADR 0004).
 - **Editar checkpoint (singleplayer e servidor dedicado):** selecione um checkpoint (Main ou
   lateral) e clique em **Edit** para mudar o nome exibido e/ou marcar **Take screenshot**
-  (desmarcado por padrão; escondido com o mundo fechado) para substituir a foto pela captura
+  (desmarcado por padrão; no singleplayer fica escondido com o mundo fechado e no servidor
+  quando o servidor não anuncia a feature de screenshot) para substituir a foto pela captura
   atual. O nome vai para `.git/checkpoint-meta/names` sem reescrever o commit (o assunto original
   continua no `git log`, mas deixa de ser encontrado por nome depois da edição); salvar sem
   mudanças não grava nada; se o nome mudar e a foto falhar, o nome fica e a tela avisa. No

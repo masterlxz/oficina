@@ -194,7 +194,8 @@ public final class RemoteCheckpointService {
 			} catch (IllegalArgumentException e) {
 				return validationError(e);
 			}
-			boolean nameChanged = !cleanName.equals(currentName == null ? null : currentName.strip());
+			String displayedName = currentName == null ? null : sanitize(currentName, 200).strip();
+			boolean nameChanged = !cleanName.equals(displayedName);
 			if (!nameChanged && screenshot == null) {
 				return encodeOrTooLarge(RemoteProtocol.Response.edited(null));
 			}
@@ -213,14 +214,22 @@ public final class RemoteCheckpointService {
 				}
 			}
 			if (nameChanged) {
-				store.editCheckpointName(canonical, cleanName);
+				try {
+					store.editCheckpointName(canonical, cleanName);
+				} catch (IllegalArgumentException e) {
+					if ("Could not find that checkpoint.".equals(e.getMessage())) {
+						return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(CHECKPOINT_NOT_FOUND));
+					}
+					throw e;
+				}
 			}
 			if (storeScreenshot) {
 				try {
 					store.editCheckpointScreenshot(canonical, screenshot);
 				} catch (RuntimeException e) {
 					LOGGER.warn("Remote checkpoint edit screenshot failed for {}", worldDir, e);
-					String message = screenshotErrorMessage(e);
+					String message = "Could not find that checkpoint.".equals(e.getMessage())
+							? CHECKPOINT_NOT_FOUND : screenshotErrorMessage(e);
 					if (nameChanged) {
 						screenshotError = message;
 					} else {

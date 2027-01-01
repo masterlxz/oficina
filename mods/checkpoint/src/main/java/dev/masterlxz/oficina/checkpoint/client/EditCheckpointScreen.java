@@ -110,7 +110,12 @@ public final class EditCheckpointScreen extends Screen {
 	}
 
 	private boolean canTakePhoto() {
-		return remote ? RemoteCheckpointClient.hasFeature(RemoteProtocol.FEATURE_SCREENSHOT) : !worldClosed;
+		return EditCheckpointFlow.photoCaptureAllowed(remote, worldClosed,
+				RemoteCheckpointClient.hasFeature(RemoteProtocol.FEATURE_SCREENSHOT));
+	}
+
+	private boolean isNameChanged(String name) {
+		return !name.equals(currentName.strip());
 	}
 
 	@Override
@@ -155,7 +160,7 @@ public final class EditCheckpointScreen extends Screen {
 			rebuildWidgets();
 			return;
 		}
-		boolean nameChanged = !name.equals(currentName.strip());
+		boolean nameChanged = isNameChanged(name);
 		boolean takePhoto = takeScreenshot && canTakePhoto();
 		if (!nameChanged && !takePhoto) {
 			this.minecraft.setScreenAndShow(parent);
@@ -239,10 +244,12 @@ public final class EditCheckpointScreen extends Screen {
 		}
 		editStarted = true;
 		captureState.clear();
-		boolean nameChanged = !name.equals(currentName.strip());
+		boolean nameChanged = isNameChanged(name);
 		if (screenshotError != null && !nameChanged) {
+			EditCheckpointFlow.RemoteResult early = EditCheckpointFlow.remoteResult(false, null, true,
+					null, null, screenshotError);
 			busy = false;
-			status = "Could not edit the checkpoint: " + CheckpointText.error(screenshotError);
+			status = early.message();
 			statusError = true;
 			rebuildWidgets();
 			return;
@@ -253,34 +260,18 @@ public final class EditCheckpointScreen extends Screen {
 				return;
 			}
 			remoteRequestId = -1;
-			String result;
-			boolean resultError;
-			if (error != null) {
-				result = "Could not edit the checkpoint: " + error;
-				resultError = true;
-			} else if (response == null || !response.ok()) {
-				String serverError = response == null || response.error() == null
-						? "unknown error" : response.error();
-				result = "Could not edit the checkpoint: " + serverError;
-				resultError = true;
-			} else if (response.screenshotError() != null) {
-				result = CheckpointText.editScreenshotFailed(response.screenshotError());
-				resultError = false;
-			} else if (pendingShotError != null) {
-				result = CheckpointText.editScreenshotFailed(pendingShotError);
-				resultError = false;
-			} else {
-				result = CheckpointText.editResult();
-				resultError = false;
-			}
-			if (resultError) {
+			boolean responseOk = response != null && response.ok();
+			EditCheckpointFlow.RemoteResult result = EditCheckpointFlow.remoteResult(nameChanged, error,
+					responseOk, response == null ? null : response.error(),
+					response == null ? null : response.screenshotError(), pendingShotError);
+			if (result.keepScreen()) {
 				busy = false;
-				status = result;
+				status = result.message();
 				statusError = true;
 				rebuildWidgets();
 			} else {
 				client.setScreenAndShow(new CheckpointTimelineScreen(
-						listParent, remoteName, result, false, timelineId));
+						listParent, remoteName, result.message(), result.error(), timelineId));
 			}
 		});
 	}

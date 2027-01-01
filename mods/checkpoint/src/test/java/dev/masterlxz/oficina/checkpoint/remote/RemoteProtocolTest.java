@@ -528,6 +528,36 @@ class RemoteProtocolTest {
 	}
 
 	@Test
+	void editDecodeRejectsCraftedScreenshotAndSizeGuards() {
+		String hash = CHECKPOINT.hash();
+
+		IllegalArgumentException badFlag = assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(editRequestBytes(hash, "Portal", 2, -1, null)));
+		assertEquals("Invalid boolean.", badFlag.getMessage());
+
+		IllegalArgumentException emptyLength = assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(editRequestBytes(hash, "Portal", 1, 0, new byte[0])));
+		assertEquals("Invalid screenshot length.", emptyLength.getMessage());
+
+		IllegalArgumentException hugeLength = assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(
+						editRequestBytes(hash, "Portal", 1, RemoteScreenshot.MAX_BYTES + 1, new byte[0])));
+		assertEquals("Invalid screenshot length.", hugeLength.getMessage());
+
+		IllegalArgumentException truncated = assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(editRequestBytes(hash, "Portal", 1, 5, new byte[] {1, 2, 3})));
+		assertTrue(truncated.getMessage().contains("Truncated"), truncated.getMessage());
+
+		IllegalArgumentException oversized = assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(editRequestBytes("a".repeat(600), "b".repeat(600), 0, -1, null)));
+		assertEquals("Request is too large.", oversized.getMessage());
+
+		IllegalArgumentException emptyEncode = assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, hash, "Portal", new byte[0]));
+		assertEquals("Missing request argument.", emptyEncode.getMessage());
+	}
+
+	@Test
 	void saveScreenshotAndThumbnailsResponsesRoundTrip() {
 		RemoteProtocol.Response saved = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
 				RemoteProtocol.Response.saveWithScreenshot(CHECKPOINT.hash(), null)));
@@ -625,6 +655,33 @@ class RemoteProtocolTest {
 		assertThrows(IllegalArgumentException.class,
 				() -> RemoteProtocol.splitUploadChunks(new byte[RemoteProtocol.MAX_UPLOAD_REQUEST_BYTES + 1]));
 		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.splitUploadChunks(null));
+	}
+
+	private static byte[] editRequestBytes(String hash, String name, int flag, int length, byte[] payload) {
+		java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+		out.write(1);
+		out.write(10);
+		byte[] hashBytes = hash.getBytes(StandardCharsets.UTF_8);
+		writeInt(out, hashBytes.length);
+		out.writeBytes(hashBytes);
+		byte[] nameBytes = name.getBytes(StandardCharsets.UTF_8);
+		writeInt(out, nameBytes.length);
+		out.writeBytes(nameBytes);
+		out.write(flag);
+		if (length >= 0) {
+			writeInt(out, length);
+		}
+		if (payload != null) {
+			out.writeBytes(payload);
+		}
+		return out.toByteArray();
+	}
+
+	private static void writeInt(java.io.ByteArrayOutputStream out, int value) {
+		out.write((value >>> 24) & 0xFF);
+		out.write((value >>> 16) & 0xFF);
+		out.write((value >>> 8) & 0xFF);
+		out.write(value & 0xFF);
 	}
 
 	private static byte[] png(String payload) {

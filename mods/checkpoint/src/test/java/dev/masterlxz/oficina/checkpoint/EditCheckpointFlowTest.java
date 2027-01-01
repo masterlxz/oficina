@@ -28,6 +28,67 @@ class EditCheckpointFlowTest {
 	}
 
 	@Test
+	void remoteEditVisibilityAndPhotoCaptureRespectLocalAndFeatureGates() {
+		assertTrue(EditCheckpointFlow.remoteEditVisible(false, true, false));
+		assertFalse(EditCheckpointFlow.remoteEditVisible(false, false, true));
+		assertFalse(EditCheckpointFlow.remoteEditVisible(true, true, false));
+		assertTrue(EditCheckpointFlow.remoteEditVisible(true, true, true));
+		assertFalse(EditCheckpointFlow.remoteEditVisible(true, false, true));
+
+		assertTrue(EditCheckpointFlow.photoCaptureAllowed(false, false, false));
+		assertFalse(EditCheckpointFlow.photoCaptureAllowed(false, true, true));
+		assertTrue(EditCheckpointFlow.photoCaptureAllowed(true, false, true));
+		assertFalse(EditCheckpointFlow.photoCaptureAllowed(true, false, false));
+	}
+
+	@Test
+	void remoteResultMatrixFollowsLocalSemantics() {
+		EditCheckpointFlow.RemoteResult transport = EditCheckpointFlow.remoteResult(true, "timeout", false,
+				null, null, null);
+		assertEquals("Could not edit the checkpoint: timeout", transport.message());
+		assertTrue(transport.error());
+		assertTrue(transport.keepScreen());
+
+		EditCheckpointFlow.RemoteResult serverError = EditCheckpointFlow.remoteResult(true, null, false,
+				"You need cheats to use Checkpoints.", null, null);
+		assertEquals("Could not edit the checkpoint: You need cheats to use Checkpoints.", serverError.message());
+		assertTrue(serverError.error());
+		assertTrue(serverError.keepScreen());
+
+		EditCheckpointFlow.RemoteResult unknownError = EditCheckpointFlow.remoteResult(false, null, false,
+				null, null, null);
+		assertEquals("Could not edit the checkpoint: unknown error", unknownError.message());
+		assertTrue(unknownError.error());
+		assertTrue(unknownError.keepScreen());
+
+		EditCheckpointFlow.RemoteResult serverShot = EditCheckpointFlow.remoteResult(true, null, true,
+				null, "server photo fail", new IllegalStateException("local fail"));
+		assertEquals("Checkpoint updated, but the screenshot could not be saved: server photo fail.",
+				serverShot.message());
+		assertFalse(serverShot.error());
+		assertFalse(serverShot.keepScreen());
+
+		EditCheckpointFlow.RemoteResult localShotWithName = EditCheckpointFlow.remoteResult(true, null, true,
+				null, null, new IllegalStateException("local fail"));
+		assertEquals("Checkpoint updated, but the screenshot could not be saved: local fail.",
+				localShotWithName.message());
+		assertFalse(localShotWithName.error());
+		assertFalse(localShotWithName.keepScreen());
+
+		EditCheckpointFlow.RemoteResult localShotOnly = EditCheckpointFlow.remoteResult(false, null, true,
+				null, null, new IllegalStateException("local fail"));
+		assertEquals("Could not edit the checkpoint: local fail", localShotOnly.message());
+		assertTrue(localShotOnly.error());
+		assertTrue(localShotOnly.keepScreen());
+
+		EditCheckpointFlow.RemoteResult success = EditCheckpointFlow.remoteResult(false, null, true,
+				null, null, null);
+		assertEquals("Checkpoint updated.", success.message());
+		assertFalse(success.error());
+		assertFalse(success.keepScreen());
+	}
+
+	@Test
 	void noChangeDoesNotTouchStore() throws Exception {
 		Path unversioned = Files.createDirectories(root.resolve("unversioned"));
 		CheckpointStore store = new CheckpointStore(unversioned);

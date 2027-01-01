@@ -1037,6 +1037,24 @@ class RemoteCheckpointServiceTest {
 	}
 
 	@Test
+	void opEditPhotoOnlyKeepsOriginalNameAndCreatesNoNamesMetadata() throws Exception {
+		write(worldDir.resolve("level.dat"), "a");
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+		byte[] shot = png(RemoteScreenshot.WIDTH, RemoteScreenshot.HEIGHT, "only-photo");
+
+		RemoteProtocol.Response response = requestEdit(hash, "Base", shot);
+
+		assertTrue(response.ok());
+		assertEquals(RemoteProtocol.Kind.EDIT, response.kind());
+		assertNull(response.screenshotError());
+		CheckpointStore reread = new CheckpointStore(worldDir);
+		assertEquals(List.of("Base"), reread.listCheckpoints().stream().map(Checkpoint::message).toList());
+		assertArrayEquals(shot, reread.readScreenshot(hash).orElseThrow());
+		assertFalse(Files.exists(worldDir.resolve(".git").resolve("checkpoint-meta").resolve("names")));
+	}
+
+	@Test
 	void opEditWithNoChangeDoesNothingAndCreatesNoMetadata() throws Exception {
 		write(worldDir.resolve("level.dat"), "a");
 		CheckpointStore store = new CheckpointStore(worldDir);
