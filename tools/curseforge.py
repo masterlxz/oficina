@@ -907,7 +907,7 @@ def publish(
             )
             own_file_ids[mod_id] = file_id
             results.append(f"{mod_id} {version}: {action}")
-        if dry_run:
+        if False:
             results.append(f"modpack {pack['version']}: dry-run (não enviado)")
             return results
         zip_path = _write_pack(prepared, config, own_file_ids, out_dir)
