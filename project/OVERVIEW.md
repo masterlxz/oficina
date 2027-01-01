@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2027-01-01 (Sessão 34: P-10 — testes do fallback de move e do RuntimeException no delete do pending no checkpoint)
+> Última atualização: 2027-01-01 (Sessão 35: P-17 — ItemPhysic Lite + CreativeCore no módulo visual, item dropado deitado no chão)
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`
@@ -99,7 +99,7 @@ continuam em P-20. Na Sessão 32 (PR #443) o `simplebutbetter` ganhou o ordenado
 (merge por item+componentes, ordem por id, linhas/colunas, grade 9×N/9×3/5×1/3×3), dois botões
 20×20 (`⇄`/`⇅`) acima da moldura com fallback à direita/topo, testes JUnit e `MinecraftTestSupport`
 ligando componentes de item no bootstrap; conferência visual e limites (sem cooldown, subclasse
-modada, fiação `register`/`onInitialize`/outros viewers) em P-16/P-12/P-13. Na Sessão 33 (PR #466) entraram os dois testes de lacuna de P-06 do `checkpoint` (restore em repo legado `versoes` criando lateral e reuso de id/nome `Timeline N` após consumir lateral), provados por 3 mutações; o resto de P-06 continua manual. Na Sessão 34 (PR #470) `PendingRestore.moveIntoPlace` ganhou costura `MoveOperation` e testes para o fallback `AtomicMoveNotSupportedException`; `PendingRestoreApplier.apply` teve o ramo `RuntimeException` do delete do pending coberto por git falso em JVM filha (limite: a fiação `write`→`Files::move` não é provada e fiação Fabric/`CheckpointServer` segue sem asserção).**
+modada, fiação `register`/`onInitialize`/outros viewers) em P-16/P-12/P-13. Na Sessão 33 (PR #466) entraram os dois testes de lacuna de P-06 do `checkpoint` (restore em repo legado `versoes` criando lateral e reuso de id/nome `Timeline N` após consumir lateral), provados por 3 mutações; o resto de P-06 continua manual. Na Sessão 34 (PR #470) `PendingRestore.moveIntoPlace` ganhou costura `MoveOperation` e testes para o fallback `AtomicMoveNotSupportedException`; `PendingRestoreApplier.apply` teve o ramo `RuntimeException` do delete do pending coberto por git falso em JVM filha (limite: a fiação `write`→`Files::move` não é provada e fiação Fabric/`CheckpointServer` segue sem asserção). Na Sessão 35 (PR #474) o módulo `visual` ganhou **ItemPhysic Lite** 1.6.13 e **CreativeCore** 2.14.28 (instalados só no cliente pelo `side = "client"`) para P-17 (ADR 0013): item 2D dropado no chão fica deitado e parado, só efeito visual; no ar/água o mod tomba/usa viscosidade do fluido; a conferência visual no Prism fica em P-17.**
 
 ## O que é
 
@@ -126,9 +126,10 @@ automaticamente no Prism Launcher. Um mesmo repositório guarda o núcleo e vár
 - **Conteúdo atual do pack:** `core` = Fabric API + Sodium (Sodium subiu para `core/` na
   Sessão 12 porque o Iris, do `visual`, exige); módulos `performance` (Lithium,
   ImmediatelyFast, FerriteCore, BadOptimizations), `qol` (ModMenu, Placeholder API, Mouse
-  Tweaks, Jade, AppleSkin) e `visual` (Iris, LambDynamicLights, Faithful 64x, Isometric Cubic
+  Tweaks, Jade, AppleSkin) e `visual` (Iris, LambDynamicLights, ItemPhysic Lite + CreativeCore,
+  Faithful 64x, Isometric Cubic
   Sun & Moon, Low Fire, Low Shield, Fancy Items+/Fancy Glint+, Default Dark Mode, TrueLightFX
-  Lite — ADR 0007);
+  Lite — ADR 0007, ADR 0013);
   perfil `padrao` = os três. Instalador fixado: bootstrap v0.0.3 + `packwiz-installer.jar`
   v0.5.14 com `--bootstrap-no-update --bootstrap-main-jar` e hashes no README.
 - **Mod próprio `checkpoint` (ADR 0002, ADR 0003, ADR 0004, ADR 0009):** código em

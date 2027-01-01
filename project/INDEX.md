@@ -67,8 +67,8 @@
 - ADR 0007: módulo `visual` (resource packs e shader packs referenciados por `.pw.toml` no
   Modrinth, `resourcepacks/`/`shaderpacks/` aceitos pelo compositor; Faithful 64x, Isometric
   Cubic Sun & Moon, Low Fire/Low Shield, Fancy Items+/Fancy Glint+, Default Dark Mode, Iris,
-  LambDynamicLights, TrueLightFX Lite); Sodium no `core/` porque o Iris exige; ativação/ordem
-  manual (P-14).
+  LambDynamicLights, TrueLightFX Lite; ItemPhysic Lite e CreativeCore no ADR 0013); Sodium no
+  `core/` porque o Iris exige; ativação/ordem manual (P-14).
 - ADR 0008: mods próprios `checkpoint` e `simplebutbetter` compilados e entregues pelo pack no
   Pages como `mods/<id>-<versao>.jar` (arquivo solto, sem `.pw.toml`; workflow `Pack` absorve o
   `Mod`), validados por id/versão/nome e só na versão cujo `minecraft_version` casa; primeiro
@@ -91,3 +91,6 @@
   booleano `simplebutbetter:sort`; servidor valida menu/`stillValid` e ordena só os slots do
   contêiner (merge por item+componentes, id crescente, estável; colunas em grade 9×N/9×3/5×1/3×3),
   sem inventário do jogador, Crafter ou menus modados.
+- ADR 0013: P-17 item dropado no chão deitado e parado (só efeito visual, client-side): adota o
+  pronto **ItemPhysic Lite** 1.6.13 + **CreativeCore** 2.14.28 no módulo `visual` (`.pw.toml`
+  pinados; passo 0 e divergência de licença LGPL na ADR; conferência visual no Prism em P-17).

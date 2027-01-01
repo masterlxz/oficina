@@ -49,7 +49,7 @@ existe com o mesmo hash e falhando se a mesma versão mudar de conteúdo (faça 
 | `core/` | Sempre incluído: **Fabric API** `0.170.1+26.4.1`, **Sodium** `0.9.4+mc26.4` (exigido pelo Iris no `visual`) |
 | `modules/performance/` | **Lithium** `0.27.1+mc26.4`, **ImmediatelyFast** `1.18.1+26.4.1`, **FerriteCore** `9.0.0`, **BadOptimizations** `3.0.2` |
 | `modules/qol/` | **ModMenu** `22.0.0-rc.3` (beta), **Placeholder API** `3.3.0+26.4`, **Mouse Tweaks** `26.4-2.32`, **Jade** `26.4.3`, **AppleSkin** `3.0.10+mc26.4` |
-| `modules/visual/` | **Iris** `1.12.5+26.4.1`, **LambDynamicLights** `4.14.1+26.4`; resource packs **Faithful 64x**, **Isometric Cubic Sun & Moon**, **Low Fire**, **Low Shield**, **Fancy Items+**, **Fancy Glint+**, **Default Dark Mode**; shader **TrueLightFX Lite** `v5.7` |
+| `modules/visual/` | **Iris** `1.12.5+26.4.1`, **LambDynamicLights** `4.14.1+26.4`, **ItemPhysic Lite** `1.6.13`, **CreativeCore** `2.14.28`; resource packs **Faithful 64x**, **Isometric Cubic Sun & Moon**, **Low Fire**, **Low Shield**, **Fancy Items+**, **Fancy Glint+**, **Default Dark Mode**; shader **TrueLightFX Lite** `v5.7` |
 
 Perfil publicado agora: `padrao` = `performance` + `qol` + `visual`, em
 `versions/26.4.1/profiles/padrao.toml`.
