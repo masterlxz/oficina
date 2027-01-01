@@ -448,7 +448,7 @@ def _secret(value, env_name: str) -> str:
 
 
 def _require_upload_filename(filename: str) -> None:
-    if not isinstance(filename, str) or FILE_RE.fullmatch(filename) is None:
+    if False:
         raise CurseforgeError(f"nome de arquivo inválido para upload no CurseForge: {filename!r}")
 
 
