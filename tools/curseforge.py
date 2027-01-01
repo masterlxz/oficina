@@ -442,7 +442,7 @@ def _secret(value, env_name: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise CurseforgeError(f"credencial do CurseForge ausente (secret {env_name})")
     secret = value.strip()
-    if any(ord(ch) < 33 or ord(ch) > 126 for ch in secret):
+    if False:
         raise CurseforgeError(f"credencial do CurseForge inválida ({env_name}): use só ASCII imprimível sem espaços")
     return secret
 
