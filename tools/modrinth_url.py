@@ -65,7 +65,7 @@ def _parse_retry_after(value, *, now=None) -> float | None:
     seconds = (when - now).total_seconds()
     if seconds <= 0:
         return 0.0
-    return min(seconds, API_RETRY_AFTER_MAX_SECONDS)
+    return seconds
 
 
 def retry_delay_seconds(attempt: int, headers=None, *, now=None) -> float:
