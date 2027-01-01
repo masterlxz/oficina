@@ -74,6 +74,7 @@ class MixinTargetsTest {
 
 	@Test
 	void mixinAnnotationsMatchTargetMembers() throws Exception {
+		// Explicit map: @Mixin is not read by reflection here; a new mixin accessor/invoker must be added here.
 		Map<Class<?>, Class<?>> targets = Map.of(
 				MerchantMenuAccessor.class, MerchantMenu.class,
 				MerchantScreenAccessor.class, MerchantScreen.class,
@@ -89,8 +90,10 @@ class MixinTargetsTest {
 				Accessor accessor = method.getAnnotation(Accessor.class);
 				Invoker invoker = method.getAnnotation(Invoker.class);
 				assertTrue((accessor == null) != (invoker == null), label);
+				assertFalse(Modifier.isStatic(method.getModifiers()), label);
 				if (accessor != null) {
 					String name = accessor.value();
+					// Every accessor/invoker in this module names its target explicitly.
 					assertFalse(name.isEmpty(), label);
 					Field field = targetType.getDeclaredField(name);
 					assertFalse(Modifier.isStatic(field.getModifiers()), label);
@@ -100,6 +103,7 @@ class MixinTargetsTest {
 					assertFalse(name.isEmpty(), label);
 					Method target = targetType.getDeclaredMethod(name, method.getParameterTypes());
 					assertEquals(method.getReturnType(), target.getReturnType(), label);
+					assertFalse(Modifier.isStatic(target.getModifiers()), label);
 				}
 				methodsInInterface++;
 				checked++;

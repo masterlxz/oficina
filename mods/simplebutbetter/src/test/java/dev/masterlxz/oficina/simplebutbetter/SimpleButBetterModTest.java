@@ -10,6 +10,9 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
@@ -18,6 +21,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -82,9 +86,9 @@ class SimpleButBetterModTest {
 		when(context.player()).thenReturn(player);
 		MinecraftServer server = mock(MinecraftServer.class);
 		when(context.server()).thenReturn(server);
-		Runnable[] scheduled = new Runnable[1];
+		List<Runnable> scheduled = new ArrayList<>();
 		doAnswer(invocation -> {
-			scheduled[0] = invocation.getArgument(0);
+			scheduled.add(invocation.getArgument(0));
 			return null;
 		}).when(server).execute(any(Runnable.class));
 
@@ -96,11 +100,16 @@ class SimpleButBetterModTest {
 			new SimpleButBetterMod().onInitialize();
 			ServerPlayNetworking.PlayPayloadHandler<SortRequestPayload> handler =
 					captureHandler(networking, SortRequestPayload.TYPE);
+			handler.receive(new SortRequestPayload(SortMode.ROWS), context);
 			handler.receive(new SortRequestPayload(SortMode.COLUMNS), context);
-			verify(server).execute(any(Runnable.class));
-			assertNotNull(scheduled[0]);
+			verify(server, times(2)).execute(any(Runnable.class));
+			assertEquals(2, scheduled.size());
+			sort.verify(() -> SortServer.handle(player, SortMode.ROWS), never());
 			sort.verify(() -> SortServer.handle(player, SortMode.COLUMNS), never());
-			scheduled[0].run();
+			scheduled.get(0).run();
+			sort.verify(() -> SortServer.handle(player, SortMode.ROWS));
+			sort.verify(() -> SortServer.handle(player, SortMode.COLUMNS), never());
+			scheduled.get(1).run();
 			sort.verify(() -> SortServer.handle(player, SortMode.COLUMNS));
 		}
 	}

@@ -97,33 +97,27 @@ class SortClientTest {
 
 	@Test
 	void updatePositionsPlacesButtonsFromAccessorAndScreenWidth() throws Exception {
+		assertUpdatePositions(10, 30, 200, 320, 168, 8, 190, 8);
+		assertUpdatePositions(125, 9, 176, 426, 303, 9, 325, 9);
+		assertUpdatePositions(125, 9, 176, 340, 259, 0, 281, 0);
+	}
+
+	private static void assertUpdatePositions(
+			int left, int top, int imageWidth, int screenWidth,
+			int rowsX, int rowsY, int columnsX, int columnsY) throws Exception {
 		Button rows = mock(Button.class);
 		Button columns = mock(Button.class);
 		SortClient.ScreenState state = new SortClient.ScreenState(rows, columns);
 		AbstractContainerScreen<?> screen = mock(AbstractContainerScreen.class,
 				withSettings().extraInterfaces(ContainerScreenAccessor.class));
 		ContainerScreenAccessor accessor = (ContainerScreenAccessor) screen;
-		when(accessor.getLeftPos()).thenReturn(10);
-		when(accessor.getTopPos()).thenReturn(30);
-		when(accessor.getImageWidth()).thenReturn(176);
-		setField(screen, "width", 320);
+		when(accessor.getLeftPos()).thenReturn(left);
+		when(accessor.getTopPos()).thenReturn(top);
+		when(accessor.getImageWidth()).thenReturn(imageWidth);
+		setField(screen, "width", screenWidth);
 		invokeUpdatePositions(state, screen);
-		verify(rows).setPosition(144, 8);
-		verify(columns).setPosition(166, 8);
-
-		Button rowsFallback = mock(Button.class);
-		Button columnsFallback = mock(Button.class);
-		SortClient.ScreenState fallbackState = new SortClient.ScreenState(rowsFallback, columnsFallback);
-		AbstractContainerScreen<?> fallbackScreen = mock(AbstractContainerScreen.class,
-				withSettings().extraInterfaces(ContainerScreenAccessor.class));
-		ContainerScreenAccessor fallbackAccessor = (ContainerScreenAccessor) fallbackScreen;
-		when(fallbackAccessor.getLeftPos()).thenReturn(125);
-		when(fallbackAccessor.getTopPos()).thenReturn(9);
-		when(fallbackAccessor.getImageWidth()).thenReturn(176);
-		setField(fallbackScreen, "width", 426);
-		invokeUpdatePositions(fallbackState, fallbackScreen);
-		verify(rowsFallback).setPosition(303, 9);
-		verify(columnsFallback).setPosition(325, 9);
+		verify(rows).setPosition(rowsX, rowsY);
+		verify(columns).setPosition(columnsX, columnsY);
 	}
 
 	private static void invokeUpdatePositions(SortClient.ScreenState state, AbstractContainerScreen<?> screen)
