@@ -29,7 +29,7 @@ final class CheckpointChrome {
 	}
 
 	static void header(GuiGraphicsExtractor graphics, int width) {
-		panel(graphics, HEADER_X, HEADER_Y, width - 2 * HEADER_X, HEADER_HEIGHT, CheckpointColors.BRASS);
+		panel(graphics, NOTE_X, HEADER_Y, width - 2 * HEADER_X, HEADER_HEIGHT, CheckpointColors.BRASS);
 	}
 
 	static void note(GuiGraphicsExtractor graphics, int width, int y, int height, int accentColor) {
