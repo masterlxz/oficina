@@ -220,9 +220,7 @@ def _prepare_pack(site_root: Path, config: dict, default_version: str, default_p
             if key in omit:
                 continue
             if key not in packages:
-                raise CurseforgeError(
-                    f"{key}: .pw.toml do perfil não está em [packages] nem em [omit] de project/curseforge.toml"
-                )
+                continue
             entry = packages[key]
             meta = _read_toml(meta_path, key)
             download = meta.get("download")
