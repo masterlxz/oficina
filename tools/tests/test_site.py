@@ -564,6 +564,71 @@ fabric = "0.20.1"
             site.build_site(self.root, self.site_root)
         self.assertIn("symlink", str(ctx.exception).lower())
 
+    def test_site_rejects_symlinked_own_mod_intermediate_src(self) -> None:
+        src = self.root / "mods" / "checkpoint" / "src"
+        outside = self.root / "outside-src"
+        shutil.move(str(src), str(outside))
+        src.symlink_to(outside)
+
+        with self.assertRaises(site.SiteError) as ctx:
+            site.build_site(self.root, self.site_root)
+
+        self.assertIn("symlink", str(ctx.exception).lower())
+        self.assertIn(str(src), str(ctx.exception))
+        self.assertFalse((self.site_root / "index.html").exists())
+
+    def test_site_rejects_symlinked_mods_dir(self) -> None:
+        mods = self.root / "mods"
+        outside = self.root / "outside-mods"
+        shutil.move(str(mods), str(outside))
+        mods.symlink_to(outside)
+
+        with self.assertRaises(site.SiteError) as ctx:
+            site.build_site(self.root, self.site_root)
+
+        self.assertIn("symlink", str(ctx.exception).lower())
+        self.assertIn(str(mods), str(ctx.exception))
+        self.assertFalse((self.site_root / "index.html").exists())
+
+    def test_site_rejects_symlinked_profile_path(self) -> None:
+        profiles = self.root / "versions" / VERSION / "profiles"
+        outside = self.root / "outside-profiles"
+        shutil.move(str(profiles), str(outside))
+        profiles.symlink_to(outside)
+
+        with self.assertRaises(site.SiteError) as ctx:
+            site.build_site(self.root, self.site_root)
+
+        self.assertIn("symlink", str(ctx.exception).lower())
+        self.assertIn(str(profiles), str(ctx.exception))
+        self.assertFalse((self.site_root / "index.html").exists())
+
+    def test_site_rejects_symlinked_version_dir(self) -> None:
+        version_dir = self.root / "versions" / VERSION
+        outside = self.root / "outside-version"
+        shutil.move(str(version_dir), str(outside))
+        version_dir.symlink_to(outside)
+
+        with self.assertRaises(site.SiteError) as ctx:
+            site.build_site(self.root, self.site_root)
+
+        self.assertIn("symlink", str(ctx.exception).lower())
+        self.assertIn(str(version_dir), str(ctx.exception))
+        self.assertFalse((self.site_root / "index.html").exists())
+
+    def test_site_rejects_symlinked_modules_tree(self) -> None:
+        modules_dir = self.root / "versions" / VERSION / "modules"
+        outside = self.root / "outside-modules"
+        shutil.move(str(modules_dir), str(outside))
+        modules_dir.symlink_to(outside)
+
+        with self.assertRaises(site.SiteError) as ctx:
+            site.build_site(self.root, self.site_root)
+
+        self.assertIn("symlink", str(ctx.exception).lower())
+        self.assertIn(str(modules_dir), str(ctx.exception))
+        self.assertFalse((self.site_root / "index.html").exists())
+
     def test_cli_builds_site(self) -> None:
         code = site.main(["--repo", str(self.root), "--site", str(self.site_root)])
 
