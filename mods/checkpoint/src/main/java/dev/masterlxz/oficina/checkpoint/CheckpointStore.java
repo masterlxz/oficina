@@ -873,7 +873,9 @@ public final class CheckpointStore {
 				run("update-ref", MAIN_REF, parent);
 			}
 			cleanupOrphanScreenshots(dotGit);
-			cleanupOrphanCheckpointNames(dotGit);
+			if (dotGit == null) {
+				cleanupOrphanCheckpointNames(dotGit);
+			}
 			maybeRunAutoGc();
 			return index + 1;
 		} finally {
