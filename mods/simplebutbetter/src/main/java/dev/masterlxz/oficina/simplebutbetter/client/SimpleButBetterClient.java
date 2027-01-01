@@ -228,7 +228,7 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 		return new int[] {x, y, width, height};
 	}
 
-	private static void drawControlsChrome(GuiGraphicsExtractor graphics, MerchantScreen screen) {
+	static void drawControlsChrome(GuiGraphicsExtractor graphics, MerchantScreen screen) {
 		int[] frame = controlsFrame((screen.width - GUI_WIDTH) / 2, (screen.height - GUI_HEIGHT) / 2);
 		int x = frame[0];
 		int y = frame[1];

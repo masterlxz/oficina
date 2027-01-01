@@ -3,6 +3,7 @@ package dev.masterlxz.oficina.simplebutbetter.client;
 import dev.masterlxz.oficina.simplebutbetter.MinecraftTestSupport;
 import dev.masterlxz.oficina.simplebutbetter.TradeTarget;
 import dev.masterlxz.oficina.simplebutbetter.mixin.MerchantScreenAccessor;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.MerchantScreen;
@@ -14,6 +15,7 @@ import net.minecraft.world.item.trading.MerchantOffers;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.MockedStatic;
 
 import java.lang.reflect.Field;
@@ -29,10 +31,12 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
@@ -125,6 +129,45 @@ class SimpleButBetterClientTest {
 		assertEquals(70, frame[3]);
 		assertEquals(274, frame[0] + frame[2]);
 		assertEquals(74, frame[1] + frame[3]);
+	}
+
+	@Test
+	void controlsChromeDrawsFrameAndAccentWithOddRemainder() throws Exception {
+		GuiGraphicsExtractor graphics = mock(GuiGraphicsExtractor.class);
+		MerchantScreen screen = screenWithSize(279, 169);
+
+		SimpleButBetterClient.drawControlsChrome(graphics, screen);
+
+		InOrder order = inOrder(graphics);
+		order.verify(graphics).outline(248, 4, 26, 70, SimpleButBetterColors.FRAME);
+		order.verify(graphics).fill(248, 4, 250, 74, SimpleButBetterColors.ACCENT);
+		verifyNoMoreInteractions(graphics);
+	}
+
+	@Test
+	void controlsChromeFollowsLargeEvenOffsetsOnWiderScreen() throws Exception {
+		GuiGraphicsExtractor graphics = mock(GuiGraphicsExtractor.class);
+		MerchantScreen screen = screenWithSize(500, 400);
+
+		SimpleButBetterClient.drawControlsChrome(graphics, screen);
+
+		InOrder order = inOrder(graphics);
+		order.verify(graphics).outline(359, 120, 26, 70, SimpleButBetterColors.FRAME);
+		order.verify(graphics).fill(359, 120, 361, 190, SimpleButBetterColors.ACCENT);
+		verifyNoMoreInteractions(graphics);
+	}
+
+	@Test
+	void controlsChromeTruncatesNegativeOddRemainderOnNarrowScreen() throws Exception {
+		GuiGraphicsExtractor graphics = mock(GuiGraphicsExtractor.class);
+		MerchantScreen screen = screenWithSize(275, 165);
+
+		SimpleButBetterClient.drawControlsChrome(graphics, screen);
+
+		InOrder order = inOrder(graphics);
+		order.verify(graphics).outline(247, 3, 26, 70, SimpleButBetterColors.FRAME);
+		order.verify(graphics).fill(247, 3, 249, 73, SimpleButBetterColors.ACCENT);
+		verifyNoMoreInteractions(graphics);
 	}
 
 	@Test
@@ -411,6 +454,13 @@ class SimpleButBetterClientTest {
 		when(list.iterator()).thenAnswer(invocation -> items.iterator());
 		when(list.get(anyInt())).thenAnswer(invocation -> items.get(invocation.getArgument(0, Integer.class)));
 		return list;
+	}
+
+	private static MerchantScreen screenWithSize(int width, int height) throws Exception {
+		MerchantScreen screen = mock(MerchantScreen.class);
+		setField(screen, "width", width);
+		setField(screen, "height", height);
+		return screen;
 	}
 
 	private static void setField(Object target, String name, Object value) throws Exception {
