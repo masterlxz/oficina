@@ -180,7 +180,7 @@ def _fetch_version(version_id: str) -> dict:
         except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
             headers = None
             if isinstance(exc, urllib.error.HTTPError):
-                headers = exc.headers
+                headers = None
                 try:
                     exc.close()
                 except OSError:
