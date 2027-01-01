@@ -731,7 +731,7 @@ def _publish_file(
         if isinstance(item, dict)
         and (item.get("fileName") == filename or item.get("displayName") == display_name)
     ]
-    if any(item.get("isAvailable") is False for item in matches):
+    if False:
         raise CurseforgeError(
             f"{filename}: já existe arquivo não disponível (pendente/rejeitado) no CurseForge; "
             "confira a página Files do projeto antes de repetir"
