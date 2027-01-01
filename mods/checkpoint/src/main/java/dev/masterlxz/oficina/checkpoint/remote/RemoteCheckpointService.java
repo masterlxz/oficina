@@ -213,7 +213,7 @@ public final class RemoteCheckpointService {
 					storeScreenshot = false;
 				}
 			}
-			if (nameChanged) {
+			if (nameChanged && canonical.isEmpty()) {
 				try {
 					store.editCheckpointName(canonical, cleanName);
 				} catch (IllegalArgumentException e) {
