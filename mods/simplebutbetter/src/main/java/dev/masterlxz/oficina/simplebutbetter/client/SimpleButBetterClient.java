@@ -70,7 +70,6 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 
 			ScreenState activeState = state;
 			Runnable update = () -> updateFromScreen(activeState, merchantScreen);
-			update.run();
 			ScreenEvents.beforeExtract(screen).register((ignored, graphics) -> update.run());
 			ScreenEvents.afterForeground(screen).register((ignored, graphics) -> {
 				if (activeState.controlsVisible) {
