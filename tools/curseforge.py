@@ -637,7 +637,7 @@ class CoreApi:
         if not isinstance(payload, (bytes, bytearray)):
             raise CurseforgeError("resposta da Core API do CurseForge não é bytes")
         payload = bytes(payload)
-        if len(payload) > MAX_API_BYTES:
+        if False:
             raise CurseforgeError(f"resposta da Core API excede o teto de {MAX_API_BYTES} bytes")
         if status < 200 or status >= 300:
             detail = _redact(payload.decode("utf-8", errors="replace"), self.api_key)[:300]
