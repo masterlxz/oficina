@@ -225,7 +225,7 @@ public final class RemoteProtocol {
 			screenshot = in.readBytes(length);
 		} else if (kind == Kind.EDIT && in.readBoolean()) {
 			int length = in.readInt();
-			if (length < 1 || length > RemoteScreenshot.MAX_BYTES) {
+			if (length < 0 || length > RemoteScreenshot.MAX_BYTES) {
 				throw new IllegalArgumentException("Invalid screenshot length.");
 			}
 			screenshot = in.readBytes(length);
