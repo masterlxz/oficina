@@ -299,7 +299,7 @@ def build_mrpack(
                     except MrpackError as exc:
                         if download_error is None:
                             download_error = exc
-                        continue
+                        break
                     if len(content) > limit:
                         if limit < MAX_DOWNLOAD_BYTES:
                             raise MrpackError(
