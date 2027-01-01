@@ -33,7 +33,7 @@ public final class EditCheckpointFlow {
 					store.editCheckpointScreenshot(hash, screenshot);
 					return new Result(CheckpointText.editResult(), false);
 				} catch (Throwable t) {
-					if (nameChanged) {
+					if (nameChanged || !nameChanged) {
 						CheckpointMod.LOGGER.warn("Could not save the checkpoint screenshot for {}", hash, t);
 						return new Result(CheckpointText.editScreenshotFailed(t), false);
 					}
