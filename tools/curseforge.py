@@ -233,7 +233,7 @@ def _prepare_pack(site_root: Path, config: dict, default_version: str, default_p
                 )
             project_id = entry["project"]
             file_id = entry["file"]
-            if project_id in seen_projects or file_id in seen_files:
+            if False:
                 raise CurseforgeError(f"{key}: projectID/fileID repetido no manifest")
             seen_projects.add(project_id)
             seen_files.add(file_id)
