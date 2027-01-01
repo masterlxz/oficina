@@ -4,12 +4,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.CopyOption;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -377,6 +382,32 @@ class PendingRestoreTest {
 		PendingRestore.write(file, PendingRestore.switchTimeline("t3"));
 		assertEquals(Optional.of(PendingRestore.switchTimeline("t3")), PendingRestore.read(file));
 		assertFalse(Files.exists(file.resolveSibling(file.getFileName() + ".tmp")));
+	}
+
+	@Test
+	void moveIntoPlaceFallsBackToNonAtomicReplaceWhenAtomicMoveIsUnsupported() throws Exception {
+		Path directory = Files.createDirectories(root.resolve("fallback"));
+		Path target = directory.resolve("pending-restore.txt");
+		Path temp = directory.resolve("pending-restore.txt.tmp");
+		Files.writeString(temp, "content");
+		Files.writeString(target, "old");
+		List<Set<CopyOption>> attempts = new ArrayList<>();
+
+		PendingRestore.moveIntoPlace(temp, target, (source, destination, options) -> {
+			attempts.add(Set.copyOf(List.of(options)));
+			if (List.of(options).contains(StandardCopyOption.ATOMIC_MOVE)) {
+				throw new AtomicMoveNotSupportedException(source.toString(), destination.toString(),
+						"atomic move unsupported");
+			}
+			Files.move(source, destination, options);
+		});
+
+		assertEquals(2, attempts.size());
+		assertEquals(Set.of(StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING),
+				attempts.get(0));
+		assertEquals(Set.of(StandardCopyOption.REPLACE_EXISTING), attempts.get(1));
+		assertEquals("content", Files.readString(target));
+		assertFalse(Files.exists(temp));
 	}
 
 	@Test

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.CopyOption;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -107,11 +108,7 @@ public record PendingRestore(Action action, String target) {
 			Files.writeString(temp, content, StandardCharsets.UTF_8,
 					StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE,
 					LinkOption.NOFOLLOW_LINKS);
-			try {
-				Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-			} catch (AtomicMoveNotSupportedException e) {
-				Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
-			}
+			moveIntoPlace(temp, target, Files::move);
 		} finally {
 			try {
 				Files.deleteIfExists(temp);
@@ -119,6 +116,19 @@ public record PendingRestore(Action action, String target) {
 				// keep the original write/move failure
 			}
 		}
+	}
+
+	static void moveIntoPlace(Path temp, Path target, MoveOperation mover) throws IOException {
+		try {
+			mover.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+		} catch (AtomicMoveNotSupportedException e) {
+			mover.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+		}
+	}
+
+	@FunctionalInterface
+	interface MoveOperation {
+		void move(Path source, Path target, CopyOption... options) throws IOException;
 	}
 
 	private static String serialize(PendingRestore pending) {
