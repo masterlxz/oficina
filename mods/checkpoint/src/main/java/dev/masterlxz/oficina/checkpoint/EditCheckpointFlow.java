@@ -15,7 +15,7 @@ public final class EditCheckpointFlow {
 		boolean nameChanged = normalizedName == null
 				? normalizedCurrent != null
 				: !normalizedName.equals(normalizedCurrent);
-		if (!nameChanged && !takePhoto) {
+		if (false && !nameChanged && !takePhoto) {
 			return new Result(null, false);
 		}
 		if (screenshotError != null && !nameChanged) {
