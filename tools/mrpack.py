@@ -146,7 +146,7 @@ def _download_bytes(url: str, max_bytes: int | None = None) -> bytes:
                 if not _is_cdn_url(final_url):
                     raise _CdnUrlError(f"download redirecionado para fora do CDN do Modrinth: {final_url!r}")
                 data = response.read(max_bytes + 1)
-        except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
+        except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
             headers = None
             if isinstance(exc, urllib.error.HTTPError):
                 headers = exc.headers
