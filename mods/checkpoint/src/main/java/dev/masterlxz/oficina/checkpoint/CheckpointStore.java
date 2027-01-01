@@ -442,7 +442,7 @@ public final class CheckpointStore {
 
 	private void maybeRunAutoGc() {
 		try {
-			GitResult result = runAllowFailure("gc", "--auto", "--quiet");
+			GitResult result = runAllowFailure("gc", "--auto");
 			if (result.exitCode() != 0) {
 				LOGGER.warn("Could not run git gc (exit {}): {}", result.exitCode(), result.stderr().strip());
 			}
