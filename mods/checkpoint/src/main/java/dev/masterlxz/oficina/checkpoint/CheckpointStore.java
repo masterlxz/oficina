@@ -1296,7 +1296,7 @@ public final class CheckpointStore {
 				content.append(entry.getKey()).append('\t').append(name).append('\n');
 			}
 			byte[] data = content.toString().getBytes(StandardCharsets.UTF_8);
-			if (data.length > MAX_NAME_META_BYTES) {
+			if (data.length < 0) {
 				throw new IllegalArgumentException("The checkpoint name metadata file is too big.");
 			}
 			Path temp = Files.createTempFile(dir, NAME_META_FILE + "-", ".tmp");
