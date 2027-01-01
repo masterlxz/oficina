@@ -815,13 +815,189 @@ class MrpackDownloadTest(unittest.TestCase):
         self.assertEqual([], opener.calls)
 
     def test_download_bytes_wraps_low_level_exceptions(self) -> None:
-        for exc in (ValueError("url inválida"), http.client.HTTPException("resposta quebrada")):
+        value_opener = FakeOpener(exc=ValueError("url inválida"))
+        sleeps = []
+        with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", value_opener), mock.patch("time.sleep", sleeps.append):
+            with self.assertRaises(mrpack.MrpackError) as ctx:
+                mrpack._download_bytes(self.CDN_URL)
+        self.assertEqual(f"não consegui baixar {self.CDN_URL}: url inválida", str(ctx.exception))
+        self.assertEqual(1, len(value_opener.calls))
+        self.assertEqual([], sleeps)
+        http_opener = FakeOpener(exc=http.client.HTTPException("resposta quebrada"))
+        sleeps = []
+        with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", http_opener), mock.patch("time.sleep", sleeps.append):
+            with self.assertRaises(mrpack.MrpackError) as ctx:
+                mrpack._download_bytes(self.CDN_URL)
+        self.assertEqual(f"não consegui baixar {self.CDN_URL}: resposta quebrada", str(ctx.exception))
+        self.assertEqual(3, len(http_opener.calls))
+        self.assertEqual([1.0, 2.0], sleeps)
+
+    def test_download_bytes_retries_transient_status_with_backoff(self) -> None:
+        opener = SequenceOpener(http_error(self.CDN_URL, 503), FakeResponse(b"ok", self.CDN_URL))
+        sleeps = []
+        with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", opener), mock.patch("time.sleep", sleeps.append):
+            try:
+                data = mrpack._download_bytes(self.CDN_URL)
+            except mrpack.MrpackError as exc:
+                self.fail(f"download transitório falhou sem retry: {exc}")
+        self.assertEqual(b"ok", data)
+        self.assertEqual(2, len(opener.calls))
+        self.assertEqual([1.0], sleeps)
+        self.assertIsNot(opener.calls[0][0], opener.calls[1][0])
+        for request, timeout in opener.calls:
+            self.assertEqual(self.CDN_URL, request.full_url)
+            self.assertEqual(60, timeout)
+
+    def test_download_bytes_honors_retry_after_seconds(self) -> None:
+        opener = SequenceOpener(
+            http_error(self.CDN_URL, 429, "Too Many Requests", headers={"Retry-After": "4"}),
+            FakeResponse(b"ok", self.CDN_URL),
+        )
+        sleeps = []
+        with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", opener), mock.patch("time.sleep", sleeps.append):
+            try:
+                data = mrpack._download_bytes(self.CDN_URL)
+            except mrpack.MrpackError as exc:
+                self.fail(f"download transitório falhou sem retry: {exc}")
+        self.assertEqual(b"ok", data)
+        self.assertEqual(2, len(opener.calls))
+        self.assertEqual([4.0], sleeps)
+
+    def test_download_bytes_clamps_retry_after_header(self) -> None:
+        opener = SequenceOpener(
+            http_error(self.CDN_URL, 503, "Service Unavailable", headers={"Retry-After": "999"}),
+            FakeResponse(b"ok", self.CDN_URL),
+        )
+        sleeps = []
+        with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", opener), mock.patch("time.sleep", sleeps.append):
+            try:
+                data = mrpack._download_bytes(self.CDN_URL)
+            except mrpack.MrpackError as exc:
+                self.fail(f"download transitório falhou sem retry: {exc}")
+        self.assertEqual(b"ok", data)
+        self.assertEqual([10.0], sleeps)
+
+    def test_download_bytes_invalid_retry_after_falls_back_to_backoff(self) -> None:
+        opener = SequenceOpener(
+            http_error(self.CDN_URL, 503, "Service Unavailable", headers={"Retry-After": "soon"}),
+            FakeResponse(b"ok", self.CDN_URL),
+        )
+        sleeps = []
+        with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", opener), mock.patch("time.sleep", sleeps.append):
+            try:
+                data = mrpack._download_bytes(self.CDN_URL)
+            except mrpack.MrpackError as exc:
+                self.fail(f"download transitório falhou sem retry: {exc}")
+        self.assertEqual(b"ok", data)
+        self.assertEqual([1.0], sleeps)
+
+    def test_download_bytes_retry_after_applies_only_to_status_attempt(self) -> None:
+        opener = SequenceOpener(
+            http_error(self.CDN_URL, 429, "Too Many Requests", headers={"Retry-After": "4"}),
+            urllib.error.URLError("offline"),
+            FakeResponse(b"ok", self.CDN_URL),
+        )
+        sleeps = []
+        with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", opener), mock.patch("time.sleep", sleeps.append):
+            try:
+                data = mrpack._download_bytes(self.CDN_URL)
+            except mrpack.MrpackError as exc:
+                self.fail(f"download transitório falhou sem retry: {exc}")
+        self.assertEqual(b"ok", data)
+        self.assertEqual(3, len(opener.calls))
+        self.assertEqual([4.0, 2.0], sleeps)
+
+    def test_download_bytes_retries_network_errors(self) -> None:
+        for exc in (
+            urllib.error.URLError("offline"),
+            TimeoutError("timed out"),
+            OSError("connection reset"),
+            http.client.HTTPException("quebrado"),
+        ):
             with self.subTest(exc=type(exc).__name__):
-                opener = FakeOpener(exc=exc)
-                with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", opener):
+                opener = SequenceOpener(exc, FakeResponse(b"ok", self.CDN_URL))
+                sleeps = []
+                with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", opener), mock.patch("time.sleep", sleeps.append):
+                    try:
+                        data = mrpack._download_bytes(self.CDN_URL)
+                    except mrpack.MrpackError as error:
+                        self.fail(f"download falhou sem retry para {type(exc).__name__}: {error}")
+                self.assertEqual(b"ok", data)
+                self.assertEqual(2, len(opener.calls))
+                self.assertEqual([1.0], sleeps)
+
+    def test_download_bytes_gives_up_after_three_transient_failures(self) -> None:
+        opener = SequenceOpener(
+            http_error(self.CDN_URL, 503),
+            http_error(self.CDN_URL, 503),
+            http_error(self.CDN_URL, 503),
+        )
+        sleeps = []
+        with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", opener), mock.patch("time.sleep", sleeps.append):
+            with self.assertRaises(mrpack.MrpackError) as ctx:
+                mrpack._download_bytes(self.CDN_URL)
+        self.assertEqual(f"não consegui baixar {self.CDN_URL}: HTTP Error 503: erro", str(ctx.exception))
+        self.assertEqual(3, len(opener.calls))
+        self.assertEqual([1.0, 2.0], sleeps)
+        self.assertEqual([], opener.results)
+
+    def test_download_bytes_does_not_retry_non_transient_failures(self) -> None:
+        for name, opener, expected in (
+            ("404", SequenceOpener(http_error(self.CDN_URL, 404, "Not Found")), "HTTP Error 404: Not Found"),
+            (
+                "404-retry-after",
+                SequenceOpener(http_error(self.CDN_URL, 404, "Not Found", headers={"Retry-After": "5"})),
+                "HTTP Error 404: Not Found",
+            ),
+            ("value", SequenceOpener(ValueError("url inválida")), "url inválida"),
+        ):
+            with self.subTest(case=name):
+                sleeps = []
+                with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", opener), mock.patch("time.sleep", sleeps.append):
                     with self.assertRaises(mrpack.MrpackError) as ctx:
                         mrpack._download_bytes(self.CDN_URL)
-                self.assertIn("não consegui baixar", str(ctx.exception))
+                self.assertEqual(f"não consegui baixar {self.CDN_URL}: {expected}", str(ctx.exception))
+                self.assertEqual(1, len(opener.calls))
+                self.assertEqual([], sleeps)
+
+    def test_download_bytes_does_not_retry_cdn_url_error_or_download_limit(self) -> None:
+        outside = FakeOpener(FakeResponse(b"ok", "https://evil.test/sodium.jar"))
+        sleeps = []
+        with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", outside), mock.patch("time.sleep", sleeps.append):
+            with self.assertRaises(mrpack._CdnUrlError) as ctx:
+                mrpack._download_bytes(self.CDN_URL)
+        self.assertIn("CDN", str(ctx.exception))
+        self.assertEqual(1, len(outside.calls))
+        self.assertEqual([], sleeps)
+        too_big = FakeOpener(FakeResponse(b"12345", self.CDN_URL))
+        sleeps = []
+        with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", too_big), mock.patch("time.sleep", sleeps.append):
+            with self.assertRaises(mrpack._DownloadLimitError) as ctx:
+                mrpack._download_bytes(self.CDN_URL, max_bytes=4)
+        self.assertIn("excede o teto de 4 bytes", str(ctx.exception))
+        self.assertEqual(1, len(too_big.calls))
+        self.assertEqual([], sleeps)
+
+    def test_download_bytes_closes_http_error_body(self) -> None:
+        retry_body = io.BytesIO(b"erro")
+        opener = SequenceOpener(
+            http_error(self.CDN_URL, 503, "Service Unavailable", retry_body),
+            FakeResponse(b"ok", self.CDN_URL),
+        )
+        sleeps = []
+        with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", opener), mock.patch("time.sleep", sleeps.append):
+            try:
+                data = mrpack._download_bytes(self.CDN_URL)
+            except mrpack.MrpackError as exc:
+                self.fail(f"download transitório falhou sem retry: {exc}")
+        self.assertEqual(b"ok", data)
+        self.assertTrue(retry_body.closed)
+        not_found_body = io.BytesIO(b"erro")
+        opener = SequenceOpener(http_error(self.CDN_URL, 404, "Not Found", not_found_body))
+        with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", opener):
+            with self.assertRaises(mrpack.MrpackError):
+                mrpack._download_bytes(self.CDN_URL)
+        self.assertTrue(not_found_body.closed)
 
     def test_fetch_version_wraps_decode_and_http_exceptions(self) -> None:
         url = "https://api.modrinth.com/v2/version/v1"
