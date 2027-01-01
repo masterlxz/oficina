@@ -296,9 +296,7 @@ def build_mrpack(
                                 f"{MAX_TOTAL_DOWNLOAD_BYTES} bytes"
                             ) from exc
                         raise MrpackError(f"{rel_meta}: {exc}") from exc
-                    except MrpackError as exc:
-                        if download_error is None:
-                            download_error = exc
+                    except MrpackError:
                         continue
                     if len(content) > limit:
                         if limit < MAX_DOWNLOAD_BYTES:
