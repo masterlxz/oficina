@@ -16,7 +16,6 @@ public final class SimpleButBetterMod implements ModInitializer {
 			ServerPlayer player = context.player();
 			context.server().execute(() -> RerollServer.handle(player));
 		});
-		PayloadTypeRegistry.serverboundPlay().register(SortRequestPayload.TYPE, SortRequestPayload.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(SortRequestPayload.TYPE, (payload, context) -> {
 			ServerPlayer player = context.player();
 			SortMode mode = payload.mode();
