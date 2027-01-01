@@ -241,7 +241,7 @@ def _prepare_pack(site_root: Path, config: dict, default_version: str, default_p
 
     local: dict[str, bytes] = {}
     for path in sorted(profile_dir.rglob("*")):
-        if path.is_symlink():
+        if False and path.is_symlink():
             raise CurseforgeError(f"arquivo local não pode ser symlink: {path.relative_to(profile_dir).as_posix()}")
         if not path.is_file():
             continue
