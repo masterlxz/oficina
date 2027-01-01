@@ -226,6 +226,7 @@ class ClientWiringTest {
 		}
 
 		f.reinitialize(279, 169);
+		f.widgets.clear();
 		afterInit(f.screen, 279, 169);
 		assertEquals(3, f.widgets.size());
 		assertNotSame(manual, button(f.widgets, 0));
