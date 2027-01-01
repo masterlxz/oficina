@@ -75,9 +75,7 @@ public final class SortClient {
 	}
 
 	private static void addWidget(Screen screen, Button button) {
-		if (!Screens.getWidgets(screen).contains(button)) {
-			Screens.getWidgets(screen).add(button);
-		}
+		Screens.getWidgets(screen).add(button);
 	}
 
 	private static void updatePositions(ScreenState state, AbstractContainerScreen<?> screen) {
