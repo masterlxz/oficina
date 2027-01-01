@@ -178,8 +178,9 @@ def _fetch_version(version_id: str) -> dict:
         except MrpackError:
             raise
         except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
-            headers = exc.headers if isinstance(exc, urllib.error.HTTPError) else None
+            headers = None
             if isinstance(exc, urllib.error.HTTPError):
+                headers = exc.headers
                 try:
                     exc.close()
                 except OSError:
