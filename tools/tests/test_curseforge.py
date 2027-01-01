@@ -79,9 +79,10 @@ def make_site(root: Path) -> Path:
         profile / "pack.toml",
         'name = "Vanilla But Better"\n'
         'version = "1.0.0"\n'
+        'author = "Autora de Teste"\n'
         'description = "Modpack de teste."\n'
         "[versions]\n"
-        'minecraft = "26.4.1"\n'
+        f'minecraft = "{MC}"\n'
         'fabric = "0.20.1"\n',
     )
     write_pw(profile / "mods" / "fabric-api.pw.toml", "fabric-api.jar")
@@ -102,7 +103,7 @@ def make_repo(root: Path) -> tuple[Path, dict]:
     ):
         write_text(
             repo / "mods" / mod_id / "gradle.properties",
-            "mod_version=0.1.0\nminecraft_version=26.4.1\njava_version=25\n",
+            f"mod_version=0.1.0\nminecraft_version={MC}\njava_version=25\n",
         )
         write_text(
             repo / "mods" / mod_id / "src" / "main" / "resources" / "fabric.mod.json",
@@ -302,7 +303,7 @@ class BuildPackTest(unittest.TestCase):
         self.assertEqual(manifest["minecraft"]["modLoaders"], [{"id": "fabric-0.20.1", "primary": True}])
         self.assertEqual(manifest["name"], "Vanilla But Better")
         self.assertEqual(manifest["version"], "1.0.0")
-        self.assertEqual(manifest["author"], "masterlxz")
+        self.assertEqual(manifest["author"], "Autora de Teste")
         self.assertEqual(manifest["overrides"], "overrides")
         self.assertEqual(
             manifest["files"],
@@ -325,6 +326,24 @@ class BuildPackTest(unittest.TestCase):
         with self.assertRaises(curseforge.CurseforgeError) as ctx:
             curseforge.build_pack(self.site, self.config, {"checkpoint": 1, "simplebutbetter": 2}, MC, PROFILE, self.root / "out")
         self.assertIn("estranho.jar", str(ctx.exception))
+
+    def test_build_rejects_broken_and_directory_symlinks(self):
+        profile = self.site / "v" / MC / PROFILE
+        target = profile / "config" / "real.toml"
+        write_text(target, "x = 1\n")
+        links = [
+            profile / "config" / "quebrado.toml",
+            profile / "config" / "pasta-link",
+        ]
+        os.symlink(profile / "config" / "nao-existe", links[0])
+        os.symlink(profile / "config", links[1])
+        for link in links:
+            with self.assertRaises(curseforge.CurseforgeError) as ctx:
+                curseforge.build_pack(
+                    self.site, self.config, {"checkpoint": 1, "simplebutbetter": 2}, MC, PROFILE, self.root / "out"
+                )
+            self.assertIn("symlink", str(ctx.exception))
+            link.unlink()
 
     def test_build_rejects_duplicate_project_and_stale_mapping_and_missing_project_id(self):
         config = make_config()
@@ -680,9 +699,31 @@ class PublishTest(unittest.TestCase):
             self._publish()
         self.assertEqual(self.author.uploads, [])
 
+    def test_publish_stops_on_unavailable_mapped_or_existing_file(self):
+        self.core.file_details[(306612, 10526160)]["isAvailable"] = False
+        with self.assertRaises(curseforge.CurseforgeError) as ctx:
+            self._publish()
+        self.assertIn("não está disponível", str(ctx.exception))
+        self.assertEqual(self.author.uploads, [])
+        self.core.file_details[(306612, 10526160)].pop("isAvailable")
+        self.core.files[901].append(
+            {
+                "id": 8888,
+                "fileName": "checkpoint-0.1.0.jar",
+                "displayName": "Oficina — Checkpoint 0.1.0",
+                "isAvailable": False,
+                "hashes": [],
+            }
+        )
+        with self.assertRaises(curseforge.CurseforgeError) as ctx:
+            self._publish()
+        self.assertIn("não disponível", str(ctx.exception))
+        self.assertIn("Files", str(ctx.exception))
+        self.assertEqual(self.author.uploads, [])
+
     def test_publish_rejects_pack_minecraft_mismatch_before_upload(self):
         pack = self.site / "v" / MC / PROFILE / "pack.toml"
-        text = pack.read_text(encoding="utf-8").replace('minecraft = "26.4.1"', 'minecraft = "26.4.0"')
+        text = pack.read_text(encoding="utf-8").replace(f'minecraft = "{MC}"', 'minecraft = "0.0.0"')
         pack.write_text(text, encoding="utf-8")
         with self.assertRaises(curseforge.CurseforgeError) as ctx:
             self._publish()
