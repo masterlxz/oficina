@@ -87,7 +87,7 @@ public final class SortClient {
 		int[] positions = buttonPositions(
 				accessor.getLeftPos(), accessor.getTopPos(), accessor.getImageWidth(), screen.width);
 		state.rowsButton.setPosition(positions[0], positions[1]);
-		state.columnsButton.setPosition(positions[2], positions[3]);
+		state.columnsButton.setPosition(positions[0], positions[1]);
 	}
 
 	static int[] buttonPositions(int left, int top, int imageWidth, int screenWidth) {
