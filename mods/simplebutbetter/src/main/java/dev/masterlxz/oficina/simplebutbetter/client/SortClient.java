@@ -46,23 +46,20 @@ public final class SortClient {
 				return;
 			}
 			ScreenState state = STATES.get(containerScreen);
-			boolean first = state == null;
-			if (first) {
+			if (state == null) {
 				state = createState();
 				STATES.put(containerScreen, state);
 			}
 			addWidget(containerScreen, state.rowsButton);
 			addWidget(containerScreen, state.columnsButton);
 			updatePositions(state, containerScreen);
-			if (first) {
-				ScreenEvents.beforeExtract(screen).register((ignored, graphics) -> {
-					ScreenState current = STATES.get(screen);
-					if (current != null) {
-						updatePositions(current, containerScreen);
-					}
-				});
-				ScreenEvents.remove(screen).register(s -> STATES.remove(s));
-			}
+			ScreenEvents.beforeExtract(screen).register((ignored, graphics) -> {
+				ScreenState current = STATES.get(screen);
+				if (current != null) {
+					updatePositions(current, containerScreen);
+				}
+			});
+			ScreenEvents.remove(screen).register(s -> STATES.remove(s));
 		});
 	}
 
