@@ -150,10 +150,6 @@ def _download_bytes(url: str, max_bytes: int | None = None) -> bytes:
             headers = None
             if isinstance(exc, urllib.error.HTTPError):
                 headers = exc.headers
-                try:
-                    exc.close()
-                except OSError:
-                    pass
             if attempt + 1 >= API_RETRY_ATTEMPTS or not _is_retryable_fetch_error(exc):
                 raise MrpackError(f"não consegui baixar {url}: {exc}") from exc
             time.sleep(retry_delay_seconds(attempt, headers))
