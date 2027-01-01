@@ -31,7 +31,7 @@ import java.util.concurrent.Callable;
 /**
  * Checkpoint screen: tabs for Main and side timelines, a vertical timeline of
  * the chosen timeline (newest on top) and actions for saving, going back,
- * switching timelines, renaming side timelines and deleting commits.
+ * switching timelines, renaming side timelines, editing checkpoints and deleting commits.
  */
 public final class CheckpointTimelineScreen extends Screen {
 	private static final int CONFIRM_PANEL_TOP = 80;
@@ -301,6 +301,18 @@ public final class CheckpointTimelineScreen extends Screen {
 						new int[] {60, 40});
 			}
 		}
+		if (state.canEdit()) {
+			addEditButton();
+		}
+	}
+
+	private void addEditButton() {
+		int buttonWidth = Math.min(160, Math.max(40, width - 24));
+		int x = (width - buttonWidth) / 2;
+		addRenderableWidget(Button.builder(Component.literal("Edit"), button -> openEdit())
+				.bounds(x, height - TimelineLayout.EDIT_BUTTON_BOTTOM_OFFSET, buttonWidth,
+						TimelineLayout.ACTION_BUTTON_HEIGHT)
+				.build());
 	}
 
 	private void addButtonRow(String[] labels, Runnable[] actions, int[] weights) {
@@ -360,6 +372,15 @@ public final class CheckpointTimelineScreen extends Screen {
 		}
 		this.minecraft.setScreenAndShow(new RenameTimelineScreen(
 				this, parent, worldDir, worldClosed, viewed.id(), viewed.name()));
+	}
+
+	private void openEdit() {
+		Checkpoint target = selectedCheckpoint();
+		if (remote || busy || target == null) {
+			return;
+		}
+		this.minecraft.setScreenAndShow(new EditCheckpointScreen(
+				this, parent, worldDir, worldClosed, state.timelineId(), target.hash(), target.message()));
 	}
 
 	private void confirmPending() {

@@ -271,15 +271,23 @@ public final class CheckpointText {
 	}
 
 	public static String editResult() {
-		return "";
+		return "Checkpoint updated.";
 	}
 
 	public static String editScreenshotFailed(Throwable error) {
-		return "";
+		String message = error(error);
+		if (!message.endsWith(".")) {
+			message += ".";
+		}
+		return "Checkpoint updated, but the screenshot could not be saved: " + message;
 	}
 
 	public static String editScreenshotFailed(String message) {
-		return "";
+		String text = message == null || message.isBlank() ? error(null) : cleanDisplay(message);
+		if (!text.endsWith(".")) {
+			text += ".";
+		}
+		return "Checkpoint updated, but the screenshot could not be saved: " + text;
 	}
 
 	public static String saveResult(String name, Optional<String> hash) {

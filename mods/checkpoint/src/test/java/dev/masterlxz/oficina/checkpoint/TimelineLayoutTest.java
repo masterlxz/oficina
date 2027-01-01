@@ -161,4 +161,11 @@ class TimelineLayoutTest {
 		assertTrue(TimelineLayout.CONFIRM_BUTTON_BOTTOM_OFFSET - TimelineLayout.ACTION_BUTTON_BOTTOM_OFFSET
 				>= TimelineLayout.ACTION_BUTTON_HEIGHT);
 	}
+
+	@Test
+	void editButtonRowDoesNotOverlapTheActionButtonRow() {
+		assertEquals(TimelineLayout.CONFIRM_BUTTON_BOTTOM_OFFSET, TimelineLayout.EDIT_BUTTON_BOTTOM_OFFSET);
+		assertTrue(TimelineLayout.EDIT_BUTTON_BOTTOM_OFFSET - TimelineLayout.ACTION_BUTTON_BOTTOM_OFFSET
+				>= TimelineLayout.ACTION_BUTTON_HEIGHT);
+	}
 }

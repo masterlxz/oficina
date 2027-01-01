@@ -19,6 +19,7 @@ public final class TimelineLayout {
 	public static final int ACTION_BUTTON_HEIGHT = 20;
 	public static final int ACTION_BUTTON_BOTTOM_OFFSET = 28;
 	public static final int CONFIRM_BUTTON_BOTTOM_OFFSET = 52;
+	public static final int EDIT_BUTTON_BOTTOM_OFFSET = 52;
 	public static final int THUMB_WIDTH = 32;
 	public static final int THUMB_HEIGHT = 18;
 	public static final int THUMB_RIGHT_MARGIN = 4;

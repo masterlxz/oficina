@@ -135,6 +135,6 @@ public final class TimelineUiState {
 	}
 
 	public boolean canEdit() {
-		return false;
+		return selected >= 0 && confirm == Confirm.NONE;
 	}
 }
