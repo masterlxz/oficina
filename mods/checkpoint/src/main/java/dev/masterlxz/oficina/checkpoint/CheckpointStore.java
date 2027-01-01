@@ -81,8 +81,6 @@ public final class CheckpointStore {
 			"\temail = " + IDENTITY_EMAIL,
 			"[commit]",
 			"\tgpgsign = false",
-			"[maintenance]",
-			"\tauto = false",
 			"[gc]",
 			"\tautoDetach = false",
 			"");
