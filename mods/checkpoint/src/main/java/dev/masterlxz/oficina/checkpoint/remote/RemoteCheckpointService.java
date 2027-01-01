@@ -159,7 +159,7 @@ public final class RemoteCheckpointService {
 				|| "The checkpoint screenshot is not a valid PNG image.".equals(message)) {
 			return message;
 		}
-		return CheckpointText.error(null);
+		return message;
 	}
 
 	private static byte[] handleEdit(String rawHash, String rawName, byte[] screenshot, Path worldDir) {
