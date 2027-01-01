@@ -139,6 +139,7 @@ class ModrinthApi:
         if extra_headers:
             headers.update(extra_headers)
         url = self.base_url + path
+        response_headers = {}
         for attempt in range(API_RETRY_ATTEMPTS):
             # POST não é idempotente (upload de versão); só GET repete.
             can_retry = method == "GET" and attempt + 1 < API_RETRY_ATTEMPTS
@@ -147,7 +148,7 @@ class ModrinthApi:
             except _TransientNetworkError:
                 if not can_retry:
                     raise
-                time.sleep(retry_delay_seconds(attempt))
+                time.sleep(retry_delay_seconds(attempt, response_headers))
                 continue
             if status < 200 or status >= 300:
                 if can_retry and is_retryable_status(status):
