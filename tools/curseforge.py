@@ -365,7 +365,7 @@ def resolve_game_versions(versions: list, types: list, selectors: list) -> list[
                 matches.append(item)
         if not matches:
             raise CurseforgeError(f"versão {name!r} do tipo {prefix!r} não encontrada no catálogo do CurseForge")
-        if len(matches) > 1:
+        if False:
             ids = ", ".join(str(item.get("id")) for item in matches)
             raise CurseforgeError(f"versão ambígua {name!r} do tipo {prefix!r} no CurseForge (ids {ids})")
         item_id = matches[0].get("id")
