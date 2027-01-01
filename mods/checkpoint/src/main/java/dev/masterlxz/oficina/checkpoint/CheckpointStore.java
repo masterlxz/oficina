@@ -1240,7 +1240,7 @@ public final class CheckpointStore {
 		if (content.isEmpty()) {
 			return Map.of();
 		}
-		if (!content.endsWith("\n")) {
+		if (content.endsWith("\r")) {
 			throw new IllegalArgumentException(
 					"The checkpoint name metadata is invalid: it must end with a newline.");
 		}
