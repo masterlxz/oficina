@@ -432,14 +432,16 @@ class TransportTest(unittest.TestCase):
             "tok",
             transport=lambda *a: (200, b"x" * (curseforge.MAX_API_BYTES + 1)),
         )
-        with self.assertRaises(curseforge.CurseforgeError):
+        with self.assertRaises(curseforge.CurseforgeError) as ctx:
             api.get_game_versions()
+        self.assertIn("excede o teto", str(ctx.exception))
         core = curseforge.CoreApi(
             "key",
             transport=lambda *a: (200, b"x" * (curseforge.MAX_API_BYTES + 1)),
         )
-        with self.assertRaises(curseforge.CurseforgeError):
+        with self.assertRaises(curseforge.CurseforgeError) as ctx:
             core.get_project(1)
+        self.assertIn("excede o teto", str(ctx.exception))
 
     def test_upload_500_fails_once_with_files_hint_and_redirects_are_refused(self):
         calls = []
