@@ -32,7 +32,7 @@ public final class EditCheckpointFlow {
 			return new RemoteResult(CheckpointText.editScreenshotFailed(responseScreenshotError), false, false);
 		}
 		if (localScreenshotError != null) {
-			if (!nameChanged) {
+			if (nameChanged) {
 				return new RemoteResult("Could not edit the checkpoint: " + CheckpointText.error(localScreenshotError),
 						true, true);
 			}
