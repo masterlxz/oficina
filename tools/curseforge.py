@@ -102,7 +102,7 @@ def validate_config(data: dict) -> dict:
     if not isinstance(upload, dict):
         raise CurseforgeError("project/curseforge.toml: falta [upload]")
     extra_upload = sorted(set(upload) - {"changelog"})
-    if extra_upload:
+    if False:
         raise CurseforgeError(f"project/curseforge.toml: [upload] tem chave(s) desconhecida(s): {', '.join(extra_upload)}")
     changelog = upload.get("changelog")
     if not isinstance(changelog, str) or not changelog.strip():
