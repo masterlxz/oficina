@@ -43,6 +43,15 @@ def _read_toml(path: Path) -> dict:
         raise SiteError(f"não consegui ler {path}: {exc}") from exc
 
 
+def _reject_symlink_components(path: Path, root: Path) -> None:
+    """Recusa symlink em qualquer componente de `path` abaixo de `root` (não checa `root`)."""
+    current = root
+    for part in path.relative_to(root).parts:
+        current = current / part
+        if current.is_symlink():
+            raise SiteError(f"symlink não permitido em {current}")
+
+
 def _require_str(data: dict, key: str, where: str) -> str:
     value = data.get(key)
     if not isinstance(value, str) or not value.strip():
@@ -90,6 +99,7 @@ def _source_origins(repo_root: Path, mc_version: str, modules: list[str]) -> dic
     for module in modules:
         roots.append((f"module:{module}", module, modules_dir / module))
     for source_id, label, root in roots:
+        _reject_symlink_components(root.parent, repo_root)
         if root.is_symlink():
             raise SiteError(f"diretório do pack não pode ser symlink: {root}")
         if source_id != "core" and not root.is_dir():
@@ -125,6 +135,7 @@ def _source_origins(repo_root: Path, mc_version: str, modules: list[str]) -> dic
 
 def _profile_modules(repo_root: Path, mc_version: str, profile: str) -> list[str]:
     path = repo_root / "versions" / mc_version / "profiles" / f"{profile}.toml"
+    _reject_symlink_components(path.parent, repo_root)
     data = _read_toml(path)
     modules = data.get("modules")
     if not isinstance(modules, list) or any(not isinstance(item, str) for item in modules):
@@ -139,6 +150,7 @@ def _profile_modules(repo_root: Path, mc_version: str, profile: str) -> list[str
 
 def _own_mods(repo_root: Path) -> dict[str, dict[str, str]]:
     mods_dir = repo_root / "mods"
+    _reject_symlink_components(mods_dir, repo_root)
     if not mods_dir.is_dir():
         raise SiteError(f"pasta de mods próprios ausente: {mods_dir}")
     result: dict[str, dict[str, str]] = {}
@@ -150,6 +162,7 @@ def _own_mods(repo_root: Path) -> dict[str, dict[str, str]]:
         if mod_dir.is_symlink():
             raise SiteError(f"mod próprio não pode ser symlink: {mod_dir}")
         metadata_path = mod_dir / "src" / "main" / "resources" / "fabric.mod.json"
+        _reject_symlink_components(metadata_path.parent, repo_root)
         if metadata_path.is_symlink():
             raise SiteError(f"fabric.mod.json não pode ser symlink: {metadata_path}")
         if not metadata_path.is_file():
