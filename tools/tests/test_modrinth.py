@@ -846,6 +846,7 @@ class MrpackDownloadTest(unittest.TestCase):
         self.assertIsNot(opener.calls[0][0], opener.calls[1][0])
         for request, timeout in opener.calls:
             self.assertEqual(self.CDN_URL, request.full_url)
+            self.assertEqual(mrpack.USER_AGENT, request.get_header("User-agent"))
             self.assertEqual(60, timeout)
 
     def test_download_bytes_honors_retry_after_seconds(self) -> None:
@@ -927,10 +928,11 @@ class MrpackDownloadTest(unittest.TestCase):
                 self.assertEqual([1.0], sleeps)
 
     def test_download_bytes_gives_up_after_three_transient_failures(self) -> None:
+        bodies = [io.BytesIO(b"erro"), io.BytesIO(b"erro"), io.BytesIO(b"erro")]
         opener = SequenceOpener(
-            http_error(self.CDN_URL, 503),
-            http_error(self.CDN_URL, 503),
-            http_error(self.CDN_URL, 503),
+            http_error(self.CDN_URL, 503, body=bodies[0]),
+            http_error(self.CDN_URL, 503, body=bodies[1]),
+            http_error(self.CDN_URL, 503, body=bodies[2]),
         )
         sleeps = []
         with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", opener), mock.patch("time.sleep", sleeps.append):
@@ -940,6 +942,7 @@ class MrpackDownloadTest(unittest.TestCase):
         self.assertEqual(3, len(opener.calls))
         self.assertEqual([1.0, 2.0], sleeps)
         self.assertEqual([], opener.results)
+        self.assertTrue(all(body.closed for body in bodies))
 
     def test_download_bytes_does_not_retry_non_transient_failures(self) -> None:
         for name, opener, expected in (
@@ -968,6 +971,16 @@ class MrpackDownloadTest(unittest.TestCase):
                 mrpack._download_bytes(self.CDN_URL)
         self.assertIn("CDN", str(ctx.exception))
         self.assertEqual(1, len(outside.calls))
+        self.assertEqual([], sleeps)
+        handler_reject = FakeOpener(exc=mrpack._CdnUrlError("redirect para fora do CDN do Modrinth"))
+        sleeps = []
+        with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", handler_reject), mock.patch(
+            "time.sleep", sleeps.append
+        ):
+            with self.assertRaises(mrpack._CdnUrlError) as ctx:
+                mrpack._download_bytes(self.CDN_URL)
+        self.assertIn("CDN", str(ctx.exception))
+        self.assertEqual(1, len(handler_reject.calls))
         self.assertEqual([], sleeps)
         too_big = FakeOpener(FakeResponse(b"12345", self.CDN_URL))
         sleeps = []
