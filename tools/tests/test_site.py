@@ -581,10 +581,10 @@ fabric = "0.20.1"
         mods = self.root / "mods"
         outside = self.root / "outside-mods"
         shutil.move(str(mods), str(outside))
-        mods.symlink_to(outside)
-
-        with self.assertRaises(site.SiteError) as ctx:
-            site.build_site(self.root, self.site_root)
+        with tempfile.TemporaryDirectory() as empty_dir:
+            mods.symlink_to(Path(empty_dir))
+            with self.assertRaises(site.SiteError) as ctx:
+                site.build_site(self.root, self.site_root)
 
         self.assertIn("symlink", str(ctx.exception).lower())
         self.assertIn(str(mods), str(ctx.exception))

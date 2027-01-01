@@ -44,6 +44,7 @@ def _read_toml(path: Path) -> dict:
 
 
 def _reject_symlink_components(path: Path, root: Path) -> None:
+    """Recusa symlink em qualquer componente de `path` abaixo de `root` (não checa `root`)."""
     current = root
     for part in path.relative_to(root).parts:
         current = current / part
