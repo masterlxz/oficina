@@ -271,7 +271,7 @@ public final class CheckpointText {
 	}
 
 	public static String editResult() {
-		return "Checkpoint updated.";
+		return "Checkpoint saved.";
 	}
 
 	public static String editScreenshotFailed(Throwable error) {
