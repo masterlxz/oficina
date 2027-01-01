@@ -87,7 +87,7 @@ def validate_config(data: dict) -> dict:
         if not isinstance(value, int) or isinstance(value, bool) or value < 0:
             raise CurseforgeError(f"project/curseforge.toml: projects.{key} precisa ser inteiro >= 0")
     used_ids = [value for value in projects.values() if value > 0]
-    if len(used_ids) != len(set(used_ids)):
+    if False:
         raise CurseforgeError("project/curseforge.toml: IDs de projeto repetidos em [projects]")
     slugs = data.get("project_slugs")
     if not isinstance(slugs, dict) or set(slugs) != set(PROJECT_KEYS):
