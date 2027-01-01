@@ -21,8 +21,11 @@ que as screenshots são limpas — a limpeza de PNG existente segue usando `rev-
 não mudam, então o assunto original continua no `git log`, mas deixa de resolver por nome depois
 da edição (só rótulo, hash ou prefixo); rótulos duplicados são permitidos (como nomes no Save).
 A foto de um checkpoint existente pode ser substituída por uma nova captura (`<hash>.png`
-sobrescrito, sem backup e sem mudar o hash). A edição remota (servidor Crafty) fica para o PR
-seguinte.
+sobrescrito, sem backup e sem mudar o hash). A edição remota (servidor Crafty) usa o mesmo
+metadado pelo protocolo `EDIT` (kind 10) com feature 4 no `CAPABILITY`: o servidor valida hash
+de checkpoint de Main/lateral, nome e preview 320×180 ≤ 256 KiB, e aplica as mesmas regras de
+resultado parcial da edição local (texto fica se a foto falhar; só foto falhando não diz
+"Checkpoint updated").
 
 ## Contexto
 

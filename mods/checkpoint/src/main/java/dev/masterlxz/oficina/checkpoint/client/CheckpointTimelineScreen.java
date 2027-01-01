@@ -210,8 +210,8 @@ public final class CheckpointTimelineScreen extends Screen {
 	}
 
 	private void addCheckpointPageButtons() {
-		boolean withEdit = !remote && state.canEdit();
-		int count = TimelineLayout.secondaryRowButtonCount(true, remote, state.canEdit());
+		boolean withEdit = editVisible();
+		int count = TimelineLayout.secondaryRowButtonCount(true, withEdit);
 		int buttonWidth = TimelineLayout.secondaryRowButtonWidth(width, count);
 		int previousX = TimelineLayout.secondaryRowButtonX(width, count, 0, buttonWidth);
 		int nextX = TimelineLayout.secondaryRowButtonX(width, count, withEdit ? 2 : 1, buttonWidth);
@@ -267,6 +267,9 @@ public final class CheckpointTimelineScreen extends Screen {
 							new Runnable[] {this::openRename, this::onClose}, new int[] {60, 40});
 				}
 			}
+			if (editVisible()) {
+				addEditButton();
+			}
 			return;
 		}
 		if (state.viewingMain()) {
@@ -308,14 +311,18 @@ public final class CheckpointTimelineScreen extends Screen {
 						new int[] {60, 40});
 			}
 		}
-		if (state.canEdit()) {
+		if (editVisible()) {
 			addEditButton();
 		}
 	}
 
+	private boolean editVisible() {
+		return state.canEdit() && (!remote || RemoteCheckpointClient.hasFeature(RemoteProtocol.FEATURE_EDIT));
+	}
+
 	private void addEditButton() {
 		boolean paginated = checkpoints.size() > TimelineLayout.PER_PAGE;
-		int count = TimelineLayout.secondaryRowButtonCount(paginated, false, true);
+		int count = TimelineLayout.secondaryRowButtonCount(paginated, true);
 		int index = count == 3 ? 1 : 0;
 		int buttonWidth = TimelineLayout.secondaryRowButtonWidth(width, count);
 		int x = TimelineLayout.secondaryRowButtonX(width, count, index, buttonWidth);
@@ -386,7 +393,12 @@ public final class CheckpointTimelineScreen extends Screen {
 
 	private void openEdit() {
 		Checkpoint target = selectedCheckpoint();
-		if (remote || busy || target == null) {
+		if (busy || target == null || !editVisible()) {
+			return;
+		}
+		if (remote) {
+			this.minecraft.setScreenAndShow(new EditCheckpointScreen(
+					this, parent, worldName, state.timelineId(), target.hash(), target.message()));
 			return;
 		}
 		this.minecraft.setScreenAndShow(new EditCheckpointScreen(

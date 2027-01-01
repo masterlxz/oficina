@@ -56,7 +56,7 @@ public final class RemoteCheckpointService {
 			case SAVE_SCREENSHOT -> handleSaveWithScreenshot(request.argument(), request.screenshot(), worldDir,
 					saveWorld);
 			case THUMBNAILS -> handleThumbnails(request.argument(), worldDir);
-			case EDIT -> handleEditStub();
+			case EDIT -> handleEdit(request.argument(), request.secondArgument(), request.screenshot(), worldDir);
 		};
 	}
 
@@ -162,8 +162,77 @@ public final class RemoteCheckpointService {
 		return CheckpointText.error(null);
 	}
 
-	private static byte[] handleEditStub() {
-		return RemoteProtocol.encodeResponse(RemoteProtocol.Response.edited(null));
+	private static byte[] handleEdit(String rawHash, String rawName, byte[] screenshot, Path worldDir) {
+		try {
+			String hash = rawHash == null ? "" : rawHash.strip();
+			if (!HASH_PATTERN.matcher(hash).matches()) {
+				return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(CHECKPOINT_NOT_FOUND));
+			}
+			CheckpointStore store = new CheckpointStore(worldDir);
+			String canonical = null;
+			String currentName = null;
+			for (Timeline timeline : store.listTimelines()) {
+				List<Checkpoint> checkpoints = timeline.current()
+						? store.listCheckpoints() : store.listCheckpoints(timeline.id());
+				for (Checkpoint checkpoint : checkpoints) {
+					if (checkpoint.hash().equals(hash)) {
+						canonical = checkpoint.hash();
+						currentName = checkpoint.message();
+						break;
+					}
+				}
+				if (canonical != null) {
+					break;
+				}
+			}
+			if (canonical == null) {
+				return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(CHECKPOINT_NOT_FOUND));
+			}
+			String cleanName;
+			try {
+				cleanName = CheckpointStore.validateName(rawName);
+			} catch (IllegalArgumentException e) {
+				return validationError(e);
+			}
+			boolean nameChanged = !cleanName.equals(currentName == null ? null : currentName.strip());
+			if (!nameChanged && screenshot == null) {
+				return encodeOrTooLarge(RemoteProtocol.Response.edited(null));
+			}
+			String screenshotError = null;
+			boolean storeScreenshot = screenshot != null;
+			if (storeScreenshot) {
+				try {
+					RemoteScreenshot.validate(screenshot);
+				} catch (RuntimeException e) {
+					String message = screenshotErrorMessage(e);
+					if (!nameChanged) {
+						return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(message));
+					}
+					screenshotError = message;
+					storeScreenshot = false;
+				}
+			}
+			if (nameChanged) {
+				store.editCheckpointName(canonical, cleanName);
+			}
+			if (storeScreenshot) {
+				try {
+					store.editCheckpointScreenshot(canonical, screenshot);
+				} catch (RuntimeException e) {
+					LOGGER.warn("Remote checkpoint edit screenshot failed for {}", worldDir, e);
+					String message = screenshotErrorMessage(e);
+					if (nameChanged) {
+						screenshotError = message;
+					} else {
+						return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(message));
+					}
+				}
+			}
+			return encodeOrTooLarge(RemoteProtocol.Response.edited(screenshotError));
+		} catch (Throwable t) {
+			LOGGER.warn("Remote checkpoint edit failed for {}", worldDir, t);
+			return genericError();
+		}
 	}
 
 	private static byte[] handleThumbnails(String rawHashes, Path worldDir) {
