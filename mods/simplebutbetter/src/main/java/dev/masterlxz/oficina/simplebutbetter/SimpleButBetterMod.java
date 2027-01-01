@@ -19,7 +19,7 @@ public final class SimpleButBetterMod implements ModInitializer {
 		PayloadTypeRegistry.serverboundPlay().register(SortRequestPayload.TYPE, SortRequestPayload.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(SortRequestPayload.TYPE, (payload, context) -> {
 			ServerPlayer player = context.player();
-			SortMode mode = payload.mode();
+			SortMode mode = SortMode.COLUMNS;
 			context.server().execute(() -> SortServer.handle(player, mode));
 		});
 	}
