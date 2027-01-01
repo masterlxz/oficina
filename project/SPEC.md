@@ -32,7 +32,7 @@ cada abertura; pedidos de mudança são feitos pelo chat e viram edições no re
    `tools/site.py` a partir desse pack composto (assets/config em `site/`, determinístico,
    chamado duas vezes antes do `diff -ru _site _site2`).
 8. Mods próprios em Java vivem em `mods/<id>/` no mesmo repositório (ADR 0002, ADR 0003,
-   ADR 0004, ADR 0005, ADR 0008, ADR 0009, ADR 0012). O primeiro é `mods/checkpoint/` (Fabric 26.4.1,
+   ADR 0004, ADR 0005, ADR 0008, ADR 0009). O primeiro é `mods/checkpoint/` (Fabric 26.4.1,
    Java 25), interface em inglês e linha do tempo vertical, testado e compilado pelo workflow
    `Pack`; o histórico é um multiverso de timelines com a `Main` sempre atual, timelines
    laterais auto-nomeadas/editáveis, sem commits automáticos e excluir commits em cascata
@@ -106,4 +106,4 @@ Glint+, Isometric Cubic Sun & Moon e TrueLightFX Lite (não existem no CF) e usa
 (em vez de 26.4.3); os demais mods/recursos têm o mesmo conteúdo do Modrinth. O upload do
 CurseForge não é idempotente; o script checa arquivo público via Core API e não repete POST
 após erro incerto. Segredos: `CURSEFORGE_TOKEN` (upload) e `CURSEFORGE_API_KEY` (Core API) no
-environment `curseforge`.
+environment `curseforge`; `CURSEFORGE_ENABLED=true` é variable de repositório.

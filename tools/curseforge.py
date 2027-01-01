@@ -56,7 +56,7 @@ def _is_positive_int(value) -> bool:
 
 
 def _is_hex(value, length: int) -> bool:
-    return isinstance(value, str) and len(value) == length and HEX_RE.fullmatch(value.lower()) is not None
+    return isinstance(value, str) and len(value) == length and HEX_RE.fullmatch(value) is not None
 
 
 def _read_toml(path: Path, what: str = "arquivo") -> dict:
@@ -86,16 +86,24 @@ def validate_config(data: dict) -> dict:
         value = projects[key]
         if not isinstance(value, int) or isinstance(value, bool) or value < 0:
             raise CurseforgeError(f"project/curseforge.toml: projects.{key} precisa ser inteiro >= 0")
+    used_ids = [value for value in projects.values() if value > 0]
+    if len(used_ids) != len(set(used_ids)):
+        raise CurseforgeError("project/curseforge.toml: IDs de projeto repetidos em [projects]")
     slugs = data.get("project_slugs")
     if not isinstance(slugs, dict) or set(slugs) != set(PROJECT_KEYS):
         raise CurseforgeError("project/curseforge.toml: [project_slugs] precisa ter os três projetos")
     for key in PROJECT_KEYS:
         slug = slugs[key]
-        if not isinstance(slug, str) or SLUG_RE.fullmatch(slug.lower()) is None:
+        if not isinstance(slug, str) or SLUG_RE.fullmatch(slug) is None:
             raise CurseforgeError(f"project/curseforge.toml: slug inválido para {key}")
+    if len(set(slugs.values())) != len(PROJECT_KEYS):
+        raise CurseforgeError("project/curseforge.toml: slugs repetidos em [project_slugs]")
     upload = data.get("upload")
     if not isinstance(upload, dict):
         raise CurseforgeError("project/curseforge.toml: falta [upload]")
+    extra_upload = sorted(set(upload) - {"changelog"})
+    if extra_upload:
+        raise CurseforgeError(f"project/curseforge.toml: [upload] tem chave(s) desconhecida(s): {', '.join(extra_upload)}")
     changelog = upload.get("changelog")
     if not isinstance(changelog, str) or not changelog.strip():
         raise CurseforgeError("project/curseforge.toml: upload.changelog vazio")
@@ -164,7 +172,16 @@ def _load_pack(profile_dir: Path) -> dict:
         raise CurseforgeError(f"{pack_path}: falta [versions]")
     minecraft = _require_string(versions, "minecraft", f"{pack_path} [versions]")
     fabric = _require_string(versions, "fabric", f"{pack_path} [versions]")
-    return {"name": name, "version": version, "minecraft": minecraft, "fabric": fabric}
+    author = pack.get("author")
+    if not isinstance(author, str) or not author.strip():
+        author = "masterlxz"
+    return {
+        "name": name,
+        "version": version,
+        "minecraft": minecraft,
+        "fabric": fabric,
+        "author": author.strip(),
+    }
 
 
 def _pack_slug(name: str) -> str:
@@ -174,29 +191,18 @@ def _pack_slug(name: str) -> str:
     return slug
 
 
-def _zip_info(name: str) -> zipfile.ZipInfo:
+def _zip_info(name: str, directory: bool = False) -> zipfile.ZipInfo:
     info = zipfile.ZipInfo(name, date_time=ZIP_DATE)
-    info.compress_type = zipfile.ZIP_DEFLATED
+    info.compress_type = zipfile.ZIP_STORED if directory else zipfile.ZIP_DEFLATED
     info.create_system = 3
-    info.external_attr = 0o644 << 16
+    if directory:
+        info.external_attr = (0o040755 << 16) | 0x10
+    else:
+        info.external_attr = 0o100644 << 16
     return info
 
 
-def build_pack(
-    site_root: Path,
-    config: dict,
-    own_file_ids: dict,
-    default_version: str,
-    default_profile: str,
-    out_dir: Path,
-) -> Path:
-    config = validate_config(config)
-    _require_ready_projects(config)
-    if not isinstance(own_file_ids, dict):
-        raise CurseforgeError("own_file_ids precisa ser objeto")
-    for mod_id in OWN_MODS:
-        if not _is_positive_int(own_file_ids.get(mod_id)):
-            raise CurseforgeError(f"file id do mod próprio ausente ou inválido: {mod_id}")
+def _prepare_pack(site_root: Path, config: dict, default_version: str, default_profile: str) -> dict:
     profile_dir = Path(site_root) / "v" / default_version / default_profile
     pack = _load_pack(profile_dir)
     packages = config["packages"]
@@ -232,21 +238,13 @@ def build_pack(
             seen_projects.add(project_id)
             seen_files.add(file_id)
             manifest_files.append({"projectID": project_id, "fileID": file_id, "required": True})
-    for mod_id in OWN_MODS:
-        project_id = config["projects"][mod_id]
-        file_id = own_file_ids[mod_id]
-        if project_id in seen_projects or file_id in seen_files:
-            raise CurseforgeError(f"{mod_id}: projectID/fileID repetido no manifest")
-        seen_projects.add(project_id)
-        seen_files.add(file_id)
-        manifest_files.append({"projectID": project_id, "fileID": file_id, "required": True})
 
     local: dict[str, bytes] = {}
     for path in sorted(profile_dir.rglob("*")):
-        if not path.is_file():
-            continue
         if path.is_symlink():
             raise CurseforgeError(f"arquivo local não pode ser symlink: {path.relative_to(profile_dir).as_posix()}")
+        if not path.is_file():
+            continue
         rel = path.relative_to(profile_dir).as_posix()
         if rel in {"pack.toml", "index.toml"}:
             continue
@@ -260,8 +258,35 @@ def build_pack(
         try:
             local[rel] = path.read_bytes()
         except OSError as exc:
-            raise CurseforgeError(f"não consegui ler {rel}: {exc}") from exc
+            raise CurseforgeError(f"não consegui ler {rel}: {exc}") from None
+    return {
+        "pack": pack,
+        "files": manifest_files,
+        "local": local,
+        "seen_projects": seen_projects,
+        "seen_files": seen_files,
+    }
 
+
+def _write_pack(prepared: dict, config: dict, own_file_ids: dict, out_dir: Path) -> Path:
+    if not isinstance(own_file_ids, dict):
+        raise CurseforgeError("own_file_ids precisa ser objeto")
+    for mod_id in OWN_MODS:
+        if not _is_positive_int(own_file_ids.get(mod_id)):
+            raise CurseforgeError(f"file id do mod próprio ausente ou inválido: {mod_id}")
+    manifest_files = list(prepared["files"])
+    seen_projects = set(prepared["seen_projects"])
+    seen_files = set(prepared["seen_files"])
+    for mod_id in OWN_MODS:
+        project_id = config["projects"][mod_id]
+        file_id = own_file_ids[mod_id]
+        if project_id in seen_projects or file_id in seen_files:
+            raise CurseforgeError(f"{mod_id}: projectID/fileID repetido no manifest")
+        seen_projects.add(project_id)
+        seen_files.add(file_id)
+        manifest_files.append({"projectID": project_id, "fileID": file_id, "required": True})
+    pack = prepared["pack"]
+    local = prepared["local"]
     manifest = {
         "minecraft": {
             "version": pack["minecraft"],
@@ -271,7 +296,7 @@ def build_pack(
         "manifestVersion": 1,
         "name": pack["name"],
         "version": pack["version"],
-        "author": "masterlxz",
+        "author": pack["author"],
         "files": manifest_files,
         "overrides": "overrides",
     }
@@ -283,11 +308,25 @@ def build_pack(
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(_zip_info("manifest.json"), manifest_bytes)
-        archive.writestr(_zip_info("overrides/"), b"")
+        archive.writestr(_zip_info("overrides/", directory=True), b"")
         for rel in sorted(local):
             archive.writestr(_zip_info("overrides/" + rel), local[rel])
     out_path.write_bytes(buffer.getvalue())
     return out_path
+
+
+def build_pack(
+    site_root: Path,
+    config: dict,
+    own_file_ids: dict,
+    default_version: str,
+    default_profile: str,
+    out_dir: Path,
+) -> Path:
+    config = validate_config(config)
+    _require_ready_projects(config)
+    prepared = _prepare_pack(site_root, config, default_version, default_profile)
+    return _write_pack(prepared, config, own_file_ids, out_dir)
 
 
 def _type_matches(slug, prefix: str) -> bool:
@@ -365,13 +404,18 @@ def _is_api_url(url: str, host: str, path_prefix: str) -> bool:
         port = parts.port
     except ValueError:
         return False
+    path = parts.path
+    if any(ord(ch) <= 32 or ord(ch) >= 127 for ch in path) or "\\" in path or "%" in path:
+        return False
+    if any(segment in (".", "..") for segment in path.split("/")):
+        return False
     return (
         parts.scheme == "https"
         and parts.hostname == host
         and parts.username is None
         and parts.password is None
         and port in (None, 443)
-        and parts.path.startswith(path_prefix)
+        and path.startswith(path_prefix)
         and not parts.fragment
     )
 
@@ -392,6 +436,15 @@ def _redact(text: str, secret: str) -> str:
     if secret:
         return text.replace(secret, "***")
     return text
+
+
+def _secret(value, env_name: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise CurseforgeError(f"credencial do CurseForge ausente (secret {env_name})")
+    secret = value.strip()
+    if any(ord(ch) < 33 or ord(ch) > 126 for ch in secret):
+        raise CurseforgeError(f"credencial do CurseForge inválida ({env_name}): use só ASCII imprimível sem espaços")
+    return secret
 
 
 def _require_upload_filename(filename: str) -> None:
@@ -430,9 +483,7 @@ def _multipart(metadata: dict, filename: str, content: bytes) -> tuple[str, byte
 
 class AuthorApi:
     def __init__(self, token: str, base_url: str = AUTHOR_BASE, transport=None) -> None:
-        if not isinstance(token, str) or not token.strip():
-            raise CurseforgeError("token de upload do CurseForge ausente (secret CURSEFORGE_TOKEN)")
-        self.token = token.strip()
+        self.token = _secret(token, "CURSEFORGE_TOKEN")
         self.base_url = base_url.rstrip("/")
         if not _is_base_url(self.base_url, AUTHOR_HOST):
             raise CurseforgeError(f"base_url do CurseForge inválida: {base_url!r}")
@@ -460,7 +511,9 @@ class AuthorApi:
         except CurseforgeError:
             raise
         except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
-            raise CurseforgeError(f"falha de rede falando com o CurseForge: {exc}") from exc
+            raise CurseforgeError(
+                f"falha de rede falando com o CurseForge: {_redact(str(exc), self.token)}"
+            ) from None
 
     def _request(
         self,
@@ -481,14 +534,16 @@ class AuthorApi:
         except CurseforgeError:
             raise
         except (OSError, TimeoutError, ValueError, http.client.HTTPException) as exc:
-            raise CurseforgeError(f"falha de rede falando com o CurseForge: {exc}") from exc
+            raise CurseforgeError(
+                f"falha de rede falando com o CurseForge: {_redact(str(exc), self.token)}"
+            ) from None
         if not isinstance(payload, (bytes, bytearray)):
             raise CurseforgeError("resposta do CurseForge não é bytes")
         payload = bytes(payload)
         if len(payload) > limit:
             raise CurseforgeError(f"resposta do CurseForge excede o teto de {limit} bytes")
         if status < 200 or status >= 300:
-            detail = _redact(payload.decode("utf-8", errors="replace")[:300], self.token)
+            detail = _redact(payload.decode("utf-8", errors="replace"), self.token)[:300]
             raise CurseforgeError(f"CurseForge respondeu {status} em {method} {path}: {detail}")
         return payload
 
@@ -517,22 +572,20 @@ class AuthorApi:
             payload = self._request(
                 "POST", path, body, {"Content-Type": content_type}, limit=MAX_UPLOAD_RESPONSE_BYTES
             )
+            data = _decode_json(payload, path)
+            if not isinstance(data, dict) or not _is_positive_int(data.get("id")):
+                raise CurseforgeError("resposta do upload do CurseForge sem id de arquivo")
+            return data["id"]
         except CurseforgeError as exc:
             raise CurseforgeError(
                 f"{exc}; confira a página Files do projeto {project_id} antes de repetir "
                 "(upload do CurseForge não é idempotente)"
-            ) from exc
-        data = _decode_json(payload, path)
-        if not isinstance(data, dict) or not _is_positive_int(data.get("id")):
-            raise CurseforgeError("resposta do upload do CurseForge sem id de arquivo")
-        return data["id"]
+            ) from None
 
 
 class CoreApi:
     def __init__(self, api_key: str, base_url: str = CORE_BASE, transport=None) -> None:
-        if not isinstance(api_key, str) or not api_key.strip():
-            raise CurseforgeError("API key do CurseForge ausente (secret CURSEFORGE_API_KEY)")
-        self.api_key = api_key.strip()
+        self.api_key = _secret(api_key, "CURSEFORGE_API_KEY")
         self.base_url = base_url.rstrip("/")
         if not _is_base_url(self.base_url, CORE_HOST):
             raise CurseforgeError(f"base_url da Core API do CurseForge inválida: {base_url!r}")
@@ -560,7 +613,9 @@ class CoreApi:
         except CurseforgeError:
             raise
         except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
-            raise CurseforgeError(f"falha de rede falando com a Core API do CurseForge: {exc}") from exc
+            raise CurseforgeError(
+                f"falha de rede falando com a Core API do CurseForge: {_redact(str(exc), self.api_key)}"
+            ) from None
 
     def _request(self, method: str, path: str) -> bytes:
         url = self.base_url + path
@@ -576,14 +631,16 @@ class CoreApi:
         except CurseforgeError:
             raise
         except (OSError, TimeoutError, ValueError, http.client.HTTPException) as exc:
-            raise CurseforgeError(f"falha de rede falando com a Core API do CurseForge: {exc}") from exc
+            raise CurseforgeError(
+                f"falha de rede falando com a Core API do CurseForge: {_redact(str(exc), self.api_key)}"
+            ) from None
         if not isinstance(payload, (bytes, bytearray)):
             raise CurseforgeError("resposta da Core API do CurseForge não é bytes")
         payload = bytes(payload)
         if len(payload) > MAX_API_BYTES:
             raise CurseforgeError(f"resposta da Core API excede o teto de {MAX_API_BYTES} bytes")
         if status < 200 or status >= 300:
-            detail = _redact(payload.decode("utf-8", errors="replace")[:300], self.api_key)
+            detail = _redact(payload.decode("utf-8", errors="replace"), self.api_key)[:300]
             raise CurseforgeError(f"Core API do CurseForge respondeu {status} em {method} {path}: {detail}")
         return payload
 
@@ -642,12 +699,17 @@ class CoreApi:
         return collected
 
 
-def _file_has_hash(file_obj: dict, digests: set[str]) -> bool:
+def _file_has_hash(file_obj: dict, sha1: str) -> bool:
     hashes = file_obj.get("hashes")
     if not isinstance(hashes, list):
         return False
     for item in hashes:
-        if isinstance(item, dict) and isinstance(item.get("value"), str) and item["value"].lower() in digests:
+        if (
+            isinstance(item, dict)
+            and item.get("algo") == 1
+            and isinstance(item.get("value"), str)
+            and item["value"].lower() == sha1.lower()
+        ):
             return True
     return False
 
@@ -663,15 +725,18 @@ def _publish_file(
     dry_run: bool,
 ) -> tuple[int, str]:
     sha1 = hashlib.sha1(content).hexdigest()
-    md5 = hashlib.md5(content).hexdigest()
-    digests = {sha1.lower(), md5.lower()}
     matches = [
         item
         for item in existing_files
         if isinstance(item, dict)
         and (item.get("fileName") == filename or item.get("displayName") == display_name)
     ]
-    same = [item for item in matches if _file_has_hash(item, digests)]
+    if any(item.get("isAvailable") is False for item in matches):
+        raise CurseforgeError(
+            f"{filename}: já existe arquivo não disponível (pendente/rejeitado) no CurseForge; "
+            "confira a página Files do projeto antes de repetir"
+        )
+    same = [item for item in matches if _file_has_hash(item, sha1)]
     if same:
         file_id = same[0].get("id")
         if not _is_positive_int(file_id):
@@ -796,8 +861,6 @@ def publish(
         [
             ("minecraft", mc_version),
             ("modloader", "Fabric"),
-            ("java", f"Java {java_version}"),
-            ("environment", "Client"),
         ],
     )
 
@@ -808,13 +871,15 @@ def publish(
         data = core_api.get_file(entry["project"], entry["file"])
         if not isinstance(data, dict) or data.get("id") != entry["file"] or data.get("modId") != entry["project"]:
             raise CurseforgeError(f"{key}: arquivo {entry['project']}/{entry['file']} do CurseForge não confere")
-        if not _file_has_hash(data, {entry["cf_sha1"].lower()}):
+        if data.get("isAvailable") is False:
+            raise CurseforgeError(f"{key}: arquivo {entry['project']}/{entry['file']} não está disponível no CurseForge")
+        if not _file_has_hash(data, entry["cf_sha1"]):
             raise CurseforgeError(
                 f"{key}: hash do arquivo {entry['project']}/{entry['file']} no CurseForge não confere com cf_sha1"
             )
 
-    profile_dir = Path(site_root) / "v" / default_version / default_profile
-    pack = _load_pack(profile_dir)
+    prepared = _prepare_pack(site_root, config, default_version, default_profile)
+    pack = prepared["pack"]
     if pack["minecraft"] != mc_version:
         raise CurseforgeError(
             f"pack.toml minecraft={pack['minecraft']!r} difere dos mods próprios ({mc_version!r})"
@@ -822,50 +887,55 @@ def publish(
     changelog = config["upload"]["changelog"]
     results: list[str] = []
     own_file_ids: dict[str, int] = {}
-    for mod_id in OWN_MODS:
-        version, _mc, _java, display, filename, content = own[mod_id]
-        project_id = config["projects"][mod_id]
-        metadata = {
+    try:
+        for mod_id in OWN_MODS:
+            version, _mc, _java, display, filename, content = own[mod_id]
+            project_id = config["projects"][mod_id]
+            metadata = {
+                "changelog": changelog,
+                "changelogType": "markdown",
+                "displayName": f"{display} {version}",
+                "gameVersions": mod_game_ids,
+                "releaseType": "release",
+                "relations": {"projects": [{"slug": "fabric-api", "type": "requiredDependency"}]},
+            }
+            existing = core_api.list_files(project_id)
+            if not isinstance(existing, list):
+                raise CurseforgeError(f"listagem de arquivos inválida do projeto {mod_id}")
+            file_id, action = _publish_file(
+                author_api, existing, project_id, filename, content, metadata, f"{display} {version}", dry_run
+            )
+            own_file_ids[mod_id] = file_id
+            results.append(f"{mod_id} {version}: {action}")
+        if dry_run:
+            results.append(f"modpack {pack['version']}: dry-run (não enviado)")
+            return results
+        zip_path = _write_pack(prepared, config, own_file_ids, out_dir)
+        try:
+            pack_content = zip_path.read_bytes()
+        except OSError as exc:
+            raise CurseforgeError(f"não consegui ler {zip_path}: {exc}") from None
+        pack_display = f"{pack['name']} {pack['version']}"
+        pack_metadata = {
             "changelog": changelog,
             "changelogType": "markdown",
-            "displayName": f"{display} {version}",
-            "gameVersions": mod_game_ids,
+            "displayName": pack_display,
+            "gameVersions": pack_game_ids,
             "releaseType": "release",
-            "relations": {"projects": [{"slug": "fabric-api", "type": "requiredDependency"}]},
         }
-        existing = core_api.list_files(project_id)
-        if not isinstance(existing, list):
-            raise CurseforgeError(f"listagem de arquivos inválida do projeto {mod_id}")
-        file_id, action = _publish_file(
-            author_api, existing, project_id, filename, content, metadata, f"{display} {version}", dry_run
+        pack_project = config["projects"]["modpack"]
+        existing_pack = core_api.list_files(pack_project)
+        if not isinstance(existing_pack, list):
+            raise CurseforgeError("listagem de arquivos inválida do projeto modpack")
+        _file_id, action = _publish_file(
+            author_api, existing_pack, pack_project, zip_path.name, pack_content, pack_metadata, pack_display, dry_run
         )
-        own_file_ids[mod_id] = file_id
-        results.append(f"{mod_id} {version}: {action}")
-    if dry_run:
-        results.append(f"modpack {pack['version']}: dry-run (não enviado)")
+        results.append(f"modpack {pack['version']}: {action}")
         return results
-    zip_path = build_pack(site_root, config, own_file_ids, default_version, default_profile, out_dir)
-    try:
-        pack_content = zip_path.read_bytes()
-    except OSError as exc:
-        raise CurseforgeError(f"não consegui ler {zip_path}: {exc}") from exc
-    pack_display = f"{pack['name']} {pack['version']}"
-    pack_metadata = {
-        "changelog": changelog,
-        "changelogType": "markdown",
-        "displayName": pack_display,
-        "gameVersions": pack_game_ids,
-        "releaseType": "release",
-    }
-    pack_project = config["projects"]["modpack"]
-    existing_pack = core_api.list_files(pack_project)
-    if not isinstance(existing_pack, list):
-        raise CurseforgeError("listagem de arquivos inválida do projeto modpack")
-    _file_id, action = _publish_file(
-        author_api, existing_pack, pack_project, zip_path.name, pack_content, pack_metadata, pack_display, dry_run
-    )
-    results.append(f"modpack {pack['version']}: {action}")
-    return results
+    except CurseforgeError as exc:
+        if results:
+            raise CurseforgeError(f"{exc}; já concluído nesta execução: {'; '.join(results)}") from None
+        raise
 
 
 def main(argv: list[str] | None = None) -> int:

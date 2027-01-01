@@ -17,8 +17,9 @@ if str(TOOLS_DIR) not in sys.path:
 import curseforge  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
-MC = "26.4.1"
-PROFILE = "padrao"
+SITE_CONFIG = tomllib.loads((REPO / "site" / "config.toml").read_text(encoding="utf-8"))
+MC = SITE_CONFIG["default_version"]
+PROFILE = SITE_CONFIG["default_profile"]
 DIGEST = "b" * 128
 CF_SHA1 = "a" * 40
 
@@ -73,6 +74,7 @@ def make_config() -> dict:
 def make_site(root: Path) -> Path:
     site = root / "site"
     profile = site / "v" / MC / PROFILE
+    write_text(profile / "index.toml", 'hash-format = "sha256"\n')
     write_text(
         profile / "pack.toml",
         'name = "Vanilla But Better"\n'
@@ -245,10 +247,32 @@ class ConfigTest(unittest.TestCase):
             with self.assertRaises(curseforge.CurseforgeError):
                 curseforge.load_config(path)
 
+    def test_load_config_rejects_duplicate_projects_slugs_and_upload_extra(self):
+        base = (
+            "[projects]\nmodpack = 1\ncheckpoint = 2\nsimplebutbetter = 3\n"
+            "[project_slugs]\nmodpack = 'a'\ncheckpoint = 'b'\nsimplebutbetter = 'c'\n"
+            "[upload]\nchangelog = 'x'\n[packages]\n[omit]\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "curseforge.toml"
+            write_text(path, base)
+            self.assertEqual(curseforge.load_config(path)["projects"]["modpack"], 1)
+            cases = [
+                (base.replace("checkpoint = 2", "checkpoint = 1"), "repetidos"),
+                (base.replace("checkpoint = 'b'", "checkpoint = 'a'"), "repetidos"),
+                (base.replace("changelog = 'x'", "changelog = 'x'\nextra = 'y'"), "desconhecida"),
+            ]
+            for text, expected in cases:
+                write_text(path, text)
+                with self.assertRaises(curseforge.CurseforgeError) as ctx:
+                    curseforge.load_config(path)
+                self.assertIn(expected, str(ctx.exception))
+
 
 class BuildPackTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
         self.root = Path(self._tmp.name)
         self.site = make_site(self.root)
         self.config = make_config()
@@ -263,8 +287,14 @@ class BuildPackTest(unittest.TestCase):
             names = archive.namelist()
             self.assertIn("manifest.json", names)
             self.assertIn("overrides/config/test.toml", names)
+            self.assertNotIn("overrides/pack.toml", names)
+            self.assertNotIn("overrides/index.toml", names)
             self.assertFalse(any(name.endswith(".pw.toml") for name in names))
             self.assertFalse(any(name.endswith(".jar") for name in names))
+            directory = archive.getinfo("overrides/")
+            self.assertTrue(directory.is_dir())
+            self.assertEqual((directory.external_attr >> 16) & 0o170000, 0o040000)
+            self.assertTrue((directory.external_attr >> 16) & 0o111)
             manifest = json.loads(archive.read("manifest.json").decode("utf-8"))
         self.assertEqual(manifest["manifestType"], "minecraftModpack")
         self.assertEqual(manifest["manifestVersion"], 1)
@@ -272,6 +302,7 @@ class BuildPackTest(unittest.TestCase):
         self.assertEqual(manifest["minecraft"]["modLoaders"], [{"id": "fabric-0.20.1", "primary": True}])
         self.assertEqual(manifest["name"], "Vanilla But Better")
         self.assertEqual(manifest["version"], "1.0.0")
+        self.assertEqual(manifest["author"], "masterlxz")
         self.assertEqual(manifest["overrides"], "overrides")
         self.assertEqual(
             manifest["files"],
@@ -295,7 +326,12 @@ class BuildPackTest(unittest.TestCase):
             curseforge.build_pack(self.site, self.config, {"checkpoint": 1, "simplebutbetter": 2}, MC, PROFILE, self.root / "out")
         self.assertIn("estranho.jar", str(ctx.exception))
 
-    def test_build_rejects_stale_mapping_and_missing_project_id(self):
+    def test_build_rejects_duplicate_project_and_stale_mapping_and_missing_project_id(self):
+        config = make_config()
+        config["packages"]["resourcepacks/faithful-64x"]["project"] = 306612
+        with self.assertRaises(curseforge.CurseforgeError) as ctx:
+            curseforge.build_pack(self.site, config, {"checkpoint": 1, "simplebutbetter": 2}, MC, PROFILE, self.root / "out")
+        self.assertIn("repetido", str(ctx.exception))
         config = make_config()
         config["packages"]["mods/fabric-api"]["sha512"] = "c" * 128
         with self.assertRaises(curseforge.CurseforgeError) as ctx:
@@ -404,23 +440,64 @@ class TransportTest(unittest.TestCase):
             curseforge._RejectRedirects().redirect_request(None, None, 302, "Found", {}, "https://evil.example/")
 
     def test_error_detail_redacts_token_and_api_key(self):
-        def author_transport(method, url, headers, body):
-            return 400, b'{"errorMessage":"Token provided: segredo-upload"}'
+        secret = "segredo-upload"
+        bodies = [
+            f'{{"errorMessage":"Token provided: {secret}"}}'.encode(),
+            ("x" * 274 + f"Token provided: {secret}").encode(),
+        ]
+        for body in bodies:
+            def author_transport(method, url, headers, body=body):
+                return 400, body
 
-        author = curseforge.AuthorApi("segredo-upload", transport=author_transport)
-        with self.assertRaises(curseforge.CurseforgeError) as ctx:
-            author.get_game_versions()
-        self.assertNotIn("segredo-upload", str(ctx.exception))
-        self.assertIn("***", str(ctx.exception))
+            author = curseforge.AuthorApi(secret, transport=author_transport)
+            with self.assertRaises(curseforge.CurseforgeError) as ctx:
+                author.get_game_versions()
+            self.assertNotIn(secret, str(ctx.exception))
+            self.assertIn("***", str(ctx.exception))
 
         def core_transport(method, url, headers, body):
-            return 403, b'{"errorMessage":"key segredo-core recusada"}'
+            return 403, ("x" * 290 + "key segredo-core recusada").encode()
 
         core = curseforge.CoreApi("segredo-core", transport=core_transport)
         with self.assertRaises(curseforge.CurseforgeError) as ctx:
             core.get_project(1)
         self.assertNotIn("segredo-core", str(ctx.exception))
         self.assertIn("***", str(ctx.exception))
+
+        def boom(method, url, headers, body):
+            raise ValueError("Invalid header value b'segredo-rede\\nINJECAO'")
+
+        author = curseforge.AuthorApi("segredo-rede", transport=boom)
+        with self.assertRaises(curseforge.CurseforgeError) as ctx:
+            author.get_game_versions()
+        self.assertNotIn("segredo-rede", str(ctx.exception))
+        self.assertIn("***", str(ctx.exception))
+
+    def test_secret_validation_rejects_control_and_non_ascii_without_echoing(self):
+        for bad in ("", "   ", "tok\nINJECAO", "tok\rx", "tok ç", "tok com espaco"):
+            for cls in (curseforge.AuthorApi, curseforge.CoreApi):
+                with self.assertRaises(curseforge.CurseforgeError) as ctx:
+                    cls(bad)
+                message = str(ctx.exception)
+                self.assertNotIn("INJECAO", message)
+                self.assertNotIn("tok", message)
+
+    def test_upload_invalid_json_or_missing_id_still_has_files_hint(self):
+        for payload in (b"nao-e-json", b'{"sem_id": 1}', b"[]"):
+            api = curseforge.AuthorApi("tok", transport=lambda m, u, h, b, payload=payload: (200, payload))
+            with self.assertRaises(curseforge.CurseforgeError) as ctx:
+                api.upload_file(306612, {"changelog": "x"}, "a.jar", b"x")
+            self.assertIn("Files", str(ctx.exception))
+
+    def test_api_url_rejects_dot_segments_percent_and_control(self):
+        for bad in (
+            "https://www.curseforge.com/api/../evil",
+            "https://www.curseforge.com/api/%2e%2e/evil",
+            "https://www.curseforge.com/api/x\\y",
+            "https://www.curseforge.com/api/x\x01y",
+        ):
+            self.assertFalse(curseforge._is_api_url(bad, "www.curseforge.com", "/api/"), bad)
+        self.assertTrue(curseforge._is_api_url("https://www.curseforge.com/api/game/versions", "www.curseforge.com", "/api/"))
 
     def test_core_list_files_paginates_and_checks_headers(self):
         calls = []
@@ -452,6 +529,7 @@ class TransportTest(unittest.TestCase):
 class PublishTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
         self.root = Path(self._tmp.name)
         self.site = make_site(self.root)
         self.repo, self.jars = make_repo(self.root)
@@ -493,7 +571,7 @@ class PublishTest(unittest.TestCase):
         self.assertIn({"slug": "fabric-api", "type": "requiredDependency"}, mod_meta["relations"]["projects"])
         pack_meta = self.author.uploads[2]["metadata"]
         self.assertEqual(pack_meta["displayName"], "Vanilla But Better 1.0.0")
-        self.assertEqual(pack_meta["gameVersions"], [10, 20, 30, 40])
+        self.assertEqual(pack_meta["gameVersions"], [10, 20])
         self.assertEqual(self.author.uploads[2]["filename"], "vanilla-but-better-1.0.0.zip")
         with zipfile.ZipFile(self.root / "cfpack" / "vanilla-but-better-1.0.0.zip") as archive:
             manifest = json.loads(archive.read("manifest.json").decode("utf-8"))
@@ -537,10 +615,56 @@ class PublishTest(unittest.TestCase):
         self.assertIn("classId", str(ctx.exception))
         self.assertEqual(self.author.uploads, [])
         self.core.projects[900]["classId"] = 4471
+        self.core.projects[901]["gameId"] = 433
+        with self.assertRaises(curseforge.CurseforgeError) as ctx:
+            self._publish()
+        self.assertIn("gameId", str(ctx.exception))
+        self.assertEqual(self.author.uploads, [])
+        self.core.projects[901]["gameId"] = 432
+        self.core.projects[901]["id"] = 999
+        with self.assertRaises(curseforge.CurseforgeError) as ctx:
+            self._publish()
+        self.assertIn("id devolvido", str(ctx.exception))
+        self.assertEqual(self.author.uploads, [])
+        self.core.projects[901]["id"] = 901
         self.core.file_details[(306612, 10526160)]["hashes"] = [{"algo": 1, "value": "f" * 40}]
         with self.assertRaises(curseforge.CurseforgeError) as ctx:
             self._publish()
         self.assertIn("306612", str(ctx.exception))
+        self.assertEqual(self.author.uploads, [])
+
+    def test_publish_validates_profile_before_upload_and_md5_does_not_count(self):
+        config = make_config()
+        config["packages"]["mods/fabric-api"]["sha512"] = "c" * 128
+        for dry_run in (False, True):
+            author = FakeAuthor()
+            with self.assertRaises(curseforge.CurseforgeError) as ctx:
+                curseforge.publish(
+                    self.repo,
+                    self.site,
+                    config,
+                    self.jars,
+                    author,
+                    self.core,
+                    MC,
+                    PROFILE,
+                    self.root / "cfpack",
+                    dry_run=dry_run,
+                )
+            self.assertIn("defasado", str(ctx.exception))
+            self.assertEqual(author.uploads, [])
+        content = self.jars["checkpoint"].read_bytes()
+        self.core.files[901].append(
+            {
+                "id": 8888,
+                "fileName": "checkpoint-0.1.0.jar",
+                "displayName": "Oficina — Checkpoint 0.1.0",
+                "hashes": [{"algo": 2, "value": hashlib.md5(content).hexdigest()}],
+            }
+        )
+        with self.assertRaises(curseforge.CurseforgeError) as ctx:
+            self._publish()
+        self.assertIn("bump", str(ctx.exception))
         self.assertEqual(self.author.uploads, [])
 
     def test_publish_requires_ready_projects_and_stops_on_upload_error(self):
@@ -555,6 +679,31 @@ class PublishTest(unittest.TestCase):
         with self.assertRaises(curseforge.CurseforgeError):
             self._publish()
         self.assertEqual(self.author.uploads, [])
+
+    def test_publish_rejects_pack_minecraft_mismatch_before_upload(self):
+        pack = self.site / "v" / MC / PROFILE / "pack.toml"
+        text = pack.read_text(encoding="utf-8").replace('minecraft = "26.4.1"', 'minecraft = "26.4.0"')
+        pack.write_text(text, encoding="utf-8")
+        with self.assertRaises(curseforge.CurseforgeError) as ctx:
+            self._publish()
+        self.assertIn("minecraft", str(ctx.exception))
+        self.assertEqual(self.author.uploads, [])
+
+    def test_publish_partial_failure_reports_done_uploads(self):
+        class FailingPackAuthor(FakeAuthor):
+            def upload_file(self, project_id, metadata, filename, content):
+                if project_id == 900:
+                    raise curseforge.CurseforgeError("falha no pack; confira a página Files")
+                return super().upload_file(project_id, metadata, filename, content)
+
+        author = FailingPackAuthor()
+        with self.assertRaises(curseforge.CurseforgeError) as ctx:
+            curseforge.publish(
+                self.repo, self.site, self.config, self.jars, author, self.core, MC, PROFILE, self.root / "cfpack"
+            )
+        self.assertIn("já concluído", str(ctx.exception))
+        self.assertIn("checkpoint 0.1.0: publicado", str(ctx.exception))
+        self.assertIn("simplebutbetter 0.1.0: publicado", str(ctx.exception))
 
     def test_publish_dry_run_does_not_upload_anything(self):
         results = self._publish(dry_run=True)

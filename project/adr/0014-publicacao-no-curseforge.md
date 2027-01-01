@@ -44,7 +44,10 @@ publicação automática pelo workflow `Pack` como no Modrinth.
   - 14 mods têm no CurseForge o **mesmo conteúdo** do `.pw.toml` (mesmo sha512; em alguns o
     nome do arquivo troca `+` por `-`); **Jade** é a exceção: o CurseForge só tem 26.4.1
     (`Jade-mc26.4-Fabric-26.4.1.jar`, file `10139971`) e o `.pw.toml` usa 26.4.3 — o pack do
-    CurseForge usa 26.4.1.
+    CurseForge usa 26.4.1. **LambDynamicLights** (`10288463`) é o mesmo arquivo/hash do
+    `.pw.toml`, mas no CurseForge ele só tem a tag `26.4` (não `26.4.1`); fica como limite
+    aceito para o primeiro upload real (o `.pw.toml` do Modrinth declara 26.4/26.4.1); se o
+    processador/moderação do CF recusar, omitir do pack CF como os 4 recursos.
   - 4 dos 8 recursos visuais existem no CurseForge com o **mesmo hash** do Modrinth: Faithful
     64x (`419139`/`10144182`), Default Dark Mode (`349116`/`10255369`), Low Fire
     (`1406432`/`8263269`, autora Oculie) e Low Shield (`1052630`/`8251775`).
@@ -77,19 +80,29 @@ publicação automática pelo workflow `Pack` como no Modrinth.
     arquivo mapeado contra `cf_sha1`, e lista arquivos para a checagem de duplicata (por
     `fileName`/`displayName` + sha1/md5; igual pula, diferente falha com "faça bump").
   - `resolve_game_versions` resolve os nomes no catálogo autenticado por tipo (`minecraft`,
-    `modloader`, `java`, `environment`): mods usam Minecraft 26.4.1, Fabric, Java 25, Client e
-    Server; o modpack usa os mesmos menos Server (Client). Falha se faltar ou houver ambiguidade.
-  - Ordem do `publish`: valida config/projetos/arquivos, sobe `checkpoint` e `simplebutbetter`
+    `modloader`, `java`, `environment`): os mods usam Minecraft 26.4.1, Fabric, Java 25, Client
+    e Server (o CurseForge exige environment em arquivo de Minecraft); **o modpack usa só
+    Minecraft 26.4.1 + Fabric** (o CurseForge rejeita id de Java em modpack e modpacks reais
+    só listam MC + loader; documentação de terceiros, não medida com token). Falha se faltar ou
+    houver ambiguidade.
+  - Ordem do `publish`: valida config/projetos/arquivos mapeados, valida o perfil (`sha512`,
+    mapping, jars/symlinks) antes de qualquer POST, sobe `checkpoint` e `simplebutbetter`
     (metadata com `relations` Fabric API `requiredDependency`), monta e sobe o zip do pack por
-    último. `--dry-run` valida catálogo/projetos/arquivos e não faz POST.
+    último (o erro de falha parcial lista o que já foi publicado); `--dry-run` valida
+    catálogo/projetos/arquivos/perfil e não faz POST. A checagem de duplicata só considera
+    arquivo publicável (arquivo com `isAvailable=false` no mesmo nome falha para conferir Files,
+    em vez de pular).
 - **Workflow (`pack.yml`):** o job `test` sobe `_site/v` como artefato `pack-site` na `main`;
   novo job `publish_curseforge` (needs `[mods, test]`, só push `main` e
   `vars.CURSEFORGE_ENABLED == 'true'`, `environment: curseforge`, `contents: read`) baixa os
   jars e `_site/v` e roda `tools/curseforge.py`. Segredos: `CURSEFORGE_TOKEN` (upload) e
-  `CURSEFORGE_API_KEY` (Core); variável `CURSEFORGE_ENABLED=true`.
+  `CURSEFORGE_API_KEY` (Core) no environment `curseforge`; `CURSEFORGE_ENABLED=true` é
+  **variable de repositório** (fora do environment: o `if` do job avalia `vars` antes de o
+  environment existir; variable só no environment deixaria o job sempre pulado).
 - **Setup manual do dono:** criar conta e os 3 projetos no CurseForge (avatar/descrição/ícones
   dos existentes em `modrinth/`), preencher `[projects]`/slugs se mudarem, gerar o token de
-  upload e a Core API key, cadastrar environment `curseforge` com os dois segredos e a variable.
+  upload e a Core API key, cadastrar environment `curseforge` com os dois segredos e a variable
+  de repositório `CURSEFORGE_ENABLED=true`.
 
 ## Alternativas descartadas
 
@@ -108,10 +121,13 @@ publicação automática pelo workflow `Pack` como no Modrinth.
   Moon e TrueLightFX Lite; Jade 26.4.1 (em vez de 26.4.3); os demais mods/recursos têm o mesmo
   conteúdo do Modrinth.
 - **Não verificado em upload real:** nenhum token/projeto do CurseForge existe ainda; o
-  `classId` do modpack (4471) e os nomes de tipo/versão do catálogo foram lidos de
-  documentação/ferramentas públicas (não do catálogo autenticado); o primeiro `publish` real
-  valida isso e pode exigir ajuste (ex.: `gameVersions` do modpack). A moderação do CF pode
-  recusar o manifest gerado (plano B: exportar pelo App manualmente).
+  `classId` do modpack (4471), os nomes de tipo/versão do catálogo e o host
+  (`https://www.curseforge.com`: ferramentas públicas usam como universal; o suporte oficial
+  cita `minecraft.curseforge.com`; sonda sem token deu o mesmo JSON nos dois) foram lidos de
+  documentação/ferramentas/sondas, não do catálogo autenticado; o primeiro `publish` real
+  valida isso e pode exigir ajuste (ex.: `gameVersions` do modpack). A tag `26.4` do
+  LambDynamicLights e a moderação do manifest gerado também só se confirmam no primeiro envio
+  (plano B: exportar pelo App manualmente / omitir o mod se o CF recusar).
 - **Idempotência parcial:** duplicata só é vista se o arquivo anterior já estiver público; upload
   não é repetido automaticamente (um erro 5xx/timeout deixa a dúvida; conferir Files).
   `sha512`/`cf_sha1` pinados dão integridade do arquivo de referência, não comportamento.

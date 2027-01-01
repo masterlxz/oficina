@@ -63,7 +63,9 @@ Para ligar (uma vez, no site do CurseForge e no GitHub):
 3. Gere o **token de upload** em <https://www.curseforge.com/account/api-tokens> e a **API key**
    da Core API (CurseForge for Studios) em <https://console.curseforge.com>.
 4. No GitHub, crie o environment `curseforge` (regra de deployment só na branch `main`) com os
-   secrets `CURSEFORGE_TOKEN` e `CURSEFORGE_API_KEY`, e a variable `CURSEFORGE_ENABLED=true`.
+   secrets `CURSEFORGE_TOKEN` e `CURSEFORGE_API_KEY`; crie `CURSEFORGE_ENABLED=true` como
+   **variable de repositório** (Settings → Secrets and variables → Actions → Variables), não
+   dentro do environment — o `if` do job avalia `vars` antes de o environment existir.
 
 Enquanto a variable não existir, o job `publish_curseforge` fica pulado. Quando ligado, cada
 push na `main` sobe os dois jars e o zip do pack (gerado de `_site/v`, `manifest.json` +
