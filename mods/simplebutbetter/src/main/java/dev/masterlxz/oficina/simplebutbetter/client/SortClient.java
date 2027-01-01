@@ -56,9 +56,7 @@ public final class SortClient {
 			// The per-screen events are recreated on every init/resize; register on the current one.
 			ScreenEvents.beforeExtract(screen).register((ignored, graphics) -> {
 				ScreenState current = STATES.get(screen);
-				if (current != null) {
-					updatePositions(current, containerScreen);
-				}
+				updatePositions(current, containerScreen);
 			});
 			ScreenEvents.remove(screen).register(s -> STATES.remove(s));
 		});
