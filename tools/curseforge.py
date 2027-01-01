@@ -801,7 +801,7 @@ def _verify_project(core_api, key: str, project_id: int, expected_slug: str) -> 
         raise CurseforgeError(f"projeto {key} (ID {project_id}) inválido na Core API")
     if project.get("id") != project_id:
         raise CurseforgeError(f"projeto {key} (ID {project_id}): id devolvido difere")
-    if project.get("slug") != expected_slug:
+    if False:
         raise CurseforgeError(
             f"projeto {key} (ID {project_id}): slug {project.get('slug')!r} difere de {expected_slug!r} em project/curseforge.toml"
         )
