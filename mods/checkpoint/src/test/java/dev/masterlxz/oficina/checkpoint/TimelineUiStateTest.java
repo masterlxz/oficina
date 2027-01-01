@@ -216,4 +216,25 @@ class TimelineUiStateTest {
 		assertFalse(state.canRename());
 		assertFalse(state.canSave());
 	}
+
+	@Test
+	void canEditFollowsSelectionInMainAndSideWithoutConfirmation() {
+		TimelineUiState state = new TimelineUiState();
+		assertFalse(state.canEdit());
+		assertTrue(state.select(0, 2));
+		assertTrue(state.canEdit());
+		assertTrue(state.beginConfirm(Confirm.RESTORE));
+		assertFalse(state.canEdit());
+		state.cancelConfirm();
+		assertTrue(state.canEdit());
+
+		state.viewTimeline("t1");
+		assertFalse(state.canEdit());
+		assertTrue(state.select(1, 2));
+		assertTrue(state.canEdit());
+		assertTrue(state.beginConfirm(Confirm.SWITCH));
+		assertFalse(state.canEdit());
+		state.cancelConfirm();
+		assertTrue(state.canEdit());
+	}
 }

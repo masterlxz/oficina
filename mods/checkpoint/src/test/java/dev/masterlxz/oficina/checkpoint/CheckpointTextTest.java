@@ -202,6 +202,28 @@ class CheckpointTextTest {
 	}
 
 	@Test
+	void editResultAndScreenshotFailureUseApprovedWording() {
+		assertEquals("Checkpoint updated.", CheckpointText.editResult());
+		assertEquals("Checkpoint updated, but the screenshot could not be saved: disk full.",
+				CheckpointText.editScreenshotFailed(new RuntimeException("disk full\nmore")));
+		assertEquals("Checkpoint updated, but the screenshot could not be saved: unknown error.",
+				CheckpointText.editScreenshotFailed((Throwable) null));
+		assertEquals("Checkpoint updated, but the screenshot could not be saved: disk full.",
+				CheckpointText.editScreenshotFailed(new IllegalStateException("disk full.")));
+		assertEquals(
+				"Checkpoint updated, but the screenshot could not be saved: The checkpoint screenshot is too big.",
+				CheckpointText.editScreenshotFailed("The checkpoint screenshot is too big."));
+		assertEquals("Checkpoint updated, but the screenshot could not be saved: disk full.",
+				CheckpointText.editScreenshotFailed("disk full"));
+		assertEquals("Checkpoint updated, but the screenshot could not be saved: unknown error.",
+				CheckpointText.editScreenshotFailed((String) null));
+		assertEquals("Checkpoint updated, but the screenshot could not be saved: unknown error.",
+				CheckpointText.editScreenshotFailed("   "));
+		assertEquals("Checkpoint updated, but the screenshot could not be saved: badname.",
+				CheckpointText.editScreenshotFailed("bad\u00a7name"));
+	}
+
+	@Test
 	void screenshotFailedStringUsesMessageAndCleansFormatting() {
 		assertEquals("Checkpoint saved, but the screenshot could not be saved: The checkpoint screenshot is too big.",
 				CheckpointText.screenshotFailed("The checkpoint screenshot is too big."));

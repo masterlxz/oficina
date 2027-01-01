@@ -173,6 +173,18 @@ public final class CheckpointStore {
 	}
 
 	/**
+	 * Sets the displayed name of an existing checkpoint without rewriting history.
+	 */
+	public void editCheckpointName(String fullHash, String newName) {
+	}
+
+	/**
+	 * Replaces the screenshot of an existing checkpoint without changing history.
+	 */
+	public void editCheckpointScreenshot(String fullHash, byte[] png) {
+	}
+
+	/**
 	 * Result of reading the screenshots of a page: valid PNGs and per-file errors.
 	 */
 	public record ScreenshotBatch(Map<String, byte[]> screenshots, Map<String, Throwable> errors) {

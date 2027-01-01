@@ -270,6 +270,18 @@ public final class CheckpointText {
 		return "Timeline renamed to \"" + truncate(newName == null ? "" : newName, 50) + "\".";
 	}
 
+	public static String editResult() {
+		return "";
+	}
+
+	public static String editScreenshotFailed(Throwable error) {
+		return "";
+	}
+
+	public static String editScreenshotFailed(String message) {
+		return "";
+	}
+
 	public static String saveResult(String name, Optional<String> hash) {
 		if (hash == null || hash.isEmpty()) {
 			return "Nothing changed since the last checkpoint.";
