@@ -385,6 +385,36 @@ class PendingRestoreTest {
 	}
 
 	@Test
+	void writeFallsBackToNonAtomicReplaceWhenAtomicMoveIsUnsupported() throws Exception {
+		Path file = PendingRestore.path(root);
+		Files.createDirectories(file.getParent());
+		Files.writeString(file, "old");
+		List<Set<CopyOption>> attempts = new ArrayList<>();
+		PendingRestore.MoveOperation original = PendingRestore.writeMove;
+		PendingRestore.writeMove = (source, destination, options) -> {
+			attempts.add(Set.copyOf(List.of(options)));
+			if (List.of(options).contains(StandardCopyOption.ATOMIC_MOVE)) {
+				throw new AtomicMoveNotSupportedException(source.toString(), destination.toString(),
+						"atomic move unsupported");
+			}
+			Files.move(source, destination, options);
+		};
+		try {
+			PendingRestore.write(file, HASH);
+		} finally {
+			PendingRestore.writeMove = original;
+		}
+
+		assertEquals(2, attempts.size());
+		assertEquals(Set.of(StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING),
+				attempts.get(0));
+		assertEquals(Set.of(StandardCopyOption.REPLACE_EXISTING), attempts.get(1));
+		assertEquals("version=2\naction=restore\nhash=" + HASH + "\n", Files.readString(file));
+		assertEquals(Optional.of(PendingRestore.restore(HASH)), PendingRestore.read(file));
+		assertFalse(Files.exists(file.resolveSibling(file.getFileName() + ".tmp")));
+	}
+
+	@Test
 	void moveIntoPlaceFallsBackToNonAtomicReplaceWhenAtomicMoveIsUnsupported() throws Exception {
 		Path directory = Files.createDirectories(root.resolve("fallback"));
 		Path target = directory.resolve("pending-restore.txt");
