@@ -1,7 +1,7 @@
-"""Checagem de URL e handler de redirect da API do Modrinth (compartilhado).
+"""Checagem de URL, handler de redirect e retry da API do Modrinth (compartilhado).
 
-Usado por `mrpack.py` e `modrinth_publish.py` para que a regra de URL aceita e o
-handler de redirect não divirjam entre os dois scripts.
+Usado por `mrpack.py` e `modrinth_publish.py` para que a regra de URL aceita, o
+handler de redirect e os parâmetros de retry não divirjam entre os dois scripts.
 """
 
 from __future__ import annotations
@@ -11,6 +11,12 @@ import urllib.request
 
 API_HOST = "api.modrinth.com"
 API_BASE = f"https://{API_HOST}/v2"
+API_RETRY_ATTEMPTS = 3
+API_RETRY_DELAY_SECONDS = 1.0
+
+
+def is_retryable_status(status: int) -> bool:
+    return status == 429 or 500 <= status <= 599
 
 
 def is_api_url(url: str) -> bool:

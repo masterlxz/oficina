@@ -10,6 +10,7 @@ import os
 import re
 import secrets
 import sys
+import time
 import tomllib
 import urllib.error
 import urllib.request
@@ -17,7 +18,14 @@ import zipfile
 import zlib
 from pathlib import Path
 
-from modrinth_url import API_BASE, ApiRedirectHandler, is_api_url
+from modrinth_url import (
+    API_BASE,
+    API_RETRY_ATTEMPTS,
+    API_RETRY_DELAY_SECONDS,
+    ApiRedirectHandler,
+    is_api_url,
+    is_retryable_status,
+)
 
 MAX_API_BYTES = 4 * 1024 * 1024  # teto da resposta JSON da API; mesmo valor em mrpack.py
 USER_AGENT = "masterlxz-oficina-modrinth-publish/1.0"
@@ -35,6 +43,10 @@ class _HttpStatusError(PublishError):
         self.status = status
         self.detail = detail
         super().__init__(f"Modrinth respondeu {status} em {method} {path}: {detail}")
+
+
+class _TransientNetworkError(PublishError):
+    pass
 
 
 _API_OPENER = urllib.request.build_opener(ApiRedirectHandler(PublishError))
@@ -107,18 +119,34 @@ class ModrinthApi:
                 return exc.code, exc.read(MAX_API_BYTES)
             except (OSError, ValueError, http.client.HTTPException):
                 return exc.code, b""
-        except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
+        except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
+            raise _TransientNetworkError(f"falha de rede falando com o Modrinth: {exc}") from exc
+        except ValueError as exc:
             raise PublishError(f"falha de rede falando com o Modrinth: {exc}") from exc
 
     def _request(self, method: str, path: str, body: bytes | None = None, extra_headers: dict | None = None):
         headers = {"Authorization": self.token, "User-Agent": USER_AGENT}
         if extra_headers:
             headers.update(extra_headers)
-        status, payload = self._transport(method, self.base_url + path, headers, body)
-        if status < 200 or status >= 300:
-            detail = payload.decode("utf-8", errors="replace")[:300]
-            raise _HttpStatusError(method, path, status, detail)
-        return payload
+        url = self.base_url + path
+        for attempt in range(API_RETRY_ATTEMPTS):
+            # POST não é idempotente (upload de versão); só GET repete.
+            can_retry = method == "GET" and attempt + 1 < API_RETRY_ATTEMPTS
+            try:
+                status, payload = self._transport(method, url, headers, body)
+            except _TransientNetworkError:
+                if not can_retry:
+                    raise
+                time.sleep(API_RETRY_DELAY_SECONDS * (2 ** attempt))
+                continue
+            if status < 200 or status >= 300:
+                if can_retry and is_retryable_status(status):
+                    time.sleep(API_RETRY_DELAY_SECONDS * (2 ** attempt))
+                    continue
+                detail = payload.decode("utf-8", errors="replace")[:300]
+                raise _HttpStatusError(method, path, status, detail)
+            return payload
+        raise AssertionError("unreachable")
 
     def get_project(self, slug: str) -> dict:
         try:
