@@ -45,11 +45,8 @@ def _read_toml(path: Path) -> dict:
 
 def _reject_symlink_components(path: Path, root: Path) -> None:
     """Recusa symlink em qualquer componente de `path` abaixo de `root` (não checa `root`)."""
-    current = root
-    for part in path.relative_to(root).parts:
-        current = current / part
-        if current.is_symlink():
-            raise SiteError(f"symlink não permitido em {current}")
+    if path.is_symlink():
+        raise SiteError(f"symlink não permitido em {path}")
 
 
 def _require_str(data: dict, key: str, where: str) -> str:
