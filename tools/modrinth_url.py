@@ -13,6 +13,12 @@ API_HOST = "api.modrinth.com"
 API_BASE = f"https://{API_HOST}/v2"
 API_RETRY_ATTEMPTS = 3
 API_RETRY_DELAY_SECONDS = 1.0
+API_RETRY_AFTER_MAX_SECONDS = 10.0
+
+
+def retry_delay_seconds(attempt: int, headers=None, *, now=None) -> float:
+    """Espera antes da próxima tentativa (esqueleto: ignora Retry-After)."""
+    return API_RETRY_DELAY_SECONDS * (2 ** attempt)
 
 
 def is_retryable_status(status: int) -> bool:

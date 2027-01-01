@@ -27,10 +27,10 @@ from pathlib import Path
 from modrinth_url import (
     API_BASE,
     API_RETRY_ATTEMPTS,
-    API_RETRY_DELAY_SECONDS,
     ApiRedirectHandler,
     is_api_url,
     is_retryable_status,
+    retry_delay_seconds,
 )
 
 KIND_DIRS = ("mods", "resourcepacks", "shaderpacks")
@@ -178,6 +178,7 @@ def _fetch_version(version_id: str) -> dict:
         except MrpackError:
             raise
         except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
+            headers = exc.headers if isinstance(exc, urllib.error.HTTPError) else None
             if isinstance(exc, urllib.error.HTTPError):
                 try:
                     exc.close()
@@ -185,7 +186,7 @@ def _fetch_version(version_id: str) -> dict:
                     pass
             if attempt + 1 >= API_RETRY_ATTEMPTS or not _is_retryable_fetch_error(exc):
                 raise MrpackError(f"não consegui consultar a versão {version_id} no Modrinth: {exc}") from exc
-            time.sleep(API_RETRY_DELAY_SECONDS * (2 ** attempt))
+            time.sleep(retry_delay_seconds(attempt, headers))
     raise AssertionError("unreachable")
 
 
