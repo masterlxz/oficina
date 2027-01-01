@@ -53,7 +53,6 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 
 	@Override
 	public void onInitializeClient() {
-		SortClient.register();
 		ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
 			if (!(screen instanceof MerchantScreen merchantScreen)) {
 				return;
