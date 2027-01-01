@@ -78,6 +78,8 @@ public final class CheckpointStore {
 			"\temail = " + IDENTITY_EMAIL,
 			"[commit]",
 			"\tgpgsign = false",
+			"[maintenance]",
+			"\tauto = false",
 			"");
 	private static final Logger LOGGER = LoggerFactory.getLogger(CheckpointStore.class);
 	private static final ConcurrentHashMap<Path, ReentrantLock> WORLD_LOCKS = new ConcurrentHashMap<>();
@@ -428,7 +430,20 @@ public final class CheckpointStore {
 		}
 
 		run("commit", "--no-verify", "-m", cleanName);
-		return Optional.of(run("rev-parse", "HEAD").stdout().strip());
+		String hash = run("rev-parse", "HEAD").stdout().strip();
+		maybeRunAutoGc();
+		return Optional.of(hash);
+	}
+
+	private void maybeRunAutoGc() {
+		try {
+			GitResult result = runAllowFailure("gc", "--auto", "--quiet", "--no-detach");
+			if (result.exitCode() != 0) {
+				LOGGER.warn("Could not run git gc (exit {}): {}", result.exitCode(), result.stderr().strip());
+			}
+		} catch (RuntimeException e) {
+			LOGGER.warn("Could not run git gc", e);
+		}
 	}
 
 	/**
@@ -739,6 +754,7 @@ public final class CheckpointStore {
 				run("update-ref", MAIN_REF, parent);
 			}
 			cleanupOrphanScreenshots(dotGit);
+			maybeRunAutoGc();
 			return index + 1;
 		} finally {
 			lock.unlock();
