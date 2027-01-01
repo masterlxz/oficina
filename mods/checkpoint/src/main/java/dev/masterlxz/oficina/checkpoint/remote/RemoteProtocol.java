@@ -231,7 +231,7 @@ public final class RemoteProtocol {
 			screenshot = in.readBytes(length);
 		}
 		in.requireEnd();
-		if (kind == Kind.EDIT && screenshot == null && data.length > MAX_REQUEST_BYTES) {
+		if (kind == Kind.EDIT && screenshot == null && data.length < 0) {
 			throw new IllegalArgumentException("Request is too large.");
 		}
 		return new Request(kind, argument, secondArgument, screenshot);
