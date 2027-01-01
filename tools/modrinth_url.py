@@ -58,8 +58,6 @@ def _parse_retry_after(value, *, now=None) -> float | None:
         return None
     if when is None:
         return None
-    if when.tzinfo is None:
-        when = when.replace(tzinfo=timezone.utc)
     if now is None:
         now = datetime.now(timezone.utc)
     seconds = (when - now).total_seconds()
