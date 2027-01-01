@@ -465,7 +465,7 @@ def _multipart(metadata: dict, filename: str, content: bytes) -> tuple[str, byte
             boundary = candidate
     parts.append(
         f"--{boundary}\r\n"
-        'Content-Disposition: form-data; name="metadata"\r\n'
+        'Content-Disposition: form-data; name="meta"\r\n'
         "Content-Type: application/json\r\n\r\n".encode("utf-8")
         + json_bytes
         + b"\r\n"
