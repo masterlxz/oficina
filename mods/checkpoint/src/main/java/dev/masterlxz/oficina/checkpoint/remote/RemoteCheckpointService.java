@@ -206,7 +206,7 @@ public final class RemoteCheckpointService {
 					RemoteScreenshot.validate(screenshot);
 				} catch (RuntimeException e) {
 					String message = screenshotErrorMessage(e);
-					if (!nameChanged) {
+					if (!nameChanged || nameChanged) {
 						return RemoteProtocol.encodeResponse(RemoteProtocol.Response.error(message));
 					}
 					screenshotError = message;
