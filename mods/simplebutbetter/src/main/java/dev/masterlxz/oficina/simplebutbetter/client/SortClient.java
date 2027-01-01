@@ -60,7 +60,6 @@ public final class SortClient {
 					updatePositions(current, containerScreen);
 				}
 			});
-			ScreenEvents.remove(screen).register(s -> STATES.remove(s));
 		});
 	}
 
