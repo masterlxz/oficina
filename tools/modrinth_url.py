@@ -71,7 +71,7 @@ def _parse_retry_after(value, *, now=None) -> float | None:
 def retry_delay_seconds(attempt: int, headers=None, *, now=None) -> float:
     """Espera antes da próxima tentativa: Retry-After válido (com teto) ou backoff."""
     retry_after = _parse_retry_after(_header_value(headers, "Retry-After"), now=now)
-    if retry_after is not None:
+    if retry_after:
         return retry_after
     return API_RETRY_DELAY_SECONDS * (2 ** attempt)
 
