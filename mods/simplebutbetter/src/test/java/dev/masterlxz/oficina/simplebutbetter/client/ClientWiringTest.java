@@ -14,7 +14,6 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.MerchantScreen;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.MerchantMenu;
@@ -36,7 +35,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -104,10 +105,10 @@ class ClientWiringTest {
 		press(mode);
 		f.beforeExtract.listeners.get(0).beforeExtract(f.screen, mock(GuiGraphicsExtractor.class));
 		assertEquals("\u2264", mode.getMessage().getString());
-		FakeEvent<ScreenEvents.BeforeExtract> oldBeforeExtract = f.beforeExtract;
-		FakeEvent<ScreenEvents.AfterForeground> oldAfterForeground = f.afterForeground;
-		FakeEvent<ScreenEvents.AfterTick> oldAfterTick = f.afterTick;
-		FakeEvent<ScreenEvents.Remove> oldRemove = f.remove;
+		RecordedEvent<ScreenEvents.BeforeExtract> oldBeforeExtract = f.beforeExtract;
+		RecordedEvent<ScreenEvents.AfterForeground> oldAfterForeground = f.afterForeground;
+		RecordedEvent<ScreenEvents.AfterTick> oldAfterTick = f.afterTick;
+		RecordedEvent<ScreenEvents.Remove> oldRemove = f.remove;
 
 		f.reinitialize(500, 400);
 		afterInit(f.screen, 500, 400);
@@ -285,8 +286,8 @@ class ClientWiringTest {
 		afterInit(f.screen, 320, 240);
 		Button rows = button(f.widgets, 0);
 		Button columns = button(f.widgets, 1);
-		FakeEvent<ScreenEvents.BeforeExtract> oldBeforeExtract = f.beforeExtract;
-		FakeEvent<ScreenEvents.Remove> oldRemove = f.remove;
+		RecordedEvent<ScreenEvents.BeforeExtract> oldBeforeExtract = f.beforeExtract;
+		RecordedEvent<ScreenEvents.Remove> oldRemove = f.remove;
 
 		f.reinitialize(125, 9, 176, 426);
 		afterInit(f.screen, 426, 240);
@@ -320,10 +321,10 @@ class ClientWiringTest {
 		final ScreenExtensions extensions;
 		final MerchantOffers offers;
 		List<AbstractWidget> widgets = new ArrayList<>();
-		FakeEvent<ScreenEvents.BeforeExtract> beforeExtract = new FakeEvent<>();
-		FakeEvent<ScreenEvents.AfterForeground> afterForeground = new FakeEvent<>();
-		FakeEvent<ScreenEvents.AfterTick> afterTick = new FakeEvent<>();
-		FakeEvent<ScreenEvents.Remove> remove = new FakeEvent<>();
+		RecordedEvent<ScreenEvents.BeforeExtract> beforeExtract = new RecordedEvent<>();
+		RecordedEvent<ScreenEvents.AfterForeground> afterForeground = new RecordedEvent<>();
+		RecordedEvent<ScreenEvents.AfterTick> afterTick = new RecordedEvent<>();
+		RecordedEvent<ScreenEvents.Remove> remove = new RecordedEvent<>();
 
 		MerchantFixture(
 				int traderLevel, int traderXp, MerchantOffers offers,
@@ -347,18 +348,18 @@ class ClientWiringTest {
 
 		void wire() {
 			when(extensions.fabric_getButtons()).thenReturn(widgets);
-			when(extensions.fabric_getBeforeExtractEvent()).thenReturn(beforeExtract);
-			when(extensions.fabric_getAfterForegroundEvent()).thenReturn(afterForeground);
-			when(extensions.fabric_getAfterTickEvent()).thenReturn(afterTick);
-			when(extensions.fabric_getRemoveEvent()).thenReturn(remove);
+			when(extensions.fabric_getBeforeExtractEvent()).thenReturn(beforeExtract.event);
+			when(extensions.fabric_getAfterForegroundEvent()).thenReturn(afterForeground.event);
+			when(extensions.fabric_getAfterTickEvent()).thenReturn(afterTick.event);
+			when(extensions.fabric_getRemoveEvent()).thenReturn(remove.event);
 		}
 
 		void reinitialize(int width, int height) throws Exception {
 			widgets = new ArrayList<>();
-			beforeExtract = new FakeEvent<>();
-			afterForeground = new FakeEvent<>();
-			afterTick = new FakeEvent<>();
-			remove = new FakeEvent<>();
+			beforeExtract = new RecordedEvent<>();
+			afterForeground = new RecordedEvent<>();
+			afterTick = new RecordedEvent<>();
+			remove = new RecordedEvent<>();
 			setField(screen, "width", width);
 			setField(screen, "height", height);
 			wire();
@@ -370,8 +371,8 @@ class ClientWiringTest {
 		final ContainerScreenAccessor accessor;
 		final ScreenExtensions extensions;
 		List<AbstractWidget> widgets = new ArrayList<>();
-		FakeEvent<ScreenEvents.BeforeExtract> beforeExtract = new FakeEvent<>();
-		FakeEvent<ScreenEvents.Remove> remove = new FakeEvent<>();
+		RecordedEvent<ScreenEvents.BeforeExtract> beforeExtract = new RecordedEvent<>();
+		RecordedEvent<ScreenEvents.Remove> remove = new RecordedEvent<>();
 
 		ContainerFixture(AbstractContainerMenu menu, int left, int top, int imageWidth, int screenWidth)
 				throws Exception {
@@ -393,41 +394,31 @@ class ClientWiringTest {
 
 		void wire() {
 			when(extensions.fabric_getButtons()).thenReturn(widgets);
-			when(extensions.fabric_getBeforeExtractEvent()).thenReturn(beforeExtract);
-			when(extensions.fabric_getRemoveEvent()).thenReturn(remove);
+			when(extensions.fabric_getBeforeExtractEvent()).thenReturn(beforeExtract.event);
+			when(extensions.fabric_getRemoveEvent()).thenReturn(remove.event);
 		}
 
 		void reinitialize(int left, int top, int imageWidth, int screenWidth) throws Exception {
 			widgets = new ArrayList<>();
-			beforeExtract = new FakeEvent<>();
-			remove = new FakeEvent<>();
+			beforeExtract = new RecordedEvent<>();
+			remove = new RecordedEvent<>();
 			setAccessor(left, top, imageWidth);
 			setField(screen, "width", screenWidth);
 			wire();
 		}
 	}
 
-	private static final class FakeEvent<T> implements Event<T> {
+	private static final class RecordedEvent<T> {
+		final Event<T> event;
 		final List<T> listeners = new ArrayList<>();
 
-		@Override
-		public T invoker() {
-			throw new UnsupportedOperationException("invoker is not used by wiring tests");
-		}
-
-		@Override
-		public void register(T listener) {
-			listeners.add(listener);
-		}
-
-		@Override
-		public void register(Identifier phase, T listener) {
-			throw new UnsupportedOperationException("phases are not used by the client wiring");
-		}
-
-		@Override
-		public void addPhaseOrdering(Identifier firstPhase, Identifier secondPhase) {
-			throw new UnsupportedOperationException("phases are not used by the client wiring");
+		@SuppressWarnings("unchecked")
+		RecordedEvent() {
+			event = (Event<T>) mock(Event.class);
+			doAnswer(invocation -> {
+				listeners.add((T) invocation.getArgument(0));
+				return null;
+			}).when(event).register(any());
 		}
 	}
 
