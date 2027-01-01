@@ -78,7 +78,10 @@ datapacks — e ainda assim poderia dar falso “impossível”.
 - Entrypoints (`onInitializeClient`), eventos Fabric (`afterTick`/`remove`) e resize continuam
   fora dos testes unitários (cobertos por leitura — Fabric API conferida — e P-13 no Prism); o
   resto é coberto por JUnit/Mockito (84 testes) e pela rodada de mutações da Sessão 10 (35
-  derrubadas, `mut/10-m01`..`mut/10-m35`; ver `SESSIONS.md`).
+  derrubadas, `mut/10-m01`..`mut/10-m35`; ver `SESSIONS.md`). **Atualização (Sessão 51, PR #639):**
+  `ClientWiringTest` cobre `onInitializeClient`, `ScreenEvents.AFTER_INIT` e os handlers
+  `beforeExtract`/`afterForeground`/`afterTick`/`remove` e o resize despachando os listeners
+  diretamente com eventos por tela mockados; `ScreenMixin` real e Prism continuam não verificados.
 
 ## Não verificado
 

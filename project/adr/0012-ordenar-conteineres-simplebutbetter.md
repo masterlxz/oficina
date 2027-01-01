@@ -71,10 +71,14 @@ versões que casam (sem ganho de ligar/desligar por perfil).
   (mocks: escopo dos 4 menus, inventário do jogador intocado, `stillValid`, `broadcastChanges`),
   payload (round-trip do booleano), botões (glifo, 20×20, clique envia só o modo certo, fallback de
   posição) e os campos do `@Accessor`/`mixins.json`.
-- **Não cobertos por teste unitário:** `SimpleButBetterMod.onInitialize`, `SortClient.register()`,
-  registro de `ContainerScreenAccessor` em runtime (aplicação do mixin), `updatePositions` e
-  `ScreenEvents` reais, `broadcastChanges()` para outros viewers de um contêiner compartilhado e o
-  comportamento em servidor sem o mod. Ficam para conferência no Prism (P-16/P-12/P-13).
+- **Não cobertos por teste unitário:** `SimpleButBetterMod.onInitialize` (coberto na Sessão 44,
+  PR #572), `SortClient.register()`/eventos por tela (cobertos na Sessão 51, PR #639, com
+  `ScreenExtensions`/eventos mockados; `SortClient` passou a registrar `beforeExtract`/`remove`
+  em todo `AFTER_INIT`, corrigindo o resize), registro de `ContainerScreenAccessor` em runtime
+  (aplicação do mixin), `updatePositions` (coberto na Sessão 44) e `ScreenEvents` reais
+  (despacho pelo `ScreenMixin`/Minecraft), `broadcastChanges()` para outros viewers de um
+  contêiner compartilhado e o comportamento em servidor sem o mod. Ficam para conferência no
+  Prism (P-16/P-12/P-13).
 - **Posição/visual:** botões acima/direita/topo conforme a tela; em tela muito baixa (`top < 0`) o
   fallback à direita ainda usa `y = top` (pode ficar fora da tela) e em tela muito estreita o
   fallback `y = 0` pode encostar 2 px na primeira fileira de slots; decisão visual (botões fora da

@@ -93,6 +93,10 @@ Nenhum é “um botão, só isso, villager + wandering trader, some quando trava
   Mockito): regras puras, `RerollServer` (trava, cooldown, slots, caminhos de villager e wandering
   trader), `updateButton`, payload e existência dos membros de mixin no jar; os entrypoints
   (`onInitialize`/`onInitializeClient`) e o comportamento real do Minecraft ficam fora dos mocks.
+  **Atualização (Sessão 51, PR #639):** `SimpleButBetterMod.onInitialize` foi coberto em
+  `SimpleButBetterModTest` (Sessão 44) e `SimpleButBetterClient.onInitializeClient`, os eventos
+  por tela e o resize foram cobertos em `ClientWiringTest` (despacho direto dos listeners; sem
+  `ScreenMixin`/Minecraft real).
 - O jar é manual como o `checkpoint`; publicar no pack/Modrinth fica para uma decisão futura.
 
 ## Não verificado
@@ -100,8 +104,9 @@ Nenhum é “um botão, só isso, villager + wandering trader, some quando trava
 - Execução real no Prism/Minecraft 26.4.1: carregamento dos mixins, aparecimento/sumida do
   botão, reroll de villager e wandering trader, devolução de itens das slots, atualização da
   tela e comportamento em servidor dedicado. Os testes unitários não exercitam a fiação dos
-  entrypoints (`SimpleButBetterMod.onInitialize`, `SimpleButBetterClient.onInitializeClient`) nem
-  o texto das anotações `@Accessor`/`@Invoker`.
+  entrypoints no jogo (`SimpleButBetterMod.onInitialize`/`SimpleButBetterClient.onInitializeClient`
+  têm teste unitário desde as Sessões 44 e 51, mas o `ScreenMixin` real/despacho Fabric e o
+  `ScreenExtensions` impl ficam fora) nem o texto das anotações `@Accessor`/`@Invoker`.
 - Compatibilidade com outros mods que mexem em `MerchantScreen`/`Villager` (ex.: Trade Cycling,
   VillagerCycle) — não testada.
 - Glifo `⇄` no fonte padrão do Minecraft (se não renderizar, trocar o texto/ícone numa fatia
