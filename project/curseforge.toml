@@ -1,0 +1,142 @@
+# Mapeamento do pack Vanilla But Better para o CurseForge (P-22, ADR 0014).
+# IDs numéricos dos projetos criados manualmente uma vez no CurseForge.
+# 0 = ainda não preenchido; o publish falha com mensagem clara enquanto for 0.
+[projects]
+modpack = 0
+checkpoint = 0
+simplebutbetter = 0
+
+[project_slugs]
+modpack = "vanilla-but-better"
+checkpoint = "oficina-checkpoint"
+simplebutbetter = "simplebutbetter"
+
+[upload]
+changelog = "Atualização automática do Vanilla But Better (oficina)."
+
+# Cada .pw.toml do perfil aponta para um projectID/fileID do CurseForge.
+# sha512 = hash do arquivo no .pw.toml (detecta mapping defasado quando o pack muda).
+# cf_sha1 = sha1 do arquivo escolhido no CurseForge (conferido pela Core API no publish).
+# Jade: o CurseForge só tem 26.4.1 (o .pw.toml tem 26.4.3), por isso cf_sha1 difere do arquivo do Modrinth.
+
+[packages."mods/appleskin"]
+project = 248787
+file = 10397099
+sha512 = "385a0142faf58f37a8c821ce3166a524ec21e6b86fc59cda02a142cab9b7f54206dddc59082f9524329727d56f5374f7b2c96eedd14099e642b525a53cec8212"
+cf_sha1 = "0f3e7702a2300d5e1a62b1d7af318fe6f3c32a06"
+
+[packages."mods/badoptimizations"]
+project = 949555
+file = 10148541
+sha512 = "717e0f5c2ff2cad37a796c08e3907e47ffb0ee936570bab5999a8b24e12c44323d00281c6070c0f363ebcdebd71627549fe80cf148e803669c78626409a30dc0"
+cf_sha1 = "074b20e416206e11713fd98ede0e770bf3530146"
+
+[packages."mods/creativecore"]
+project = 257814
+file = 10406002
+sha512 = "ec3b087144fba73345506c41c746073be1e27f585f30a0150a72b8fc19776a78eab91475457118a78cdc63f23fbb825a5ae0719943d2468f4326fe6a763c8ac2"
+cf_sha1 = "2a73c4d534b6d21db1b67a4cf5e591828acfb237"
+
+[packages."mods/fabric-api"]
+project = 306612
+file = 10526160
+sha512 = "376b56e67cd1fba6d07580b5fe905e7a8ae9b624aa19ea5014cee05e077c72153f50a03b6c23dc8f3f28069c86418260149201a787eb21a7aed4c07852d0f5f4"
+cf_sha1 = "d78a69488620b6a8b3cd890c750adc2ebd03b312"
+
+[packages."mods/ferrite-core"]
+project = 459857
+file = 7806040
+sha512 = "d81fa97e11784c19d42f89c2f433831d007603dd7193cee45fa177e4a6a9c52b384b198586e04a0f7f63cd996fed713322578bde9a8db57e1188854ae5cbe584"
+cf_sha1 = "eac76ff0f3753422c61b2c44487d0d195d88d4bc"
+
+[packages."mods/immediatelyfast"]
+project = 686911
+file = 10578766
+sha512 = "8de058548547338b3a6f5ca79c2c7bb342df4397d370ec54208c9a43847200ba41bef22cba91cc1fbfc0f26b66ca201c3822442da1c6535a8bb13b5f8c978b6c"
+cf_sha1 = "662ecca6a95afd7de683572729116885022c63e9"
+
+[packages."mods/iris"]
+project = 455508
+file = 10391964
+sha512 = "3b5e22f800751527dc4aec523b63cee8f227de561f191b639a82fc82439a53e3a6bfc3be9388c811511076c61744489e3c9d273c5c954f4ee3c70c81d5c0e0a2"
+cf_sha1 = "add77f9aecc9426eb8ed566d90115a2b88c672fa"
+
+[packages."mods/itemphysic-lite"]
+project = 270441
+file = 10194852
+sha512 = "f3a837a2afeb35909f0645cfed94e66cc2fbf8b5f82059e588ff2c5698bb3e09fcf561b7f045a9df9cd48b35490034758024e5bd78b0a8267ab07dffff2f6912"
+cf_sha1 = "e1c55a6d4285fd4945e5f6265f006fe0e8f908f2"
+
+[packages."mods/jade"]
+project = 324717
+file = 10139971
+sha512 = "19d926399b032eaf48128f0ab16361465d4c7b8374dabd1a3beeaed115c684b9b5580f0f31cc7777a96039ebafdc8d1c183c9560223317b60a3fc439b4b44d5e"
+cf_sha1 = "e75442ab5f17e204bdfde2ccf8ba74ca6ca27553"
+note = "CurseForge só tem Jade 26.4.1; o pack do Modrinth usa 26.4.3"
+
+[packages."mods/lambdynamiclights"]
+project = 393442
+file = 10288463
+sha512 = "9f52e496d89869ef23d307f9a7074bab547868bede750edf926572ece71fd6877c7cc700856c9336079098a0f75c0ecdca0c01d20175ff546d473bc5f830d89c"
+cf_sha1 = "92a00d7d4c283525d4c872313c30081ade8a5f95"
+
+[packages."mods/lithium"]
+project = 360438
+file = 10387707
+sha512 = "fa48f8b2626f7186eb8764dd29e946f489e0b158696e69e1626a204b0036d1d95964f50f774ab18097ed4b71ffeafd6b9d1b1fb8ca10eaa1eec10d1ca2b2599a"
+cf_sha1 = "990e22075068ae96cbf3c2f4400fd8e1fc893f64"
+
+[packages."mods/modmenu"]
+project = 308702
+file = 10434483
+sha512 = "98e752119c77a9bc2ff455edfff0c011ca7de94f3fc3121fb9cd397addb920d5d5196b64cd2d37f9ee87df4fa59a515b80ae58b7aa1a97e63554ce49b36e9db3"
+cf_sha1 = "631068e0ecc6f3f5a012dbb0f05ffcbf47bc7dd6"
+
+[packages."mods/mouse-tweaks"]
+project = 60089
+file = 10160522
+sha512 = "477d3fe9589d2fee884d52fb074ec4371792f96fbf0441a044afe1dbfe1379f8504f48bcd85bc5add62042819b5a7fe63c8a7b86ab786abdadbdee6b13dac3d9"
+cf_sha1 = "aea277ce9295e7ad93cc6430625113fd2eac0039"
+
+[packages."mods/placeholder-api"]
+project = 1037459
+file = 10435888
+sha512 = "092b762b504baa51fa16a570571614574a496f689a6b7843b8081a41f558218d33b2ac9b0b46a8d281caa7040643b1d1899c796e6cb058055c50db00cfb83400"
+cf_sha1 = "3abf549cfd0886e80ba4956faa4e04fa1ff09b28"
+
+[packages."mods/sodium"]
+project = 394468
+file = 10150741
+sha512 = "e4dea8840af5397584f0b665b6acc551ce0170e41f47428b11f18755269203c7ab3133d89e171ea28af14dfdad279e328252246e7d1d137315e258df6cb3f391"
+cf_sha1 = "db5d21e783f2cf8d8beaaca2e4e41acf39368463"
+
+[packages."resourcepacks/default-dark-mode"]
+project = 349116
+file = 10255369
+sha512 = "ad62e088d1cd0c628ed3db8929d80fdcea82fd7a2758eec4233b312a30e7cfef162474b3e9b270dcc7630a4b5bbdc20c1f27f29a94194d2e6fa318eb877471f9"
+cf_sha1 = "d4790caccf80225a86663226137802b6340327ba"
+
+[packages."resourcepacks/faithful-64x"]
+project = 419139
+file = 10144182
+sha512 = "471e4e65c1e8b3ccd43a0b267921e7b78e38932852b13c73506828cfe2ca6946a0f00ba6b67b7bb6b81d74428c416d96c9cc6c1d7998d0f3650f1fb4fc2cb3f2"
+cf_sha1 = "4bd25ccc45b60b6f90080037cfe6fbb00b8d4849"
+
+[packages."resourcepacks/low-fire"]
+project = 1406432
+file = 8263269
+sha512 = "acd2d2123023178340fcf97f3f2621570207da178ddf21f54a3be89e97c365941bdacbc8af8d95a6df730c4c0b8f51cc5bd752aeffe8dd4e56d49b436e22b4b7"
+cf_sha1 = "0f8e2e5f6eb9f1e2fe35da7a7a0a355760998021"
+
+[packages."resourcepacks/low-shield"]
+project = 1052630
+file = 8251775
+sha512 = "3805ba2de77ef24ec9b3837f0374dcd5003db6e2057bbca2719f1649a642547757933df65f3d1e892246a3a9392291957a4f47c37a3e35c5e0d4d322d2191e19"
+cf_sha1 = "4b843b57dd0883fae0cdfece453ad359e1088d68"
+
+# Recursos que existem só no Modrinth (fora do pack do CurseForge; ADR 0014).
+[omit]
+"resourcepacks/fancy-glint-plus" = "não existe no CurseForge; só Modrinth"
+"resourcepacks/fancy-items-plus" = "não existe no CurseForge; só Modrinth"
+"resourcepacks/isometric-cubic-sun-moon" = "não existe no CurseForge; só Modrinth"
+"shaderpacks/truelight-fx-lite" = "o CurseForge tem o TrueLight FX full v5.3, não o Lite v5.7; fica de fora"
