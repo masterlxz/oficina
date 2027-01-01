@@ -136,9 +136,10 @@ class RemoteCheckpointServiceTest {
 		assertEquals(RemoteProtocol.Kind.CAPABILITY, op.kind());
 		assertTrue(op.allowed());
 		assertEquals(RemoteCheckpointService.FEATURES, op.features());
-		assertEquals(3, RemoteCheckpointService.FEATURES);
+		assertEquals(7, RemoteCheckpointService.FEATURES);
 		assertEquals(1, RemoteProtocol.FEATURE_THUMBNAILS);
 		assertEquals(2, RemoteProtocol.FEATURE_SCREENSHOT);
+		assertEquals(4, RemoteProtocol.FEATURE_EDIT);
 
 		RemoteProtocol.Response nonOp = RemoteProtocol.decodeResponse(
 				RemoteCheckpointService.handleRequest(
@@ -984,6 +985,170 @@ class RemoteCheckpointServiceTest {
 		assertEquals(1, response.thumbnails().size());
 		assertEquals(goodHash, response.thumbnails().get(0).hash());
 		assertArrayEquals(good, response.thumbnails().get(0).png());
+	}
+
+	@Test
+	void opEditChangesNameAndPhotoOnMainWithoutRewritingHistory() throws Exception {
+		write(worldDir.resolve("level.dat"), "a");
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+		byte[] first = png(RemoteScreenshot.WIDTH, RemoteScreenshot.HEIGHT, "first");
+		byte[] second = png(RemoteScreenshot.WIDTH, RemoteScreenshot.HEIGHT, "second");
+		store.saveScreenshot(hash, first);
+
+		RemoteProtocol.Response renamed = requestEdit(hash, "  Portal  ", null);
+
+		assertTrue(renamed.ok());
+		assertEquals(RemoteProtocol.Kind.EDIT, renamed.kind());
+		assertNull(renamed.screenshotError());
+		CheckpointStore reread = new CheckpointStore(worldDir);
+		assertEquals(List.of("Portal"), reread.listCheckpoints().stream().map(Checkpoint::message).toList());
+		assertEquals(hash, reread.listCheckpoints().get(0).hash());
+		assertEquals(hash, read(worldDir.resolve(".git/refs/heads/main")).strip());
+		assertArrayEquals(first, reread.readScreenshot(hash).orElseThrow());
+
+		RemoteProtocol.Response photo = requestEdit(hash, "Portal", second);
+
+		assertTrue(photo.ok());
+		assertEquals(RemoteProtocol.Kind.EDIT, photo.kind());
+		assertNull(photo.screenshotError());
+		CheckpointStore afterPhoto = new CheckpointStore(worldDir);
+		assertEquals(List.of("Portal"), afterPhoto.listCheckpoints().stream().map(Checkpoint::message).toList());
+		assertArrayEquals(second, afterPhoto.readScreenshot(hash).orElseThrow());
+	}
+
+	@Test
+	void opEditWorksForSideOnlyCheckpoint() throws Exception {
+		createSideTimeline(worldDir);
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String laterHash = store.listCheckpoints("Timeline 1").get(0).hash();
+		byte[] shot = png(RemoteScreenshot.WIDTH, RemoteScreenshot.HEIGHT, "side");
+
+		RemoteProtocol.Response response = requestEdit(laterHash, "Futuro", shot);
+
+		assertTrue(response.ok());
+		assertEquals(RemoteProtocol.Kind.EDIT, response.kind());
+		assertNull(response.screenshotError());
+		CheckpointStore reread = new CheckpointStore(worldDir);
+		assertEquals(List.of("Base"), reread.listCheckpoints().stream().map(Checkpoint::message).toList());
+		assertEquals(List.of("Futuro", "Base"),
+				reread.listCheckpoints("Timeline 1").stream().map(Checkpoint::message).toList());
+		assertArrayEquals(shot, reread.readScreenshot(laterHash).orElseThrow());
+	}
+
+	@Test
+	void opEditWithNoChangeDoesNothingAndCreatesNoMetadata() throws Exception {
+		write(worldDir.resolve("level.dat"), "a");
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+
+		RemoteProtocol.Response response = requestEdit(hash, "  Base  ", null);
+
+		assertTrue(response.ok());
+		assertEquals(RemoteProtocol.Kind.EDIT, response.kind());
+		assertNull(response.screenshotError());
+		assertFalse(Files.exists(worldDir.resolve(".git").resolve("checkpoint-meta").resolve("names")));
+		assertEquals(List.of("Base"),
+				new CheckpointStore(worldDir).listCheckpoints().stream().map(Checkpoint::message).toList());
+	}
+
+	@Test
+	void opEditRejectsInvalidNameUnknownHashAndNonOpWithoutChanges() throws Exception {
+		write(worldDir.resolve("level.dat"), "a");
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+		List<String> invalidNames = List.of("", "   ", "line\nbreak", "bad \u00a7 name", "A".repeat(201));
+		for (String bad : invalidNames) {
+			String expected;
+			try {
+				CheckpointStore.validateName(bad);
+				throw new AssertionError("expected invalid name: " + bad);
+			} catch (IllegalArgumentException e) {
+				expected = CheckpointText.cleanDisplay(e.getMessage().replace("\u00a7", "section sign"));
+			}
+			RemoteProtocol.Response response = requestEdit(hash, bad, null);
+			assertFalse(response.ok(), bad);
+			assertEquals(expected, response.error(), bad);
+		}
+		for (String bad : List.of("f".repeat(40), "../escape", hash.substring(0, 7))) {
+			RemoteProtocol.Response response = requestEdit(bad, "Portal", null);
+			assertFalse(response.ok(), bad);
+			assertEquals(RemoteCheckpointService.CHECKPOINT_NOT_FOUND, response.error(), bad);
+		}
+		AtomicInteger saves = new AtomicInteger();
+		RemoteProtocol.Response denied = RemoteProtocol.decodeResponse(RemoteCheckpointService.handleRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, hash, "Portal"),
+				true, false, worldDir, pendingFile, saves::incrementAndGet));
+		assertFalse(denied.ok());
+		assertEquals(RemoteCheckpointService.NEED_CHEATS, denied.error());
+		assertNull(RemoteCheckpointService.handleRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, hash, "Portal"),
+				false, true, worldDir, pendingFile, saves::incrementAndGet));
+		assertEquals(0, saves.get());
+		assertFalse(Files.exists(worldDir.resolve(".git").resolve("checkpoint-meta").resolve("names")));
+		assertEquals(List.of("Base"),
+				new CheckpointStore(worldDir).listCheckpoints().stream().map(Checkpoint::message).toList());
+	}
+
+	@Test
+	void opEditInvalidScreenshotReportsPartialFailureLikeLocalFlow() throws Exception {
+		write(worldDir.resolve("level.dat"), "a");
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+		byte[] oldPhoto = png(RemoteScreenshot.WIDTH, RemoteScreenshot.HEIGHT, "old");
+		store.saveScreenshot(hash, oldPhoto);
+		byte[] wrongSize = png(160, 90, "small");
+
+		RemoteProtocol.Response nameAndBadPhoto = requestEdit(hash, "Portal", wrongSize);
+		assertTrue(nameAndBadPhoto.ok());
+		assertEquals(RemoteProtocol.Kind.EDIT, nameAndBadPhoto.kind());
+		assertEquals("The checkpoint screenshot is too big.", nameAndBadPhoto.screenshotError());
+		CheckpointStore afterFirst = new CheckpointStore(worldDir);
+		assertEquals("Portal", afterFirst.listCheckpoints().get(0).message());
+		assertArrayEquals(oldPhoto, afterFirst.readScreenshot(hash).orElseThrow());
+
+		RemoteProtocol.Response photoOnlyBad = requestEdit(hash, "Portal", wrongSize);
+		assertFalse(photoOnlyBad.ok());
+		assertEquals("The checkpoint screenshot is too big.", photoOnlyBad.error());
+		assertArrayEquals(oldPhoto, new CheckpointStore(worldDir).readScreenshot(hash).orElseThrow());
+
+		RemoteProtocol.Response invalidBytes = requestEdit(hash, "Outro", new byte[] {1, 2, 3});
+		assertTrue(invalidBytes.ok());
+		assertEquals("The checkpoint screenshot is not a valid PNG image.", invalidBytes.screenshotError());
+		CheckpointStore afterThird = new CheckpointStore(worldDir);
+		assertEquals("Outro", afterThird.listCheckpoints().get(0).message());
+		assertArrayEquals(oldPhoto, afterThird.readScreenshot(hash).orElseThrow());
+	}
+
+	@Test
+	void opEditScreenshotStoreFailureReportsFixedErrorWithoutPath() throws Exception {
+		write(worldDir.resolve("level.dat"), "a");
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+		Path screenshot = worldDir.resolve(".git").resolve("checkpoint-meta").resolve("screenshots")
+				.resolve(hash + ".png");
+		Files.createDirectories(screenshot);
+
+		RemoteProtocol.Response nameAndFailure = requestEdit(hash, "Portal",
+				png(RemoteScreenshot.WIDTH, RemoteScreenshot.HEIGHT, "new"));
+		assertTrue(nameAndFailure.ok());
+		assertEquals(CheckpointText.error(null), nameAndFailure.screenshotError());
+		assertFalse(nameAndFailure.screenshotError().contains(worldDir.toString()));
+		assertEquals("Portal", new CheckpointStore(worldDir).listCheckpoints().get(0).message());
+
+		RemoteProtocol.Response photoOnlyFailure = requestEdit(hash, "Portal",
+				png(RemoteScreenshot.WIDTH, RemoteScreenshot.HEIGHT, "new2"));
+		assertFalse(photoOnlyFailure.ok());
+		assertEquals(CheckpointText.error(null), photoOnlyFailure.error());
+		assertFalse(photoOnlyFailure.error().contains(worldDir.toString()));
+	}
+
+	private RemoteProtocol.Response requestEdit(String hash, String name, byte[] png) {
+		byte[] response = RemoteCheckpointService.handleRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, hash, name, png),
+				true, true, worldDir, pendingFile, () -> {});
+		assertNotNull(response);
+		return RemoteProtocol.decodeResponse(response);
 	}
 
 	private RemoteProtocol.Response requestSaveScreenshot(String name, byte[] png, boolean allowed) {

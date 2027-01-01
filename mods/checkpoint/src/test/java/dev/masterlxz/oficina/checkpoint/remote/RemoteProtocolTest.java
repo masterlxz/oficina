@@ -36,7 +36,7 @@ class RemoteProtocolTest {
 
 		assertEquals(RemoteProtocol.Kind.LIST, RemoteProtocol.Kind.fromId((byte) 1));
 		assertEquals(RemoteProtocol.Kind.SAVE, RemoteProtocol.Kind.fromId((byte) 2));
-		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.Kind.fromId((byte) 10));
+		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.Kind.fromId((byte) 11));
 		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.encodeRequest(null, "main"));
 		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE, null));
 		assertThrows(IllegalArgumentException.class,
@@ -456,6 +456,75 @@ class RemoteProtocolTest {
 				() -> RemoteProtocol.decodeRequest(new byte[] {1, 8, 0, 0, 0, 0, 0, 4, 0, 1, 1}));
 		assertThrows(IllegalArgumentException.class,
 				() -> RemoteProtocol.decodeRequest(new byte[] {1, 9, 0, 0, 0, 0, 0}));
+	}
+
+	@Test
+	void editRequestsAndResponsesRoundTripWithOptionalScreenshot() {
+		assertEquals(RemoteProtocol.Kind.EDIT, RemoteProtocol.Kind.fromId((byte) 10));
+		assertEquals(4, RemoteProtocol.FEATURE_EDIT);
+
+		RemoteProtocol.Request nameOnly = RemoteProtocol.decodeRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, CHECKPOINT.hash(), "Portal"));
+		assertEquals(RemoteProtocol.Kind.EDIT, nameOnly.kind());
+		assertEquals(CHECKPOINT.hash(), nameOnly.argument());
+		assertEquals("Portal", nameOnly.secondArgument());
+		assertNull(nameOnly.screenshot());
+
+		byte[] shot = png("edit-shot");
+		RemoteProtocol.Request withPhoto = RemoteProtocol.decodeRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, CHECKPOINT.hash(), "Portal", shot));
+		assertEquals(RemoteProtocol.Kind.EDIT, withPhoto.kind());
+		assertEquals("Portal", withPhoto.secondArgument());
+		assertArrayEquals(shot, withPhoto.screenshot());
+
+		RemoteProtocol.Request atLimit = RemoteProtocol.decodeRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, CHECKPOINT.hash(), "Portal",
+						new byte[RemoteScreenshot.MAX_BYTES]));
+		assertEquals(RemoteScreenshot.MAX_BYTES, atLimit.screenshot().length);
+
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, CHECKPOINT.hash()));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, CHECKPOINT.hash(), null));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, CHECKPOINT.hash(), "Portal", new byte[0]));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, CHECKPOINT.hash(), "Portal",
+						new byte[RemoteScreenshot.MAX_BYTES + 1]));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, "a".repeat(600), "b".repeat(600)));
+
+		byte[] encoded = RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, CHECKPOINT.hash(), "Portal");
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(Arrays.copyOf(encoded, encoded.length - 1)));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(Arrays.copyOf(encoded, encoded.length + 1)));
+		byte[] encodedPhoto = RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, CHECKPOINT.hash(), "Portal", shot);
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(Arrays.copyOf(encodedPhoto, encodedPhoto.length - 1)));
+
+		RemoteProtocol.Response edited = RemoteProtocol.decodeResponse(
+				RemoteProtocol.encodeResponse(RemoteProtocol.Response.edited(null)));
+		assertTrue(edited.ok());
+		assertNull(edited.error());
+		assertEquals(RemoteProtocol.Kind.EDIT, edited.kind());
+		assertNull(edited.screenshotError());
+
+		RemoteProtocol.Response photoFailed = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.edited("The checkpoint screenshot is too big.")));
+		assertTrue(photoFailed.ok());
+		assertEquals("The checkpoint screenshot is too big.", photoFailed.screenshotError());
+
+		String longError = "E".repeat(2048);
+		RemoteProtocol.Response truncated = RemoteProtocol.decodeResponse(
+				RemoteProtocol.encodeResponse(RemoteProtocol.Response.edited(longError)));
+		assertEquals("E".repeat(179) + "…", truncated.screenshotError());
+
+		byte[] encodedResponse = RemoteProtocol.encodeResponse(RemoteProtocol.Response.edited(null));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeResponse(Arrays.copyOf(encodedResponse, encodedResponse.length - 1)));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeResponse(Arrays.copyOf(encodedResponse, encodedResponse.length + 1)));
 	}
 
 	@Test

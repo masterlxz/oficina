@@ -26,6 +26,7 @@ public final class RemoteProtocol {
 	public static final int MAX_UPLOAD_REQUEST_BYTES = MAX_UPLOAD_CHUNKS * MAX_CHUNK_BYTES;
 	public static final int FEATURE_THUMBNAILS = 1;
 	public static final int FEATURE_SCREENSHOT = 2;
+	public static final int FEATURE_EDIT = 4;
 
 	public enum Kind {
 		LIST((byte) 1),
@@ -36,7 +37,8 @@ public final class RemoteProtocol {
 		DELETE((byte) 6),
 		CAPABILITY((byte) 7),
 		SAVE_SCREENSHOT((byte) 8),
-		THUMBNAILS((byte) 9);
+		THUMBNAILS((byte) 9),
+		EDIT((byte) 10);
 
 		private final byte id;
 
@@ -116,6 +118,11 @@ public final class RemoteProtocol {
 			return new Response(true, null, Kind.THUMBNAILS, List.of(), List.of(), null, null,
 					0, false, false, 0, null, List.copyOf(thumbnails));
 		}
+
+		public static Response edited(String screenshotError) {
+			return new Response(true, null, Kind.EDIT, List.of(), List.of(), null, null,
+					0, false, false, 0, screenshotError, List.of());
+		}
 	}
 
 	public static class ResponseTooLargeException extends IllegalArgumentException {
@@ -142,8 +149,9 @@ public final class RemoteProtocol {
 		if (argument == null) {
 			throw new IllegalArgumentException("Missing request argument.");
 		}
-		boolean twoArguments = kind == Kind.RENAME || kind == Kind.DELETE;
-		boolean hasScreenshot = kind == Kind.SAVE_SCREENSHOT;
+		boolean twoArguments = kind == Kind.RENAME || kind == Kind.DELETE || kind == Kind.EDIT;
+		boolean screenshotRequired = kind == Kind.SAVE_SCREENSHOT;
+		boolean screenshotAllowed = screenshotRequired || kind == Kind.EDIT;
 		if (twoArguments && secondArgument == null) {
 			throw new IllegalArgumentException("Missing request argument.");
 		}
@@ -153,13 +161,13 @@ public final class RemoteProtocol {
 		if (kind == Kind.CAPABILITY && !argument.isEmpty()) {
 			throw new IllegalArgumentException("Unexpected request argument.");
 		}
-		if (hasScreenshot && (screenshot == null || screenshot.length == 0)) {
+		if (screenshotRequired && (screenshot == null || screenshot.length == 0)) {
 			throw new IllegalArgumentException("Missing request argument.");
 		}
-		if (!hasScreenshot && screenshot != null) {
+		if (!screenshotAllowed && screenshot != null) {
 			throw new IllegalArgumentException("Unexpected request argument.");
 		}
-		if (hasScreenshot && screenshot.length > RemoteScreenshot.MAX_BYTES) {
+		if (screenshot != null && (screenshot.length == 0 || screenshot.length > RemoteScreenshot.MAX_BYTES)) {
 			throw new IllegalArgumentException("Screenshot is too large.");
 		}
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -169,11 +177,14 @@ public final class RemoteProtocol {
 		if (twoArguments) {
 			writeString(out, secondArgument, MAX_STRING_BYTES);
 		}
-		if (hasScreenshot) {
+		if (kind == Kind.EDIT) {
+			out.write(screenshot != null ? 1 : 0);
+		}
+		if (screenshot != null) {
 			writeBytes(out, screenshot);
 		}
 		byte[] bytes = out.toByteArray();
-		int maxBytes = hasScreenshot ? MAX_UPLOAD_REQUEST_BYTES : MAX_REQUEST_BYTES;
+		int maxBytes = screenshot != null ? MAX_UPLOAD_REQUEST_BYTES : MAX_REQUEST_BYTES;
 		if (bytes.length > maxBytes) {
 			throw new IllegalArgumentException("Request is too large.");
 		}
@@ -193,14 +204,14 @@ public final class RemoteProtocol {
 			throw new IllegalArgumentException("Unsupported protocol version.");
 		}
 		Kind kind = Kind.fromId((byte) in.readByte());
-		if (kind != Kind.SAVE_SCREENSHOT && data.length > MAX_REQUEST_BYTES) {
+		if (kind != Kind.SAVE_SCREENSHOT && kind != Kind.EDIT && data.length > MAX_REQUEST_BYTES) {
 			throw new IllegalArgumentException("Request is too large.");
 		}
 		String argument = in.readString(MAX_STRING_BYTES);
 		if (kind == Kind.CAPABILITY && !argument.isEmpty()) {
 			throw new IllegalArgumentException("Unexpected request argument.");
 		}
-		String secondArgument = (kind == Kind.RENAME || kind == Kind.DELETE)
+		String secondArgument = (kind == Kind.RENAME || kind == Kind.DELETE || kind == Kind.EDIT)
 				? in.readString(MAX_STRING_BYTES) : null;
 		byte[] screenshot = null;
 		if (kind == Kind.SAVE_SCREENSHOT) {
@@ -209,8 +220,17 @@ public final class RemoteProtocol {
 				throw new IllegalArgumentException("Invalid screenshot length.");
 			}
 			screenshot = in.readBytes(length);
+		} else if (kind == Kind.EDIT && in.readBoolean()) {
+			int length = in.readInt();
+			if (length < 1 || length > RemoteScreenshot.MAX_BYTES) {
+				throw new IllegalArgumentException("Invalid screenshot length.");
+			}
+			screenshot = in.readBytes(length);
 		}
 		in.requireEnd();
+		if (kind == Kind.EDIT && screenshot == null && data.length > MAX_REQUEST_BYTES) {
+			throw new IllegalArgumentException("Request is too large.");
+		}
 		return new Request(kind, argument, secondArgument, screenshot);
 	}
 
@@ -267,6 +287,9 @@ public final class RemoteProtocol {
 				writeInt(out, response.features());
 			} else if (response.kind() == Kind.SAVE_SCREENSHOT) {
 				writeString(out, response.saveHash() == null ? "" : response.saveHash(), MAX_STRING_BYTES);
+				writeString(out, response.screenshotError() == null ? "" : response.screenshotError(),
+						MAX_STRING_BYTES);
+			} else if (response.kind() == Kind.EDIT) {
 				writeString(out, response.screenshotError() == null ? "" : response.screenshotError(),
 						MAX_STRING_BYTES);
 			} else if (response.kind() == Kind.THUMBNAILS) {
@@ -384,6 +407,14 @@ public final class RemoteProtocol {
 			}
 			in.requireEnd();
 			return Response.saveWithScreenshot(saveHash, screenshotError);
+		}
+		if (kind == Kind.EDIT) {
+			String screenshotError = sanitize(in.readString(MAX_STRING_BYTES), 180);
+			if (screenshotError.isEmpty()) {
+				screenshotError = null;
+			}
+			in.requireEnd();
+			return Response.edited(screenshotError);
 		}
 		if (kind == Kind.THUMBNAILS) {
 			int count = in.readCount(MAX_THUMBNAILS);
