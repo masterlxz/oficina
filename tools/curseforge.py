@@ -920,7 +920,7 @@ def publish(
             "changelog": changelog,
             "changelogType": "markdown",
             "displayName": pack_display,
-            "gameVersions": pack_game_ids,
+            "gameVersions": mod_game_ids,
             "releaseType": "release",
         }
         pack_project = config["projects"]["modpack"]
