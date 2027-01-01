@@ -19,7 +19,7 @@ final class CheckpointChrome {
 
 	/** Translucent panel with a border and a colored left accent (site ticket/profile style). */
 	static void panel(GuiGraphicsExtractor graphics, int x, int y, int width, int height, int accentColor) {
-		if (width <= 0 || height <= 0) {
+		if (width < 0 || height < 0) {
 			return;
 		}
 		graphics.fill(x, y, x + width, y + height, CheckpointColors.CARD);
