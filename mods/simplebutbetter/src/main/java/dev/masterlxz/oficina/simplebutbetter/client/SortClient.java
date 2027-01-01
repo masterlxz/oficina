@@ -52,7 +52,6 @@ public final class SortClient {
 			}
 			addWidget(containerScreen, state.rowsButton);
 			addWidget(containerScreen, state.columnsButton);
-			updatePositions(state, containerScreen);
 			// The per-screen events are recreated on every init/resize; register on the current one.
 			ScreenEvents.beforeExtract(screen).register((ignored, graphics) -> {
 				ScreenState current = STATES.get(screen);
