@@ -193,7 +193,7 @@ public final class EditCheckpointScreen extends Screen {
 			result = EditCheckpointFlow.apply(new CheckpointStore(worldDir), targetHash, currentName, name,
 					takePhoto, screenshot, screenshotError);
 		} catch (Throwable t) {
-			CheckpointMod.LOGGER.error("Failed to start editing checkpoint {} of {}", targetHash, worldDir, t);
+			CheckpointMod.LOGGER.error("Failed to edit checkpoint {} of {}", targetHash, worldDir, t);
 			result = new EditCheckpointFlow.Result(
 					"Could not edit the checkpoint: " + CheckpointText.error(t), true);
 		}

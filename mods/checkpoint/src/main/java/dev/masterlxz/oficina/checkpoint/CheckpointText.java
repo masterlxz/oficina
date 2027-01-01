@@ -276,6 +276,9 @@ public final class CheckpointText {
 
 	public static String editScreenshotFailed(Throwable error) {
 		String message = cleanDisplay(error(error));
+		if (message.isBlank()) {
+			message = error(null);
+		}
 		if (!message.endsWith(".")) {
 			message += ".";
 		}
@@ -284,6 +287,9 @@ public final class CheckpointText {
 
 	public static String editScreenshotFailed(String message) {
 		String text = message == null || message.isBlank() ? error(null) : cleanDisplay(message);
+		if (text.isBlank()) {
+			text = error(null);
+		}
 		if (!text.endsWith(".")) {
 			text += ".";
 		}

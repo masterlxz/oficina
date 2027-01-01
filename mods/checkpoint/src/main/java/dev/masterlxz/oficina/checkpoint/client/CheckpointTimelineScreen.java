@@ -210,8 +210,8 @@ public final class CheckpointTimelineScreen extends Screen {
 	}
 
 	private void addCheckpointPageButtons() {
-		boolean withEdit = state.canEdit();
-		int count = withEdit ? 3 : 2;
+		boolean withEdit = !remote && state.canEdit();
+		int count = TimelineLayout.secondaryRowButtonCount(true, remote, state.canEdit());
 		int buttonWidth = TimelineLayout.secondaryRowButtonWidth(width, count);
 		int previousX = TimelineLayout.secondaryRowButtonX(width, count, 0, buttonWidth);
 		int nextX = TimelineLayout.secondaryRowButtonX(width, count, withEdit ? 2 : 1, buttonWidth);
@@ -314,7 +314,8 @@ public final class CheckpointTimelineScreen extends Screen {
 	}
 
 	private void addEditButton() {
-		int count = checkpoints.size() > TimelineLayout.PER_PAGE ? 3 : 1;
+		boolean paginated = checkpoints.size() > TimelineLayout.PER_PAGE;
+		int count = TimelineLayout.secondaryRowButtonCount(paginated, false, true);
 		int index = count == 3 ? 1 : 0;
 		int buttonWidth = TimelineLayout.secondaryRowButtonWidth(width, count);
 		int x = TimelineLayout.secondaryRowButtonX(width, count, index, buttonWidth);

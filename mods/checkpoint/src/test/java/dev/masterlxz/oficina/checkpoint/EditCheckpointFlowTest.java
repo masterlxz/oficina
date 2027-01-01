@@ -41,6 +41,25 @@ class EditCheckpointFlowTest {
 	}
 
 	@Test
+	void trimmedSameNameIsNoChangeAndNullNameIsReportedAsError() throws Exception {
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+
+		EditCheckpointFlow.Result same = EditCheckpointFlow.apply(store, hash, " Base ", "Base",
+				false, null, null);
+		assertNull(same.message());
+		assertFalse(same.error());
+		assertFalse(Files.exists(worldDir.resolve(".git").resolve("checkpoint-meta").resolve("names")));
+
+		EditCheckpointFlow.Result nullName = EditCheckpointFlow.apply(store, hash, "Base", null,
+				false, null, null);
+		assertTrue(nullName.error());
+		assertEquals("Could not edit the checkpoint: The checkpoint name cannot be empty.",
+				nullName.message());
+		assertEquals("Base", store.listCheckpoints().get(0).message());
+	}
+
+	@Test
 	void nameOnlyUpdatesLabelWithoutCreatingScreenshot() throws Exception {
 		CheckpointStore store = new CheckpointStore(worldDir);
 		String hash = store.saveCheckpoint("Base").orElseThrow();

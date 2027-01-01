@@ -1508,6 +1508,65 @@ class CheckpointStoreTest {
 	}
 
 	@Test
+	void editCheckpointNameRejectsNameMetadataOverTheByteCapAndPreservesFile() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+		Path metaDir = worldDir.resolve(".git").resolve("checkpoint-meta");
+		Files.createDirectories(metaDir);
+		int count = (1_048_576 - 20) / 43;
+		StringBuilder content = new StringBuilder(count * 43);
+		for (int i = 1; i <= count; i++) {
+			content.append(String.format("%040x", i)).append("\tx\n");
+		}
+		int originalLength = content.length();
+		assertTrue(originalLength < 1_048_576);
+		assertTrue(originalLength + (hash + "\tPortal\n").length() > 1_048_576);
+		Files.writeString(namesFile(), content.toString(), StandardCharsets.UTF_8);
+
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+				() -> store.editCheckpointName(hash, "Portal"));
+
+		assertTrue(error.getMessage().contains("checkpoint name metadata file is too big"), error.getMessage());
+		assertEquals(originalLength, Files.size(namesFile()));
+		assertEquals("Base", store.listCheckpoints().get(0).message());
+	}
+
+	@Test
+	void editCheckpointNameAcceptsNameMetadataAtExactByteCap() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+		Path metaDir = worldDir.resolve(".git").resolve("checkpoint-meta");
+		Files.createDirectories(metaDir);
+		String addedLine = hash + "\tPortal\n";
+		int target = 1_048_576 - addedLine.length();
+		int fullLines = target / 43;
+		int remainder = target - fullLines * 43;
+		if (remainder > 0 && remainder < 43) {
+			fullLines--;
+			remainder += 43;
+		}
+		StringBuilder content = new StringBuilder(target);
+		for (int i = 1; i <= fullLines; i++) {
+			content.append(String.format("%040x", i)).append("\tx\n");
+		}
+		content.append(String.format("%040x", fullLines + 1)).append('\t')
+				.append("y".repeat(remainder - 42)).append('\n');
+		assertEquals(target, content.length());
+		Files.writeString(namesFile(), content.toString(), StandardCharsets.UTF_8);
+
+		store.editCheckpointName(hash, "Portal");
+
+		assertEquals(1_048_576, Files.size(namesFile()));
+		assertTrue(read(namesFile()).endsWith(addedLine));
+		assertEquals("Portal", store.listCheckpoints().get(0).message());
+		assertThrows(IllegalArgumentException.class, () -> store.editCheckpointName(hash, "Outro nome comprido"));
+		assertEquals(1_048_576, Files.size(namesFile()));
+		assertTrue(read(namesFile()).endsWith(addedLine));
+	}
+
+	@Test
 	void editCheckpointNameIgnoresPreexistingTempFileHardlink() throws Exception {
 		writeWorldFiles();
 		CheckpointStore store = new CheckpointStore(worldDir);

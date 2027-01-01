@@ -192,7 +192,7 @@ public final class CheckpointStore {
 		lock.lock();
 		try {
 			Path dotGit = requireRepo();
-			if (!isReachableCheckpoint(dotGit, hash)) {
+			if (!isReachableCheckpoint(hash)) {
 				throw new IllegalArgumentException("Could not find that checkpoint.");
 			}
 			Map<String, String> names = new LinkedHashMap<>(readNameMetadata(dotGit));
@@ -212,7 +212,7 @@ public final class CheckpointStore {
 		lock.lock();
 		try {
 			Path dotGit = requireRepo();
-			if (!isReachableCheckpoint(dotGit, hash)) {
+			if (!isReachableCheckpoint(hash)) {
 				throw new IllegalArgumentException("Could not find that checkpoint.");
 			}
 			writeScreenshot(dotGit, hash, png);
@@ -221,18 +221,26 @@ public final class CheckpointStore {
 		}
 	}
 
-	private boolean isReachableCheckpoint(Path dotGit, String hash) {
-		GitResult main = runAllowFailure("rev-list", MAIN_REF);
-		if (main.exitCode() == 0 && main.stdout().lines().anyMatch(hash::equals)) {
-			return true;
+	private boolean isReachableCheckpoint(String hash) {
+		return reachableCheckpointHashes().contains(hash);
+	}
+
+	private Set<String> reachableCheckpointHashes() {
+		List<String> tips = new ArrayList<>();
+		GitResult main = runAllowFailure("rev-parse", "--verify", MAIN_REF);
+		if (main.exitCode() == 0) {
+			tips.add(main.stdout().strip());
 		}
 		for (SideTimeline side : loadSideTimelines()) {
-			GitResult log = runAllowFailure("rev-list", side.hash());
-			if (log.exitCode() == 0 && log.stdout().lines().anyMatch(hash::equals)) {
-				return true;
-			}
+			tips.add(side.hash());
 		}
-		return false;
+		if (tips.isEmpty()) {
+			return Set.of();
+		}
+		List<String> command = new ArrayList<>();
+		command.add("rev-list");
+		command.addAll(tips);
+		return new HashSet<>(run(command.toArray(new String[0])).stdout().lines().toList());
 	}
 
 	/**
@@ -451,7 +459,7 @@ public final class CheckpointStore {
 		}
 		Set<String> reachable;
 		try {
-			reachable = new HashSet<>(run("rev-list", "--all").stdout().lines().toList());
+			reachable = reachableCheckpointHashes();
 		} catch (RuntimeException e) {
 			LOGGER.warn("Could not list reachable checkpoints to clean up names in {}", dotGit, e);
 			return;

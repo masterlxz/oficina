@@ -10,7 +10,11 @@ public final class EditCheckpointFlow {
 
 	public static Result apply(CheckpointStore store, String hash, String currentName, String name,
 			boolean takePhoto, byte[] screenshot, Throwable screenshotError) {
-		boolean nameChanged = !name.equals(currentName);
+		String normalizedName = name == null ? null : name.strip();
+		String normalizedCurrent = currentName == null ? null : currentName.strip();
+		boolean nameChanged = normalizedName == null
+				? normalizedCurrent != null
+				: !normalizedName.equals(normalizedCurrent);
 		if (!nameChanged && !takePhoto) {
 			return new Result(null, false);
 		}

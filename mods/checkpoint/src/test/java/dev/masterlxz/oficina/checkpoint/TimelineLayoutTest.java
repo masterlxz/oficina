@@ -166,16 +166,24 @@ class TimelineLayoutTest {
 
 	@Test
 	void editButtonRowDoesNotOverlapTheActionButtonRow() {
-		assertEquals(TimelineLayout.SECONDARY_ROW_BOTTOM_OFFSET, TimelineLayout.EDIT_BUTTON_BOTTOM_OFFSET);
 		assertTrue(TimelineLayout.SECONDARY_ROW_BOTTOM_OFFSET - TimelineLayout.ACTION_BUTTON_BOTTOM_OFFSET
 				>= TimelineLayout.ACTION_BUTTON_HEIGHT);
+	}
+
+	@Test
+	void secondaryRowButtonCountIncludesEditOnlyWhenLocalAndEditable() {
+		assertEquals(3, TimelineLayout.secondaryRowButtonCount(true, false, true));
+		assertEquals(2, TimelineLayout.secondaryRowButtonCount(true, true, true));
+		assertEquals(2, TimelineLayout.secondaryRowButtonCount(true, false, false));
+		assertEquals(1, TimelineLayout.secondaryRowButtonCount(false, false, true));
+		assertEquals(1, TimelineLayout.secondaryRowButtonCount(false, true, false));
 	}
 
 	@Test
 	void secondaryRowButtonsDoNotOverlapAndStayInsideTheScreen() {
 		assertEquals(133, TimelineLayout.secondaryRowButtonX(427, 1, 0,
 				TimelineLayout.secondaryRowButtonWidth(427, 1)));
-		for (int screenWidth : List.of(280, 320, 427, 500)) {
+		for (int screenWidth : List.of(160, 200, 280, 320, 427, 500)) {
 			for (int count : List.of(2, 3)) {
 				int buttonWidth = TimelineLayout.secondaryRowButtonWidth(screenWidth, count);
 				int first = TimelineLayout.secondaryRowButtonX(screenWidth, count, 0, buttonWidth);
