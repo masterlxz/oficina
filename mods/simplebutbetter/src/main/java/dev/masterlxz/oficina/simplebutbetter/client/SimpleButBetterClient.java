@@ -235,7 +235,7 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 		int width = frame[2];
 		int height = frame[3];
 		graphics.outline(x, y, width, height, SimpleButBetterColors.FRAME);
-		graphics.fill(x, y, x + 2, y + height, SimpleButBetterColors.ACCENT);
+		graphics.fill(x, y, x + 1, y + height, SimpleButBetterColors.ACCENT);
 	}
 
 	static String modeTooltip(TradeTarget.Mode mode) {
