@@ -1284,6 +1284,20 @@ class RemoteCheckpointServiceTest {
 		store.restoreCheckpoint("Base");
 	}
 
+	private static String git(Path dir, String... args) throws Exception {
+		List<String> command = new ArrayList<>();
+		command.add("git");
+		command.addAll(List.of(args));
+		ProcessBuilder builder = new ProcessBuilder(command);
+		builder.directory(dir.toFile());
+		builder.redirectErrorStream(true);
+		Process process = builder.start();
+		String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+		int exit = process.waitFor();
+		assertEquals(0, exit, "git failed: " + output);
+		return output;
+	}
+
 	private static void write(Path path, String content) {
 		try {
 			Files.createDirectories(path.getParent());
