@@ -194,10 +194,10 @@ class ConfigTest(unittest.TestCase):
         found = {}
         for folder, pattern in (("mods", "*.pw.toml"), ("resourcepacks", "*.pw.toml"), ("shaderpacks", "*.pw.toml")):
             for path in sorted((REPO / "versions" / MC / "core" / folder).glob(pattern)):
-                found[f"{folder}/{path.stem}"] = path
+                found[f"{folder}/{path.name.removesuffix('.pw.toml')}"] = path
             for module in modules:
                 for path in sorted((REPO / "versions" / MC / "modules" / module / folder).glob(pattern)):
-                    found[f"{folder}/{path.stem}"] = path
+                    found[f"{folder}/{path.name.removesuffix('.pw.toml')}"] = path
         packages = set(config["packages"])
         omit = set(config["omit"])
         self.assertEqual(packages & omit, set())
