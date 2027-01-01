@@ -122,7 +122,7 @@ public record PendingRestore(Action action, String target) {
 		try {
 			mover.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
 		} catch (AtomicMoveNotSupportedException e) {
-			mover.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+			throw e;
 		}
 	}
 
