@@ -293,7 +293,7 @@ def _write_pack(prepared: dict, config: dict, own_file_ids: dict, out_dir: Path)
             "modLoaders": [{"id": f"fabric-{pack['fabric']}", "primary": True}],
         },
         "manifestType": "minecraftModpack",
-        "manifestVersion": 1,
+        "manifestVersion": 2,
         "name": pack["name"],
         "version": pack["version"],
         "author": pack["author"],
