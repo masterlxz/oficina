@@ -321,7 +321,7 @@ def build_mrpack(
                     raise MrpackError(
                         f"{rel_meta}: não consegui conferir o sha256 da versão {version_id}: "
                         f"{download_error}"
-                    ) from download_error
+                    )
                 raise MrpackError(
                     f"{rel_meta}: nenhum arquivo da versão {version_id} bate com o hash do .pw.toml"
                 )
