@@ -223,7 +223,7 @@ public final class RemoteCheckpointService {
 					throw e;
 				}
 			}
-			if (storeScreenshot) {
+			if (storeScreenshot && canonical.isEmpty()) {
 				try {
 					store.editCheckpointScreenshot(canonical, screenshot);
 				} catch (RuntimeException e) {
