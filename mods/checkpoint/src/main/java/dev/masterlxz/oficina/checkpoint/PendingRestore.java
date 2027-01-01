@@ -57,7 +57,7 @@ public record PendingRestore(Action action, String target) {
 	private static final String FILE_NAME = "pending-restore.txt";
 	private static final String TEMP_SUFFIX = ".tmp";
 	private static final int MAX_FILE_BYTES = 256;
-	// Package-private seam for tests; production uses Files::move.
+	// Package-private seam for tests (the JUnit suite runs sequentially); production uses Files::move.
 	static MoveOperation writeMove = Files::move;
 
 	public PendingRestore {

@@ -36,6 +36,7 @@ final class CheckpointChrome {
 		panel(graphics, NOTE_X, y, width - 2 * NOTE_X, height, accentColor);
 	}
 
+	/** Returns {x, y, width, height} for the footer panel, or null when there is no room for it. */
 	static int[] footerPanel(int width, int height, int contentBottom) {
 		int panelWidth = width - 2 * HEADER_X;
 		if (height <= 120 || height - FOOTER_BOTTOM_OFFSET <= contentBottom || panelWidth <= 0) {
