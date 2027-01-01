@@ -7,6 +7,6 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 
 @Mixin(AbstractVillager.class)
 public interface AbstractVillagerAccessor {
-	@Invoker(value = "updateTrades", remap = false)
+	@Invoker(value = "updateTradesX", remap = false)
 	void invokeUpdateTrades(ServerLevel level);
 }
