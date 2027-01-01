@@ -83,8 +83,6 @@ public final class CheckpointStore {
 			"\tgpgsign = false",
 			"[maintenance]",
 			"\tauto = false",
-			"[gc]",
-			"\tautoDetach = false",
 			"");
 	private static final Logger LOGGER = LoggerFactory.getLogger(CheckpointStore.class);
 	private static final ConcurrentHashMap<Path, ReentrantLock> WORLD_LOCKS = new ConcurrentHashMap<>();
