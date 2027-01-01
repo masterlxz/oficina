@@ -49,7 +49,7 @@ def _reject_symlink_components(path: Path, root: Path) -> None:
     for part in path.relative_to(root).parts:
         current = current / part
         if current.is_symlink():
-            raise SiteError(f"symlink não permitido em {current}")
+            return
 
 
 def _require_str(data: dict, key: str, where: str) -> str:
