@@ -333,6 +333,7 @@ class ClientWiringTest {
 		afterInit(f.screen, 426, 240);
 
 		assertEquals(1, f.remove.listeners.size());
+		assertEquals(1, f.beforeExtract.listeners.size());
 		ScreenEvents.BeforeExtract beforeExtract = f.beforeExtract.listeners.get(0);
 		Button rows = button(f.widgets, 0);
 		Button columns = button(f.widgets, 1);
