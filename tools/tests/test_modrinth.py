@@ -650,8 +650,8 @@ class SequenceOpener:
         return result
 
 
-def http_error(url: str, code: int, reason: str = "erro") -> urllib.error.HTTPError:
-    return urllib.error.HTTPError(url, code, reason, {}, io.BytesIO(b"erro"))
+def http_error(url: str, code: int, reason: str = "erro", body: io.BytesIO | None = None) -> urllib.error.HTTPError:
+    return urllib.error.HTTPError(url, code, reason, {}, body if body is not None else io.BytesIO(b"erro"))
 
 
 class ModrinthUrlTest(unittest.TestCase):
@@ -815,6 +815,23 @@ class MrpackDownloadTest(unittest.TestCase):
         self.assertEqual(3, len(opener.calls))
         self.assertEqual([1.0, 2.0], sleeps)
         self.assertEqual([], opener.results)
+
+    def test_fetch_version_closes_http_error_body(self) -> None:
+        url = "https://api.modrinth.com/v2/version/v1"
+        not_found_body = io.BytesIO(b"erro")
+        opener = SequenceOpener(http_error(url, 404, "Not Found", not_found_body))
+        with mock.patch.object(mrpack, "_API_OPENER", opener):
+            with self.assertRaises(mrpack.MrpackError):
+                mrpack._fetch_version("v1")
+        self.assertTrue(not_found_body.closed)
+        retry_body = io.BytesIO(b"erro")
+        opener = SequenceOpener(
+            http_error(url, 503, "Service Unavailable", retry_body), FakeResponse(b'{"id": "v1"}', url)
+        )
+        sleeps = []
+        with mock.patch.object(mrpack, "_API_OPENER", opener), mock.patch("time.sleep", sleeps.append):
+            self.assertEqual({"id": "v1"}, mrpack._fetch_version("v1"))
+        self.assertTrue(retry_body.closed)
 
     def test_fetch_version_does_not_retry_non_transient_failures(self) -> None:
         url = "https://api.modrinth.com/v2/version/v1"
@@ -1339,13 +1356,14 @@ class PublishTest(unittest.TestCase):
         class BrokenBody:
             def __init__(self) -> None:
                 self.read_sizes: list[int] = []
+                self.closed = False
 
             def read(self, size: int = -1) -> bytes:
                 self.read_sizes.append(size)
                 raise http.client.IncompleteRead(b"")
 
             def close(self) -> None:
-                pass
+                self.closed = True
 
         body = BrokenBody()
         error = urllib.error.HTTPError(
@@ -1361,14 +1379,16 @@ class PublishTest(unittest.TestCase):
         self.assertIn("502", str(ctx.exception))
         self.assertEqual([10, 10, 10], body.read_sizes)
         self.assertEqual([1.0, 2.0], sleeps)
+        self.assertTrue(body.closed)
 
     def test_http_error_body_detail_is_preserved(self) -> None:
+        body = io.BytesIO(b'{"error":"bad version"}')
         error = urllib.error.HTTPError(
             "https://api.modrinth.com/v2/project/oficina",
             422,
             "Unprocessable",
             {},
-            io.BytesIO(b'{"error":"bad version"}'),
+            body,
         )
         api = modrinth_publish.ModrinthApi("token-123")
         with mock.patch.object(modrinth_publish, "_API_OPENER", FakeOpener(exc=error)):
@@ -1377,6 +1397,7 @@ class PublishTest(unittest.TestCase):
         message = str(ctx.exception)
         self.assertIn("422", message)
         self.assertIn("bad version", message)
+        self.assertTrue(body.closed)
 
     def test_multipart_boundary_and_parts(self) -> None:
         content = b"jar-content"
