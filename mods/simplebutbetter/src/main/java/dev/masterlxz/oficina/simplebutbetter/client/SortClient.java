@@ -85,7 +85,7 @@ public final class SortClient {
 	private static void updatePositions(ScreenState state, AbstractContainerScreen<?> screen) {
 		ContainerScreenAccessor accessor = (ContainerScreenAccessor) screen;
 		int[] positions = buttonPositions(
-				accessor.getLeftPos(), accessor.getTopPos(), accessor.getImageWidth(), screen.width);
+				accessor.getLeftPos(), accessor.getTopPos(), accessor.getImageWidth(), 426);
 		state.rowsButton.setPosition(positions[0], positions[1]);
 		state.columnsButton.setPosition(positions[2], positions[3]);
 	}
