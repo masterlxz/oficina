@@ -16,6 +16,7 @@ import io
 import json
 import re
 import sys
+import time
 import tomllib
 import urllib.error
 import urllib.parse
@@ -23,7 +24,14 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-from modrinth_url import API_BASE, ApiRedirectHandler, is_api_url
+from modrinth_url import (
+    API_BASE,
+    API_RETRY_ATTEMPTS,
+    API_RETRY_DELAY_SECONDS,
+    ApiRedirectHandler,
+    is_api_url,
+    is_retryable_status,
+)
 
 KIND_DIRS = ("mods", "resourcepacks", "shaderpacks")
 KIND_EXT = {"mods": ".jar", "resourcepacks": ".zip", "shaderpacks": ".zip"}
@@ -144,24 +152,41 @@ def _download_bytes(url: str, max_bytes: int | None = None) -> bytes:
     return data
 
 
+def _is_retryable_fetch_error(exc: BaseException) -> bool:
+    if isinstance(exc, urllib.error.HTTPError):
+        return is_retryable_status(exc.code)
+    return isinstance(exc, (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException))
+
+
 def _fetch_version(version_id: str) -> dict:
     if not NAME_RE.fullmatch(version_id):
         raise MrpackError(f"version id inválido do Modrinth: {version_id!r}")
     url = f"{API_BASE}/version/{version_id}"
     if not is_api_url(url):
         raise MrpackError(f"URL fora da API do Modrinth: {url!r}")
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    try:
-        with _API_OPENER.open(request, timeout=30) as response:
-            final_url = response.geturl()
-            if not is_api_url(final_url):
-                raise MrpackError(f"resposta da API redirecionada para fora do Modrinth: {final_url!r}")
-            data = response.read(MAX_API_BYTES + 1)
-        if len(data) > MAX_API_BYTES:
-            raise MrpackError(f"resposta da versão {version_id} excede o teto de {MAX_API_BYTES} bytes")
-        return json.loads(data.decode("utf-8"))
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
-        raise MrpackError(f"não consegui consultar a versão {version_id} no Modrinth: {exc}") from exc
+    for attempt in range(API_RETRY_ATTEMPTS):
+        try:
+            request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            with _API_OPENER.open(request, timeout=30) as response:
+                final_url = response.geturl()
+                if not is_api_url(final_url):
+                    raise MrpackError(f"resposta da API redirecionada para fora do Modrinth: {final_url!r}")
+                data = response.read(MAX_API_BYTES + 1)
+            if len(data) > MAX_API_BYTES:
+                raise MrpackError(f"resposta da versão {version_id} excede o teto de {MAX_API_BYTES} bytes")
+            return json.loads(data.decode("utf-8"))
+        except MrpackError:
+            raise
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
+            if isinstance(exc, urllib.error.HTTPError):
+                try:
+                    exc.close()
+                except OSError:
+                    pass
+            if attempt + 1 >= API_RETRY_ATTEMPTS or not _is_retryable_fetch_error(exc):
+                raise MrpackError(f"não consegui consultar a versão {version_id} no Modrinth: {exc}") from exc
+            time.sleep(API_RETRY_DELAY_SECONDS * (2 ** attempt))
+    raise AssertionError("unreachable")
 
 
 def _zip_info(name: str) -> zipfile.ZipInfo:
