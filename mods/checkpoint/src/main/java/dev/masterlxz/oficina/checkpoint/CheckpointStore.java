@@ -435,8 +435,8 @@ public final class CheckpointStore {
 		}
 
 		run("commit", "--no-verify", "-m", cleanName);
-		String hash = run("rev-parse", "HEAD").stdout().strip();
 		maybeRunAutoGc();
+		String hash = run("rev-parse", "HEAD").stdout().strip();
 		return Optional.of(hash);
 	}
 
