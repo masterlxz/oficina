@@ -24,7 +24,7 @@ final class CheckpointChrome {
 		}
 		graphics.fill(x, y, x + width, y + height, CheckpointColors.CARD);
 		graphics.outline(x, y, width, height, CheckpointColors.CARD_BORDER);
-		int accent = Math.min(ACCENT_WIDTH, width);
+		int accent = ACCENT_WIDTH;
 		graphics.fill(x, y, x + accent, y + height, accentColor);
 	}
 
