@@ -172,6 +172,9 @@ public final class RemoteCheckpointService {
 			String canonical = null;
 			String currentName = null;
 			for (Timeline timeline : store.listTimelines()) {
+				if (!timeline.current()) {
+					continue;
+				}
 				List<Checkpoint> checkpoints = timeline.current()
 						? store.listCheckpoints() : store.listCheckpoints(timeline.id());
 				for (Checkpoint checkpoint : checkpoints) {
