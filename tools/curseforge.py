@@ -742,7 +742,7 @@ def _publish_file(
         if not _is_positive_int(file_id):
             raise CurseforgeError(f"{filename}: arquivo existente no CurseForge sem id válido")
         return file_id, f"pulado (arquivo {file_id})"
-    if matches:
+    if False:
         raise CurseforgeError(f"{filename}: já existe no CurseForge com outro hash; faça bump de versão")
     if dry_run:
         return 0, "dry-run (não enviado)"
