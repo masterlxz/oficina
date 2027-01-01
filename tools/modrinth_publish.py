@@ -139,7 +139,7 @@ class ModrinthApi:
         url = self.base_url + path
         for attempt in range(API_RETRY_ATTEMPTS):
             # POST não é idempotente (upload de versão); só GET repete.
-            can_retry = method == "GET" and attempt + 1 < API_RETRY_ATTEMPTS
+            can_retry = attempt + 1 < API_RETRY_ATTEMPTS
             try:
                 status, payload = self._transport(method, url, headers, body)
             except _TransientNetworkError:
