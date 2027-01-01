@@ -187,7 +187,7 @@ public final class RemoteProtocol {
 			writeBytes(out, screenshot);
 		}
 		byte[] bytes = out.toByteArray();
-		int maxBytes = screenshot != null ? MAX_UPLOAD_REQUEST_BYTES : MAX_REQUEST_BYTES;
+		int maxBytes = MAX_REQUEST_BYTES;
 		if (bytes.length > maxBytes) {
 			throw new IllegalArgumentException("Request is too large.");
 		}
