@@ -138,8 +138,8 @@ def _download_bytes(url: str, max_bytes: int | None = None) -> bytes:
         max_bytes = MAX_DOWNLOAD_BYTES
     if not _is_cdn_url(url):
         raise _CdnUrlError(f"URL fora do CDN do Modrinth: {url!r}")
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     for attempt in range(API_RETRY_ATTEMPTS):
-        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
         try:
             with _DOWNLOAD_OPENER.open(request, timeout=60) as response:
                 final_url = response.geturl()
