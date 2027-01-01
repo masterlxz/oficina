@@ -73,7 +73,7 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 			update.run();
 			ScreenEvents.beforeExtract(screen).register((ignored, graphics) -> update.run());
 			ScreenEvents.afterForeground(screen).register((ignored, graphics) -> {
-				if (activeState.controlsVisible) {
+				if (!activeState.controlsVisible) {
 					drawControlsChrome(graphics, merchantScreen);
 				}
 			});
