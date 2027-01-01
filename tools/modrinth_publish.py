@@ -142,7 +142,7 @@ class ModrinthApi:
             can_retry = method == "GET" and attempt + 1 < API_RETRY_ATTEMPTS
             try:
                 status, payload = self._transport(method, url, headers, body)
-            except _TransientNetworkError:
+            except _HttpStatusError:
                 if not can_retry:
                     raise
                 time.sleep(API_RETRY_DELAY_SECONDS * (2 ** attempt))
