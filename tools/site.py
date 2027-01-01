@@ -150,7 +150,6 @@ def _profile_modules(repo_root: Path, mc_version: str, profile: str) -> list[str
 
 def _own_mods(repo_root: Path) -> dict[str, dict[str, str]]:
     mods_dir = repo_root / "mods"
-    _reject_symlink_components(mods_dir, repo_root)
     if not mods_dir.is_dir():
         raise SiteError(f"pasta de mods próprios ausente: {mods_dir}")
     result: dict[str, dict[str, str]] = {}
