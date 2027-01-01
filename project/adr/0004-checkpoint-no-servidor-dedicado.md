@@ -44,7 +44,7 @@ volta para a mesma timeline. Compatibilidade: kinds 1–9 byte a byte iguais; cl
 pede 10; servidor antigo anuncia 1|2 e o cliente novo esconde `Edit`. `EDIT` usa o timeout de
 lista de 30 s como RENAME/DELETE (diferente de SAVE_SCREENSHOT=0): se o servidor aplicar depois
 do timeout, o cliente mostra `Could not edit the checkpoint: unknown error` e a tela de edição
-remota fica ocupada sem botão Back até o timeout (limite aceito, registrado em P-23). Custo:
+remota fica ocupada sem botão Back até o timeout (limite registrado em P-23). Custo:
 cada `EDIT` percorre `listTimelines`/`listCheckpoints` de cada lateral e um `rev-list` no store
 na thread do servidor, sem rate limit para op (como DELETE); não medido.
 

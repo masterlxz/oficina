@@ -555,6 +555,14 @@ class RemoteProtocolTest {
 		IllegalArgumentException emptyEncode = assertThrows(IllegalArgumentException.class,
 				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, hash, "Portal", new byte[0]));
 		assertEquals("Missing request argument.", emptyEncode.getMessage());
+
+		IllegalArgumentException requiredEmpty = assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE_SCREENSHOT, "A", null, new byte[0]));
+		assertEquals("Missing request argument.", requiredEmpty.getMessage());
+
+		IllegalArgumentException unexpectedScreenshot = assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.LIST, "a", null, new byte[0]));
+		assertEquals("Unexpected request argument.", unexpectedScreenshot.getMessage());
 	}
 
 	@Test
