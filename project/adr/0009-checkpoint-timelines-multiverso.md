@@ -11,6 +11,18 @@ Substitui partes dos ADRs 0002, 0003 e 0004 (linha
 única sem branches, commits
 automáticos de restore e comandos `/checkpoint`).
 
+**Nota (Sessão 49, P-23, PR #606 — edição local):** o nome exibido de um checkpoint pode ser
+editado sem reescrever o commit, em `.git/checkpoint-meta/names` (linhas `<hash><TAB>nome`,
+hash completo de 40/64 hex minúsculo, um nome por hash via `validateName`, arquivo ≤1 MiB,
+escrita atômica em temporário aleatório, falha fechada em pasta/arquivo/symlink/formato inválidos;
+limpeza de rótulos de hashes não alcançáveis no Delete, junto das screenshots). O rótulo vale em
+`listCheckpoints` (Main e lateral), `checkpointAt` e `resolveCheckpoint`; o commit e o histórico
+não mudam, então o assunto original continua no `git log`, mas deixa de resolver por nome depois
+da edição (só rótulo, hash ou prefixo); rótulos duplicados são permitidos (como nomes no Save).
+A foto de um checkpoint existente pode ser substituída por uma nova captura (`<hash>.png`
+sobrescrito, sem backup e sem mudar o hash). A edição remota (servidor Crafty) fica para o PR
+seguinte.
+
 ## Contexto
 
 O ADR 0002 nasceu com uma linha única e sem branches: todo restore gravava

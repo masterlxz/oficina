@@ -3,6 +3,8 @@ package dev.masterlxz.oficina.checkpoint;
 import dev.masterlxz.oficina.checkpoint.client.TimelineLayout;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -164,8 +166,33 @@ class TimelineLayoutTest {
 
 	@Test
 	void editButtonRowDoesNotOverlapTheActionButtonRow() {
-		assertEquals(TimelineLayout.CONFIRM_BUTTON_BOTTOM_OFFSET, TimelineLayout.EDIT_BUTTON_BOTTOM_OFFSET);
-		assertTrue(TimelineLayout.EDIT_BUTTON_BOTTOM_OFFSET - TimelineLayout.ACTION_BUTTON_BOTTOM_OFFSET
+		assertEquals(TimelineLayout.SECONDARY_ROW_BOTTOM_OFFSET, TimelineLayout.EDIT_BUTTON_BOTTOM_OFFSET);
+		assertTrue(TimelineLayout.SECONDARY_ROW_BOTTOM_OFFSET - TimelineLayout.ACTION_BUTTON_BOTTOM_OFFSET
 				>= TimelineLayout.ACTION_BUTTON_HEIGHT);
+	}
+
+	@Test
+	void secondaryRowButtonsDoNotOverlapAndStayInsideTheScreen() {
+		assertEquals(133, TimelineLayout.secondaryRowButtonX(427, 1, 0,
+				TimelineLayout.secondaryRowButtonWidth(427, 1)));
+		for (int screenWidth : List.of(280, 320, 427, 500)) {
+			for (int count : List.of(2, 3)) {
+				int buttonWidth = TimelineLayout.secondaryRowButtonWidth(screenWidth, count);
+				int first = TimelineLayout.secondaryRowButtonX(screenWidth, count, 0, buttonWidth);
+				int last = TimelineLayout.secondaryRowButtonX(screenWidth, count, count - 1, buttonWidth);
+				assertTrue(first >= 4, "screen=" + screenWidth + " count=" + count);
+				assertTrue(last + buttonWidth <= screenWidth, "screen=" + screenWidth + " count=" + count);
+				for (int i = 1; i < count; i++) {
+					int previousEnd = TimelineLayout.secondaryRowButtonX(screenWidth, count, i - 1, buttonWidth)
+							+ buttonWidth;
+					int nextStart = TimelineLayout.secondaryRowButtonX(screenWidth, count, i, buttonWidth);
+					assertTrue(nextStart >= previousEnd + TimelineLayout.SECONDARY_ROW_GAP,
+							"overlap at screen=" + screenWidth + " count=" + count + " index=" + i);
+				}
+			}
+		}
+		assertEquals(83, TimelineLayout.secondaryRowButtonX(427, 3, 0, 80));
+		assertEquals(173, TimelineLayout.secondaryRowButtonX(427, 3, 1, 80));
+		assertEquals(263, TimelineLayout.secondaryRowButtonX(427, 3, 2, 80));
 	}
 }

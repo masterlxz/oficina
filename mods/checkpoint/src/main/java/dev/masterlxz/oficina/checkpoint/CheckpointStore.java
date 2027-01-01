@@ -6,9 +6,12 @@ import org.slf4j.LoggerFactory;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.DirectoryStream;
@@ -39,8 +42,10 @@ import java.util.stream.Collectors;
 
 /**
  * Versions a world folder with the system git: each checkpoint is a commit
- * with the chosen name as its message. Main is always the current timeline;
- * alternative futures live in side timelines under refs/checkpoint/timelines.
+ * with the chosen name as its message; an edited display name lives in
+ * .git/checkpoint-meta/names keyed by the full commit hash and does not
+ * rewrite history. Main is always the current timeline; alternative futures
+ * live in side timelines under refs/checkpoint/timelines.
  */
 public final class CheckpointStore {
 	public static final int MAX_NAME_LENGTH = 200;
@@ -187,7 +192,7 @@ public final class CheckpointStore {
 		lock.lock();
 		try {
 			Path dotGit = requireRepo();
-			if (!isReachableCheckpoint(hash)) {
+			if (!isReachableCheckpoint(dotGit, hash)) {
 				throw new IllegalArgumentException("Could not find that checkpoint.");
 			}
 			Map<String, String> names = new LinkedHashMap<>(readNameMetadata(dotGit));
@@ -207,7 +212,7 @@ public final class CheckpointStore {
 		lock.lock();
 		try {
 			Path dotGit = requireRepo();
-			if (!isReachableCheckpoint(hash)) {
+			if (!isReachableCheckpoint(dotGit, hash)) {
 				throw new IllegalArgumentException("Could not find that checkpoint.");
 			}
 			writeScreenshot(dotGit, hash, png);
@@ -216,8 +221,18 @@ public final class CheckpointStore {
 		}
 	}
 
-	private boolean isReachableCheckpoint(String hash) {
-		return run("rev-list", "--all").stdout().lines().anyMatch(line -> line.equals(hash));
+	private boolean isReachableCheckpoint(Path dotGit, String hash) {
+		GitResult main = runAllowFailure("rev-list", MAIN_REF);
+		if (main.exitCode() == 0 && main.stdout().lines().anyMatch(hash::equals)) {
+			return true;
+		}
+		for (SideTimeline side : loadSideTimelines()) {
+			GitResult log = runAllowFailure("rev-list", side.hash());
+			if (log.exitCode() == 0 && log.stdout().lines().anyMatch(hash::equals)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -1205,7 +1220,15 @@ public final class CheckpointStore {
 		} catch (IOException e) {
 			throw new GitException("Could not read the checkpoint name metadata: " + e.getMessage(), e);
 		}
-		String content = new String(bytes, StandardCharsets.UTF_8);
+		String content;
+		try {
+			content = StandardCharsets.UTF_8.newDecoder()
+					.onMalformedInput(CodingErrorAction.REPORT)
+					.onUnmappableCharacter(CodingErrorAction.REPORT)
+					.decode(ByteBuffer.wrap(bytes)).toString();
+		} catch (CharacterCodingException e) {
+			throw new IllegalArgumentException("The checkpoint name metadata is invalid.", e);
+		}
 		if (content.isEmpty()) {
 			return Map.of();
 		}
@@ -1264,15 +1287,13 @@ public final class CheckpointStore {
 				String name = validateName(entry.getValue());
 				content.append(entry.getKey()).append('\t').append(name).append('\n');
 			}
-			Path temp = dir.resolve(NAME_META_FILE + ".tmp");
-			if (Files.exists(temp, LinkOption.NOFOLLOW_LINKS)
-					&& (Files.isSymbolicLink(temp) || !Files.isRegularFile(temp, LinkOption.NOFOLLOW_LINKS))) {
-				throw new IllegalArgumentException(
-						"The checkpoint name metadata temporary file is not a normal file; the checkpoint mod does not touch it.");
+			byte[] data = content.toString().getBytes(StandardCharsets.UTF_8);
+			if (data.length > MAX_NAME_META_BYTES) {
+				throw new IllegalArgumentException("The checkpoint name metadata file is too big.");
 			}
+			Path temp = Files.createTempFile(dir, NAME_META_FILE + "-", ".tmp");
 			try {
-				Files.writeString(temp, content.toString(), StandardCharsets.UTF_8,
-						StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE,
+				Files.write(temp, data, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE,
 						LinkOption.NOFOLLOW_LINKS);
 				try {
 					Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);

@@ -275,7 +275,7 @@ public final class CheckpointText {
 	}
 
 	public static String editScreenshotFailed(Throwable error) {
-		String message = error(error);
+		String message = cleanDisplay(error(error));
 		if (!message.endsWith(".")) {
 			message += ".";
 		}

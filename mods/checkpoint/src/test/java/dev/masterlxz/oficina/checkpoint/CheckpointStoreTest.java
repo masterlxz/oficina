@@ -1381,6 +1381,27 @@ class CheckpointStoreTest {
 	}
 
 	@Test
+	void editCheckpointNameAndScreenshotWorkForSideOnlyCheckpoint() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		store.saveCheckpoint("Base").orElseThrow();
+		write(worldDir.resolve("level.dat"), "second");
+		String hashB = store.saveCheckpoint("Later").orElseThrow();
+		store.restoreCheckpoint("Base");
+		byte[] png = pngBytes("side");
+
+		store.editCheckpointName(hashB, "Futuro");
+		store.editCheckpointScreenshot(hashB, png);
+
+		assertEquals(List.of("Base"), store.listCheckpoints().stream().map(Checkpoint::message).toList());
+		assertEquals(List.of("Futuro", "Base"),
+				store.listCheckpoints("Timeline 1").stream().map(Checkpoint::message).toList());
+		assertEquals(hashB + "\tFuturo\n", read(namesFile()));
+		assertArrayEquals(png, store.readScreenshot(hashB).orElseThrow());
+		assertEquals("Later", git("log", "-1", "--format=%s", hashB).strip());
+	}
+
+	@Test
 	void editCheckpointNameValidatesInputAndRejectsUnknownHashesWithoutWriting() throws Exception {
 		writeWorldFiles();
 		CheckpointStore store = new CheckpointStore(worldDir);
@@ -1435,10 +1456,24 @@ class CheckpointStoreTest {
 			IllegalArgumentException saveError = assertThrows(IllegalArgumentException.class,
 					() -> store.saveCheckpoint("Blocked"));
 			assertTrue(saveError.getMessage().contains("checkpoint name metadata"), saveError.getMessage());
+			IllegalArgumentException editError = assertThrows(IllegalArgumentException.class,
+					() -> store.editCheckpointName(hash, "Ghost"));
+			assertTrue(editError.getMessage().contains("checkpoint name metadata"), editError.getMessage());
+			IllegalArgumentException photoError = assertThrows(IllegalArgumentException.class,
+					() -> store.editCheckpointScreenshot(hash, pngBytes("x")));
+			assertTrue(photoError.getMessage().contains("checkpoint name metadata"), photoError.getMessage());
 			assertEquals(hash, git("rev-parse", "refs/heads/main").strip());
 			assertEquals("world", read(worldDir.resolve("level.dat")));
+			assertEquals(invalid, read(file));
 		}
 
+		Files.writeString(file, original, StandardCharsets.UTF_8);
+		Files.write(file, new byte[] {(byte) 0xFF, '\n'});
+		IllegalArgumentException utf8 = assertThrows(IllegalArgumentException.class, store::listCheckpoints);
+		assertTrue(utf8.getMessage().contains("checkpoint name metadata"), utf8.getMessage());
+		Files.write(file, new byte[1_048_577]);
+		IllegalArgumentException tooBig = assertThrows(IllegalArgumentException.class, store::listCheckpoints);
+		assertTrue(tooBig.getMessage().contains("checkpoint name metadata file is too big"), tooBig.getMessage());
 		Files.writeString(file, original, StandardCharsets.UTF_8);
 		Path outside = root.resolve("outside-names");
 		Files.writeString(outside, original, StandardCharsets.UTF_8);
@@ -1447,6 +1482,47 @@ class CheckpointStoreTest {
 		IllegalArgumentException symlink = assertThrows(IllegalArgumentException.class, store::listCheckpoints);
 		assertTrue(symlink.getMessage().contains("symlink"), symlink.getMessage());
 		assertEquals(original, Files.readString(outside, StandardCharsets.UTF_8));
+	}
+
+	@Test
+	void editRejectsCommitReachableOnlyThroughNonTimelineRef() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String base = store.saveCheckpoint("Base").orElseThrow();
+		String tree = git("rev-parse", "HEAD^{tree}").strip();
+		String orphan = git("-c", "user.name=t", "-c", "user.email=t@t", "commit-tree", tree,
+				"-p", base, "-m", "Orphan").strip();
+		git("update-ref", "refs/tags/orphan", orphan);
+
+		IllegalArgumentException nameError = assertThrows(IllegalArgumentException.class,
+				() -> store.editCheckpointName(orphan, "Ghost"));
+		assertEquals("Could not find that checkpoint.", nameError.getMessage());
+		IllegalArgumentException photoError = assertThrows(IllegalArgumentException.class,
+				() -> store.editCheckpointScreenshot(orphan, pngBytes("orphan")));
+		assertEquals("Could not find that checkpoint.", photoError.getMessage());
+		assertFalse(Files.exists(namesFile()));
+		assertFalse(Files.exists(screenshotFile(orphan)));
+
+		store.editCheckpointName(base, "Portal");
+		assertEquals("Portal", store.listCheckpoints().get(0).message());
+	}
+
+	@Test
+	void editCheckpointNameIgnoresPreexistingTempFileHardlink() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+		Path metaDir = worldDir.resolve(".git").resolve("checkpoint-meta");
+		Files.createDirectories(metaDir);
+		Path outside = root.resolve("outside-name-temp");
+		write(outside, "keep");
+		Path plantedTemp = metaDir.resolve("names.tmp");
+		Files.createLink(plantedTemp, outside);
+
+		store.editCheckpointName(hash, "Portal");
+
+		assertEquals("keep", read(outside));
+		assertEquals(hash + "\tPortal\n", read(namesFile()));
 	}
 
 	@Test
@@ -1491,6 +1567,43 @@ class CheckpointStoreTest {
 
 		assertArrayEquals(original, store.readScreenshot(hash).orElseThrow());
 		assertArrayEquals(original, Files.readAllBytes(screenshotFile(hash)));
+	}
+
+	@Test
+	void invalidEditsPreserveExistingNameMetadataAndPhoto() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+		byte[] originalPhoto = pngBytes("original");
+		store.saveScreenshot(hash, originalPhoto);
+		store.editCheckpointName(hash, "Portal");
+		String originalNames = read(namesFile());
+
+		assertThrows(IllegalArgumentException.class, () -> store.editCheckpointName(hash, ""));
+		assertThrows(IllegalArgumentException.class, () -> store.editCheckpointName(hash, "bad\u00a7name"));
+		assertThrows(IllegalArgumentException.class, () -> store.editCheckpointName(hash, "x".repeat(201)));
+		assertThrows(IllegalArgumentException.class, () -> store.editCheckpointName("f".repeat(40), "Ghost"));
+		assertThrows(IllegalArgumentException.class, () -> store.editCheckpointName("../escape", "Ghost"));
+		assertThrows(IllegalArgumentException.class, () -> store.editCheckpointScreenshot(hash, new byte[] {1}));
+		assertThrows(IllegalArgumentException.class, () -> store.editCheckpointScreenshot("f".repeat(40), pngBytes("x")));
+
+		assertEquals(originalNames, read(namesFile()));
+		assertEquals("Portal", store.listCheckpoints().get(0).message());
+		assertArrayEquals(originalPhoto, store.readScreenshot(hash).orElseThrow());
+	}
+
+	@Test
+	void deleteCheckpointRemovesNameMetadataFileWhenEmpty() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+		store.editCheckpointName(hash, "Portal");
+		assertTrue(Files.exists(namesFile()));
+
+		assertEquals(1, store.deleteCheckpoint(hash));
+
+		assertFalse(Files.exists(namesFile()));
+		assertTrue(store.listCheckpoints().isEmpty());
 	}
 
 	@Test

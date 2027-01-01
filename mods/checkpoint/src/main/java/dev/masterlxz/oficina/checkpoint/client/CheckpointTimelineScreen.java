@@ -210,13 +210,19 @@ public final class CheckpointTimelineScreen extends Screen {
 	}
 
 	private void addCheckpointPageButtons() {
+		boolean withEdit = state.canEdit();
+		int count = withEdit ? 3 : 2;
+		int buttonWidth = TimelineLayout.secondaryRowButtonWidth(width, count);
+		int previousX = TimelineLayout.secondaryRowButtonX(width, count, 0, buttonWidth);
+		int nextX = TimelineLayout.secondaryRowButtonX(width, count, withEdit ? 2 : 1, buttonWidth);
 		addRenderableWidget(Button.builder(Component.literal("Previous"), button -> {
 					if (state.changePage(-1, checkpoints.size())) {
 						startScreenshotLoading();
 						rebuildWidgets();
 					}
 				})
-				.bounds(width / 2 - 90, height - 52, 80, 20)
+				.bounds(previousX, height - TimelineLayout.SECONDARY_ROW_BOTTOM_OFFSET, buttonWidth,
+						TimelineLayout.ACTION_BUTTON_HEIGHT)
 				.build());
 		addRenderableWidget(Button.builder(Component.literal("Next"), button -> {
 					if (state.changePage(1, checkpoints.size())) {
@@ -224,7 +230,8 @@ public final class CheckpointTimelineScreen extends Screen {
 						rebuildWidgets();
 					}
 				})
-				.bounds(width / 2 + 10, height - 52, 80, 20)
+				.bounds(nextX, height - TimelineLayout.SECONDARY_ROW_BOTTOM_OFFSET, buttonWidth,
+						TimelineLayout.ACTION_BUTTON_HEIGHT)
 				.build());
 	}
 
@@ -307,10 +314,12 @@ public final class CheckpointTimelineScreen extends Screen {
 	}
 
 	private void addEditButton() {
-		int buttonWidth = Math.min(160, Math.max(40, width - 24));
-		int x = (width - buttonWidth) / 2;
+		int count = checkpoints.size() > TimelineLayout.PER_PAGE ? 3 : 1;
+		int index = count == 3 ? 1 : 0;
+		int buttonWidth = TimelineLayout.secondaryRowButtonWidth(width, count);
+		int x = TimelineLayout.secondaryRowButtonX(width, count, index, buttonWidth);
 		addRenderableWidget(Button.builder(Component.literal("Edit"), button -> openEdit())
-				.bounds(x, height - TimelineLayout.EDIT_BUTTON_BOTTOM_OFFSET, buttonWidth,
+				.bounds(x, height - TimelineLayout.SECONDARY_ROW_BOTTOM_OFFSET, buttonWidth,
 						TimelineLayout.ACTION_BUTTON_HEIGHT)
 				.build());
 	}

@@ -221,6 +221,8 @@ class CheckpointTextTest {
 				CheckpointText.editScreenshotFailed("   "));
 		assertEquals("Checkpoint updated, but the screenshot could not be saved: badname.",
 				CheckpointText.editScreenshotFailed("bad\u00a7name"));
+		assertEquals("Checkpoint updated, but the screenshot could not be saved: clean.",
+				CheckpointText.editScreenshotFailed(new IllegalStateException("clean\u00a7")));
 	}
 
 	@Test

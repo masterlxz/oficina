@@ -3,6 +3,7 @@ package dev.masterlxz.oficina.checkpoint.client;
 import dev.masterlxz.oficina.checkpoint.CheckpointMod;
 import dev.masterlxz.oficina.checkpoint.CheckpointStore;
 import dev.masterlxz.oficina.checkpoint.CheckpointText;
+import dev.masterlxz.oficina.checkpoint.EditCheckpointFlow;
 import dev.masterlxz.oficina.checkpoint.ScreenshotCaptureState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -28,6 +29,7 @@ public final class EditCheckpointScreen extends Screen {
 	private boolean statusError;
 	private boolean busy;
 	private String pendingName;
+	private boolean pendingTakePhoto;
 	private boolean takeScreenshot;
 	private final ScreenshotCaptureState captureState = new ScreenshotCaptureState();
 	private int captureGeneration;
@@ -77,7 +79,7 @@ public final class EditCheckpointScreen extends Screen {
 		if (captureState.tick() && pendingName != null && !editStarted) {
 			CheckpointScreenshotCapture.cancel();
 			if (this.minecraft != null) {
-				performEdit(this.minecraft, pendingName, null,
+				performEdit(this.minecraft, pendingName, pendingTakePhoto, null,
 						new IllegalStateException("The screenshot timed out."));
 			}
 		}
@@ -132,6 +134,7 @@ public final class EditCheckpointScreen extends Screen {
 			return;
 		}
 		pendingName = name;
+		pendingTakePhoto = takePhoto;
 		editStarted = false;
 		captureState.clear();
 		int generation = ++captureGeneration;
@@ -147,7 +150,7 @@ public final class EditCheckpointScreen extends Screen {
 					client.execute(() -> {
 						if (client.gui.screen() == this && generation == captureGeneration && !editStarted) {
 							captureState.clear();
-							performEdit(client, name, png, error);
+							performEdit(client, name, true, png, error);
 						}
 					});
 				} catch (Throwable e) {
@@ -159,28 +162,21 @@ public final class EditCheckpointScreen extends Screen {
 			}
 			captureState.clear();
 			CheckpointScreenshotCapture.cancel();
-			performEdit(client, name, null, new IllegalStateException("A screenshot is already being taken."));
+			performEdit(client, name, true, null, new IllegalStateException("A screenshot is already being taken."));
 			return;
 		}
-		performEdit(client, name, null, null);
+		performEdit(client, name, false, null, null);
 	}
 
-	private void performEdit(Minecraft client, String name, byte[] screenshot, Throwable screenshotError) {
+	private void performEdit(Minecraft client, String name, boolean takePhoto, byte[] screenshot,
+			Throwable screenshotError) {
 		if (editStarted) {
 			return;
 		}
 		editStarted = true;
 		captureState.clear();
-		boolean nameChanged = !name.equals(currentName);
-		if (screenshotError != null && !nameChanged) {
-			busy = false;
-			status = "Could not edit the checkpoint: " + CheckpointText.error(screenshotError);
-			statusError = true;
-			rebuildWidgets();
-			return;
-		}
 		try {
-			Thread.ofVirtual().start(() -> runEdit(client, name, nameChanged, screenshot, screenshotError));
+			Thread.ofVirtual().start(() -> runEdit(client, name, takePhoto, screenshot, screenshotError));
 		} catch (Throwable t) {
 			CheckpointMod.LOGGER.error("Could not start editing checkpoint {}", targetHash, t);
 			busy = false;
@@ -190,53 +186,33 @@ public final class EditCheckpointScreen extends Screen {
 		}
 	}
 
-	private void runEdit(Minecraft client, String name, boolean nameChanged, byte[] screenshot, Throwable screenshotError) {
-		String result;
-		boolean error = false;
+	private void runEdit(Minecraft client, String name, boolean takePhoto, byte[] screenshot,
+			Throwable screenshotError) {
+		EditCheckpointFlow.Result result;
 		try {
-			CheckpointStore store = new CheckpointStore(worldDir);
-			if (nameChanged) {
-				store.editCheckpointName(targetHash, name);
-			}
-			if (screenshotError != null) {
-				result = CheckpointText.editScreenshotFailed(screenshotError);
-			} else if (screenshot != null) {
-				try {
-					store.editCheckpointScreenshot(targetHash, screenshot);
-					result = CheckpointText.editResult();
-				} catch (Throwable t) {
-					if (nameChanged) {
-						CheckpointMod.LOGGER.warn("Could not save the checkpoint screenshot for {}", targetHash, t);
-						result = CheckpointText.editScreenshotFailed(t);
-					} else {
-						CheckpointMod.LOGGER.error("Failed to edit checkpoint screenshot {}", targetHash, t);
-						error = true;
-						result = "Could not edit the checkpoint: " + CheckpointText.error(t);
-					}
-				}
-			} else {
-				result = CheckpointText.editResult();
-			}
+			result = EditCheckpointFlow.apply(new CheckpointStore(worldDir), targetHash, currentName, name,
+					takePhoto, screenshot, screenshotError);
 		} catch (Throwable t) {
-			CheckpointMod.LOGGER.error("Failed to edit checkpoint {} of {}", targetHash, worldDir, t);
-			error = true;
-			result = "Could not edit the checkpoint: " + CheckpointText.error(t);
+			CheckpointMod.LOGGER.error("Failed to start editing checkpoint {} of {}", targetHash, worldDir, t);
+			result = new EditCheckpointFlow.Result(
+					"Could not edit the checkpoint: " + CheckpointText.error(t), true);
 		}
-		String finalResult = result;
-		boolean finalError = error;
+		EditCheckpointFlow.Result finalResult = result;
 		try {
 			client.execute(() -> {
 				if (client.gui.screen() != this) {
 					return;
 				}
-				if (finalError) {
+				if (finalResult.message() == null) {
+					client.setScreenAndShow(parent);
+				} else if (finalResult.error()) {
 					busy = false;
-					status = finalResult;
+					status = finalResult.message();
 					statusError = true;
 					rebuildWidgets();
 				} else {
 					client.setScreenAndShow(new CheckpointTimelineScreen(listParent, worldDir, worldClosed,
-							finalResult, false, timelineId));
+							finalResult.message(), false, timelineId));
 				}
 			});
 		} catch (Throwable e) {
@@ -247,7 +223,6 @@ public final class EditCheckpointScreen extends Screen {
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics) {
 		CheckpointChrome.header(graphics, width);
-		CheckpointChrome.note(graphics, width, 44, 20, CheckpointColors.BRASS);
 		if (!busy) {
 			CheckpointChrome.panel(graphics, width / 2 - 132, 66, 264, 82, CheckpointColors.BRASS);
 		}
