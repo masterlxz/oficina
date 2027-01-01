@@ -225,7 +225,10 @@ dedicado/instalação manual. Requer `git` instalado no `PATH` do Minecraft.
   Trocar de timeline consome a lateral escolhida (vira `Main`) e guarda o topo anterior como
   lateral nova; renomear só vale para laterais (nome único, até 200 caracteres, sem `Main`);
   excluir um commit remove ele e todos os mais novos da timeline (excluir o primeiro esvazia a
-  timeline; os arquivos do mundo no disco não mudam; objetos só saem com `git gc`). Nomes de
+  timeline; os arquivos do mundo no disco não mudam; depois de Save com mudanças e de Delete
+  commits o mod roda `git gc --auto --quiet` best-effort — falha só vai para o log, sem falhar o
+  Save/Delete — com os limiares padrão do git (`gc.auto`: só depois de milhares de objetos
+  soltos; objetos excluídos seguem a retenção padrão do git; ver P-07). Nomes de
   checkpoint e de timeline com `§` ou caracteres Unicode de formatação (`Cf`) são recusados
   (assuntos de commits antigos nesses históricos são limpos na exibição) para evitar texto
   forjado na tela.
@@ -236,7 +239,8 @@ dedicado/instalação manual. Requer `git` instalado no `PATH` do Minecraft.
   `.git/checkpoint-meta/screenshots/<hash>.png`, dentro do `.git` do mundo e fora dos commits
   (não altera o hash do checkpoint); excluir commits apaga os PNGs de hashes que não sobraram
   em nenhuma timeline e os temporários `.png.tmp` deixados por crash, mesmo de checkpoint vivo
-  (o tamanho/medição do `.git` segue em P-07). O primeiro salvamento cria o
+  (o tamanho/medição do `.git` segue em P-07; o mod roda `git gc --auto` após Save/Delete, com os
+  limiares padrão do git). O primeiro salvamento cria o
   repositório; os seguintes são incrementais. O mod só usa um `.git` criado por ele (se a pasta
   já tiver um `.git` de outra ferramenta ou for symlink, ele recusa e explica na tela); mundos
   em pasta symlink também não aparecem na lista. Mundos já versionados pela versão anterior

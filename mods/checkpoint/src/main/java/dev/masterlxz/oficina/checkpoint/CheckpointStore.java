@@ -66,6 +66,10 @@ public final class CheckpointStore {
 	private static final int MAX_TIMELINE_META_BYTES = 1_048_576;
 	private static final Pattern TIMELINE_ID_PATTERN = Pattern.compile("t[1-9][0-9]{0,8}");
 	private static final long GIT_TIMEOUT_SECONDS = 600;
+	// [maintenance] auto=false stops `git commit` from spawning `maintenance run --auto --detach`;
+	// the store runs `git gc --auto` explicitly under its lock. [gc] autoDetach=false keeps that
+	// explicit gc in the foreground on every git version (the command passes no `--no-detach`;
+	// that option only exists since 2.47).
 	private static final String CANONICAL_CONFIG = String.join("\n",
 			"[core]",
 			"\trepositoryformatversion = 0",
@@ -78,6 +82,10 @@ public final class CheckpointStore {
 			"\temail = " + IDENTITY_EMAIL,
 			"[commit]",
 			"\tgpgsign = false",
+			"[maintenance]",
+			"\tauto = false",
+			"[gc]",
+			"\tautoDetach = false",
 			"");
 	private static final Logger LOGGER = LoggerFactory.getLogger(CheckpointStore.class);
 	private static final ConcurrentHashMap<Path, ReentrantLock> WORLD_LOCKS = new ConcurrentHashMap<>();
@@ -428,7 +436,20 @@ public final class CheckpointStore {
 		}
 
 		run("commit", "--no-verify", "-m", cleanName);
-		return Optional.of(run("rev-parse", "HEAD").stdout().strip());
+		String hash = run("rev-parse", "HEAD").stdout().strip();
+		maybeRunAutoGc();
+		return Optional.of(hash);
+	}
+
+	private void maybeRunAutoGc() {
+		try {
+			GitResult result = runAllowFailure("gc", "--auto", "--quiet");
+			if (result.exitCode() != 0) {
+				LOGGER.warn("Could not run git gc (exit {}): {}", result.exitCode(), result.stderr().strip());
+			}
+		} catch (RuntimeException e) {
+			LOGGER.warn("Could not run git gc", e);
+		}
 	}
 
 	/**
@@ -739,6 +760,7 @@ public final class CheckpointStore {
 				run("update-ref", MAIN_REF, parent);
 			}
 			cleanupOrphanScreenshots(dotGit);
+			maybeRunAutoGc();
 			return index + 1;
 		} finally {
 			lock.unlock();

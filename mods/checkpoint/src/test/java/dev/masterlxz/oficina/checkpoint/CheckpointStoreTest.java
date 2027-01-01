@@ -694,6 +694,87 @@ class CheckpointStoreTest {
 		}
 	}
 
+	private List<List<String>> readGitLog(Path logFile) throws IOException {
+		List<List<String>> commands = new ArrayList<>();
+		if (!Files.exists(logFile)) {
+			return commands;
+		}
+		for (String line : Files.readAllLines(logFile, StandardCharsets.UTF_8)) {
+			if (line.isEmpty()) {
+				continue;
+			}
+			List<String> args = new ArrayList<>(Arrays.asList(line.split("\t")));
+			int i = 0;
+			while (i + 1 < args.size() && args.get(i).equals("-c")) {
+				i += 2;
+			}
+			commands.add(new ArrayList<>(args.subList(i, args.size())));
+		}
+		return commands;
+	}
+
+	private static List<List<String>> commandsNamed(List<List<String>> commands, String name) {
+		return commands.stream().filter(args -> !args.isEmpty() && args.get(0).equals(name)).toList();
+	}
+
+	private String runWithLoggingGit(String mode, Path logFile, boolean failGc, String... modeArgs) throws Exception {
+		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "fake git shell is POSIX only");
+		assumeTrue(Files.isExecutable(Path.of("/bin/bash")), "/bin/bash needed for fake git");
+		String realGit = realGitExecutable();
+		assumeFalse(realGit.isEmpty(), "git not found");
+		assumeTrue(Files.isExecutable(Path.of(realGit)), "git is not executable: " + realGit);
+		Path fakeDir = Files.createDirectories(root.resolve("fake-log-bin-" + System.nanoTime()));
+		Path fakeGit = fakeDir.resolve("git");
+		String script = "#!/bin/bash\n"
+				+ "{\n"
+				+ "  for a in \"$@\"; do printf '%s\\t' \"$a\"; done\n"
+				+ "  printf '\\n'\n"
+				+ "} >> \"$FAKE_GIT_LOG\"\n"
+				+ "args=(\"$@\")\n"
+				+ "i=0\n"
+				+ "while [ \"$i\" -lt \"${#args[@]}\" ]; do\n"
+				+ "  if [ \"${args[$i]}\" = \"-c\" ]; then i=$((i+2)); else break; fi\n"
+				+ "done\n"
+				+ "cmd=\"${args[$i]:-}\"\n"
+				+ "if [ \"$cmd\" = \"gc\" ] && [ \"${FAKE_GIT_GC_FAIL:-0}\" = \"1\" ]; then\n"
+				+ "  echo \"fake gc failure\" >&2\n"
+				+ "  exit 1\n"
+				+ "fi\n"
+				+ "exec \"" + realGit + "\" \"$@\"\n";
+		Files.writeString(fakeGit, script, StandardCharsets.UTF_8);
+		Files.setPosixFilePermissions(fakeGit, PosixFilePermissions.fromString("rwxr-xr-x"));
+		String javaBinary = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+		Path outputFile = root.resolve("gc-runner-output-" + System.nanoTime() + ".txt");
+		List<String> command = new ArrayList<>();
+		command.add(javaBinary);
+		command.add("-cp");
+		command.add(System.getProperty("java.class.path"));
+		command.add(GcRunner.class.getName());
+		command.add(mode);
+		command.add(worldDir.toString());
+		command.addAll(Arrays.asList(modeArgs));
+		ProcessBuilder builder = new ProcessBuilder(command);
+		builder.redirectErrorStream(true);
+		builder.redirectOutput(outputFile.toFile());
+		String oldPath = builder.environment().getOrDefault("PATH", "");
+		builder.environment().put("PATH", fakeDir + java.io.File.pathSeparator + oldPath);
+		builder.environment().put("FAKE_GIT_LOG", logFile.toString());
+		builder.environment().put("FAKE_GIT_GC_FAIL", failGc ? "1" : "0");
+		Process child = builder.start();
+		try {
+			boolean finished = child.waitFor(60, java.util.concurrent.TimeUnit.SECONDS);
+			String output = Files.exists(outputFile) ? Files.readString(outputFile, StandardCharsets.UTF_8) : "";
+			assertTrue(finished, "gc runner timed out; output=" + output);
+			assertEquals(0, child.exitValue(), "runner failed: " + output);
+			return output;
+		} finally {
+			if (child.isAlive()) {
+				child.destroyForcibly();
+				child.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+			}
+		}
+	}
+
 	private static String realGitExecutable() throws Exception {
 		Path outputFile = Files.createTempFile("checkpoint-git-lookup-", ".txt");
 		try {
@@ -719,6 +800,29 @@ class CheckpointStoreTest {
 			}
 		} finally {
 			Files.deleteIfExists(outputFile);
+		}
+	}
+
+	public static final class GcRunner {
+		public static void main(String[] args) {
+			try {
+				CheckpointStore store = new CheckpointStore(Path.of(args[1]));
+				switch (args[0]) {
+					case "save" -> System.out.println("HASH=" + store.saveCheckpoint("Base").orElse(""));
+					case "save-twice" -> {
+						System.out.println("FIRST=" + store.saveCheckpoint("Base").orElse(""));
+						System.out.println("SECOND=" + store.saveCheckpoint("Again").orElse(""));
+					}
+					case "delete" -> System.out.println("REMOVED=" + store.deleteCheckpoint(args[2]));
+					default -> throw new IllegalArgumentException("unknown mode: " + args[0]);
+				}
+				System.out.flush();
+			} catch (Throwable t) {
+				System.out.println("ERR " + t.getClass().getSimpleName() + ": "
+						+ String.valueOf(t.getMessage()).replace('\n', ' '));
+				System.out.flush();
+				System.exit(1);
+			}
 		}
 	}
 
@@ -748,6 +852,91 @@ class CheckpointStoreTest {
 				System.exit(1);
 			}
 		}
+	}
+
+	@Test
+	void saveCheckpointRunsAutoGcInForegroundAfterCommit() throws Exception {
+		writeWorldFiles();
+		Path logFile = root.resolve("git-log-save.txt");
+
+		String output = runWithLoggingGit("save", logFile, false);
+
+		assertTrue(output.lines().anyMatch(line -> line.matches("HASH=[0-9a-f]{40}")), output);
+		String config = Files.readString(worldDir.resolve(".git").resolve("config"), StandardCharsets.UTF_8);
+		assertTrue(config.contains("[maintenance]\n\tauto = false"), config);
+		assertTrue(config.contains("[gc]\n\tautoDetach = false"), config);
+		assertEquals("false", git("config", "--get", "maintenance.auto").strip());
+		assertEquals("false", git("config", "--get", "gc.autoDetach").strip());
+		List<List<String>> commands = readGitLog(logFile);
+		List<List<String>> gc = commandsNamed(commands, "gc");
+		assertEquals(1, gc.size());
+		assertEquals(List.of("gc", "--auto", "--quiet"), gc.get(0));
+		assertEquals("gc", commands.get(commands.size() - 1).get(0));
+	}
+
+	@Test
+	void saveCheckpointWithoutChangesDoesNotRunGc() throws Exception {
+		writeWorldFiles();
+		Path logFile = root.resolve("git-log-save-nochange.txt");
+
+		String output = runWithLoggingGit("save-twice", logFile, false);
+
+		assertTrue(output.lines().anyMatch(line -> line.matches("FIRST=[0-9a-f]{40}")), output);
+		assertTrue(output.lines().anyMatch(line -> line.equals("SECOND=")), output);
+		assertEquals(1, commandsNamed(readGitLog(logFile), "gc").size());
+		assertEquals(1, new CheckpointStore(worldDir).listCheckpoints().size());
+	}
+
+	@Test
+	void deleteCheckpointRunsAutoGcAfterRefUpdateAndCleanup() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		store.saveCheckpoint("Base").orElseThrow();
+		write(worldDir.resolve("level.dat"), "later");
+		String later = store.saveCheckpoint("Later").orElseThrow();
+		store.saveScreenshot(later, pngBytes("later"));
+		Path logFile = root.resolve("git-log-delete.txt");
+
+		String output = runWithLoggingGit("delete", logFile, false, "Later");
+
+		assertTrue(output.lines().anyMatch(line -> line.equals("REMOVED=1")), output);
+		assertEquals(List.of("Base"), store.listCheckpoints().stream().map(Checkpoint::message).toList());
+		assertFalse(Files.exists(screenshotFile(later)));
+		List<List<String>> commands = readGitLog(logFile);
+		List<List<String>> gc = commandsNamed(commands, "gc");
+		assertEquals(1, gc.size());
+		assertEquals(List.of("gc", "--auto", "--quiet"), gc.get(0));
+		assertEquals("gc", commands.get(commands.size() - 1).get(0));
+		assertTrue(commands.stream().anyMatch(args -> !args.isEmpty() && args.get(0).equals("update-ref")));
+		assertTrue(commands.stream().anyMatch(args -> !args.isEmpty() && args.get(0).equals("rev-list")));
+	}
+
+	@Test
+	void autoGcFailureDoesNotFailSave() throws Exception {
+		writeWorldFiles();
+		Path logFile = root.resolve("git-log-save-gc-fail.txt");
+
+		String output = runWithLoggingGit("save", logFile, true);
+
+		assertTrue(output.lines().anyMatch(line -> line.matches("HASH=[0-9a-f]{40}")), output);
+		assertEquals(1, commandsNamed(readGitLog(logFile), "gc").size());
+		assertEquals(1, new CheckpointStore(worldDir).listCheckpoints().size());
+	}
+
+	@Test
+	void autoGcFailureDoesNotFailDelete() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		store.saveCheckpoint("Base").orElseThrow();
+		write(worldDir.resolve("level.dat"), "later");
+		store.saveCheckpoint("Later").orElseThrow();
+		Path logFile = root.resolve("git-log-delete-gc-fail.txt");
+
+		String output = runWithLoggingGit("delete", logFile, true, "Later");
+
+		assertTrue(output.lines().anyMatch(line -> line.equals("REMOVED=1")), output);
+		assertEquals(1, commandsNamed(readGitLog(logFile), "gc").size());
+		assertEquals(List.of("Base"), store.listCheckpoints().stream().map(Checkpoint::message).toList());
 	}
 
 	@Test

@@ -24,6 +24,12 @@ antigo). Miniaturas/screenshot remotos ficam para a 4b-4b. Decisão abaixo.
 **Nota (Sessão 22, Fatia 4b-4b):** a 4b-4b implementou o screenshot opcional no Save remoto
 (preview 320×180, até 256 KiB, enviado em chunks) e as miniaturas 32×18 na tela remota
 (`THUMBNAILS`); `CAPABILITY` passa a anunciar `FEATURES = 1|2`. Decisão abaixo.
+**Nota (Sessão 38, P-07):** Save (com mudanças) e Delete agora rodam `git gc --auto --quiet`
+best-effort no `CheckpointStore` sob o lock/`session.lock` depois da operação (falha só loga).
+No servidor dedicado isso roda na thread do servidor (o git já era síncrono aqui) e o DELETE
+remoto, que tem timeout de cliente de 30 s, pode estourar o tempo enquanto o gc roda depois de
+o delete já ter sido aplicado; Save remoto não tem timeout do cliente (WaitingScreen). Limite
+registrado em P-07; gc assíncrono/outro timeout ficam fora desta fatia.
 
 ## Contexto
 
