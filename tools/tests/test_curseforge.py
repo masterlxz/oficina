@@ -446,8 +446,8 @@ class TransportTest(unittest.TestCase):
             ("x" * 274 + f"Token provided: {secret}").encode(),
         ]
         for body in bodies:
-            def author_transport(method, url, headers, body=body):
-                return 400, body
+            def author_transport(method, url, headers, request_body, payload_body=body):
+                return 400, payload_body
 
             author = curseforge.AuthorApi(secret, transport=author_transport)
             with self.assertRaises(curseforge.CurseforgeError) as ctx:
