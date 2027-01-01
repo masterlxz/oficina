@@ -194,7 +194,7 @@ public final class RemoteCheckpointService {
 			} catch (IllegalArgumentException e) {
 				return validationError(e);
 			}
-			String displayedName = currentName == null ? null : sanitize(currentName, 200).strip();
+			String displayedName = currentName == null ? null : currentName.strip();
 			boolean nameChanged = !cleanName.equals(displayedName);
 			if (!nameChanged && screenshot == null) {
 				return encodeOrTooLarge(RemoteProtocol.Response.edited(null));
