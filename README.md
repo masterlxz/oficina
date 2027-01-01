@@ -42,6 +42,37 @@ push na `main` gera o `.mrpack` (`tools/mrpack.py`) e publica `checkpoint-<versa
 existe com o mesmo hash e falhando se a mesma versão mudar de conteúdo (faça bump de
 `mod_version`/`version`).
 
+## CurseForge
+
+O mesmo `Pack` publica o modpack **Vanilla But Better** e os mods próprios `checkpoint` e
+`simplebutbetter` no CurseForge (`tools/curseforge.py`, ADR 0014). O pack do CurseForge é
+parcial: usa só o que existe no CurseForge — fica sem **Fancy Items+**, **Fancy Glint+**,
+**Isometric Cubic Sun & Moon** e **TrueLightFX Lite** (o Modrinth/Pages continua completo), e
+**Jade** usa 26.4.1 (o `.pw.toml` do Modrinth usa 26.4.3). O mapeamento pinado
+(`project/curseforge.toml`) guarda `projectID`/`fileID`/hashes de cada arquivo.
+
+Para ligar (uma vez, no site do CurseForge e no GitHub):
+
+1. Crie sua conta e os três projetos no CurseForge, com ícone/descrição (os ícones estão em
+   `modrinth/icons/` e as descrições em `modrinth/descriptions/`): o modpack **Vanilla But
+   Better** (classe Modpacks, Minecraft 26.4.1, Fabric) e os mods **oficina-checkpoint** e
+   **simplebutbetter** (classe Mods, Fabric). Se o CurseForge atribuir outro slug, ajuste
+   `[project_slugs]` em `project/curseforge.toml`.
+2. Copie o **Project ID** numérico de cada página para `[projects]` em
+   `project/curseforge.toml` (`modpack`, `checkpoint`, `simplebutbetter`; 0 = não preenchido).
+3. Gere o **token de upload** em <https://www.curseforge.com/account/api-tokens> e a **API key**
+   da Core API (CurseForge for Studios) em <https://console.curseforge.com>.
+4. No GitHub, crie o environment `curseforge` (regra de deployment só na branch `main`) com os
+   secrets `CURSEFORGE_TOKEN` e `CURSEFORGE_API_KEY`, e a variable `CURSEFORGE_ENABLED=true`.
+
+Enquanto a variable não existir, o job `publish_curseforge` fica pulado. Quando ligado, cada
+push na `main` sobe os dois jars e o zip do pack (gerado de `_site/v`, `manifest.json` +
+`overrides/`). O upload do CurseForge **não é idempotente**: o script pula arquivo público com
+mesmo nome e hash, falha se o nome já existe com outro hash (faça bump de versão) e nunca
+repete um POST após erro incerto — se falhar no upload, confira a página *Files* do projeto
+antes de rodar de novo. A primeira publicação passa pela moderação do CurseForge; se o zip
+gerado for recusado, exporte o pack manualmente pelo CurseForge App.
+
 ## O que está no pack
 
 | Parte | Conteúdo |

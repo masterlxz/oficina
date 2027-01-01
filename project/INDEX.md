@@ -94,3 +94,8 @@
 - ADR 0013: P-17 item dropado no chão deitado e parado (só efeito visual, client-side): adota o
   pronto **ItemPhysic Lite** 1.6.13 + **CreativeCore** 2.14.28 no módulo `visual` (`.pw.toml`
   pinados; passo 0 e divergência de licença LGPL na ADR; conferência visual no Prism em P-17).
+- ADR 0014: P-22 publicação no CurseForge (`tools/curseforge.py`, `project/curseforge.toml`, job
+  `publish_curseforge` no `Pack`): modpack parcial (só o que existe no CF; sem Fancy Items+,
+  Fancy Glint+, Isometric Cubic Sun & Moon e TrueLightFX Lite; Jade 26.4.1) + `checkpoint` e
+  `simplebutbetter`; upload não idempotente, checagem de duplicata via Core API; setup manual
+  dos 3 projetos/segredos pelo dono; risco de a moderação do CF recusar o manifest gerado.

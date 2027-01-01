@@ -160,6 +160,15 @@ jobs:
         with:
           path: _site
 
+      - name: Upload do _site/v para o CurseForge
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pack-site
+          path: _site/v
+          if-no-files-found: error
+          retention-days: 7
+
   deploy:
     needs: test
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -228,3 +237,53 @@ jobs:
             --checkpoint-jar "${checkpoint_jars[0]}" \
             --simplebutbetter-jar "${simplebutbetter_jars[0]}" \
             --mrpack "${mrpacks[0]}"
+
+  publish_curseforge:
+    needs: [mods, test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CURSEFORGE_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    environment: curseforge
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Baixar jar do checkpoint
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: checkpoint-jar
+          path: _jars/checkpoint
+
+      - name: Baixar jar do simplebutbetter
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: simplebutbetter-jar
+          path: _jars/simplebutbetter
+
+      - name: Baixar site composto
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pack-site
+          path: _site/v
+
+      - name: Publicar no CurseForge
+        env:
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+          CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          checkpoint_jars=(_jars/checkpoint/checkpoint-*.jar)
+          simplebutbetter_jars=(_jars/simplebutbetter/simplebutbetter-*.jar)
+          if [ "${#checkpoint_jars[@]}" -ne 1 ] || [ "${#simplebutbetter_jars[@]}" -ne 1 ]; then
+            echo "::error::esperado exatamente um jar por mod"
+            exit 1
+          fi
+          python3 tools/curseforge.py --repo . --site _site \
+            --checkpoint-jar "${checkpoint_jars[0]}" \
+            --simplebutbetter-jar "${simplebutbetter_jars[0]}" \
+            --out-dir cfpack
