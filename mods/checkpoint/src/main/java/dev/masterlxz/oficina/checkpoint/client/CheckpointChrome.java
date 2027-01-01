@@ -47,9 +47,6 @@ final class CheckpointChrome {
 
 	static void footer(GuiGraphicsExtractor graphics, int width, int height, int contentBottom) {
 		int[] bounds = footerPanel(width, height, contentBottom);
-		if (bounds == null) {
-			return;
-		}
 		panel(graphics, bounds[0], bounds[1], bounds[2], bounds[3], CheckpointColors.BRASS);
 	}
 
