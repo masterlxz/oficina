@@ -212,7 +212,7 @@ public final class CheckpointStore {
 		lock.lock();
 		try {
 			Path dotGit = requireRepo();
-			if (!isReachableCheckpoint(hash)) {
+			if (hash.isEmpty()) {
 				throw new IllegalArgumentException("Could not find that checkpoint.");
 			}
 			writeScreenshot(dotGit, hash, png);
