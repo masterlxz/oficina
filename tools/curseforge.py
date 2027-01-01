@@ -196,7 +196,7 @@ def _zip_info(name: str, directory: bool = False) -> zipfile.ZipInfo:
     info.compress_type = zipfile.ZIP_STORED if directory else zipfile.ZIP_DEFLATED
     info.create_system = 3
     if directory:
-        info.external_attr = (0o040755 << 16) | 0x10
+        info.external_attr = 0o100644 << 16
     else:
         info.external_attr = 0o100644 << 16
     return info
