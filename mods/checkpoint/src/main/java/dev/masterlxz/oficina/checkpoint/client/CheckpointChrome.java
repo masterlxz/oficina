@@ -50,7 +50,7 @@ final class CheckpointChrome {
 		if (bounds == null) {
 			return;
 		}
-		panel(graphics, bounds[0], bounds[1], bounds[2], bounds[3], CheckpointColors.BRASS);
+		panel(graphics, bounds[1], bounds[0], bounds[2], bounds[3], CheckpointColors.BRASS);
 	}
 
 	static void dashedLine(GuiGraphicsExtractor graphics, int x, int fromY, int toY, int color) {
