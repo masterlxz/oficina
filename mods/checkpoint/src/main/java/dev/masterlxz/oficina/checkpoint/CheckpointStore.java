@@ -239,7 +239,7 @@ public final class CheckpointStore {
 		}
 		List<String> command = new ArrayList<>();
 		command.add("rev-list");
-		command.addAll(tips);
+		command.add("--all");
 		return new HashSet<>(run(command.toArray(new String[0])).stdout().lines().toList());
 	}
 
