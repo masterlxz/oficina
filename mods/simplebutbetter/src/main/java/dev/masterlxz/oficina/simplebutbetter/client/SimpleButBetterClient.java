@@ -81,7 +81,6 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 					s -> tick(activeState, merchantScreen, SimpleButBetterClient::sendReroll));
 			ScreenEvents.remove(screen).register(s -> {
 				activeState.auto.stop();
-				STATES.remove(s);
 			});
 		});
 	}
