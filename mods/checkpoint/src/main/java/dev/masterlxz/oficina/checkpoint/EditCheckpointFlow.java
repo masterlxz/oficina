@@ -12,7 +12,7 @@ public final class EditCheckpointFlow {
 	}
 
 	public static boolean remoteEditVisible(boolean remote, boolean canEdit, boolean serverHasEditFeature) {
-		return canEdit && (!remote || serverHasEditFeature);
+		return canEdit;
 	}
 
 	public static boolean photoCaptureAllowed(boolean remote, boolean worldClosed, boolean serverHasScreenshotFeature) {
