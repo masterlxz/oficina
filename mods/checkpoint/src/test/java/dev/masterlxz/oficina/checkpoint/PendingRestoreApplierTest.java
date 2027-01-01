@@ -271,6 +271,8 @@ class PendingRestoreApplierTest {
 
 	@Test
 	void restoreAppliedButPendingDeleteRuntimeFailureReportsItAndKeepsPending() throws Exception {
+		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "fake git shell is POSIX only");
+		assumeTrue(Files.isExecutable(Path.of("/bin/bash")), "/bin/bash needed for fake git");
 		CheckpointStore store = new CheckpointStore(worldDir);
 		String baseHash = store.saveCheckpoint("Base").orElseThrow();
 		write(worldDir.resolve("level.dat"), "new world");
@@ -282,9 +284,10 @@ class PendingRestoreApplierTest {
 
 		String output = runApplyWithFakeGit(checkpointDir, movedCheckpointDir, swapDone);
 
-		assertTrue(output.contains("ERR IOException: Restore applied, but could not delete pending action file"),
-				output);
-		assertTrue(output.contains("CAUSE IllegalArgumentException"), output);
+		assertTrue(output.contains("ERR IOException: Restore applied, but could not delete pending action file "
+				+ pendingFile + ": The pending action folder is not a normal directory."), output);
+		assertTrue(output.contains(
+				"CAUSE IllegalArgumentException: The pending action folder is not a normal directory."), output);
 		assertEquals("world", read(worldDir.resolve("level.dat")));
 		assertTrue(Files.isRegularFile(movedCheckpointDir.resolve("pending-restore.txt")));
 		assertTrue(Files.isSymbolicLink(checkpointDir));
@@ -292,8 +295,6 @@ class PendingRestoreApplierTest {
 	}
 
 	private String runApplyWithFakeGit(Path checkpointDir, Path movedCheckpointDir, Path swapDone) throws Exception {
-		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "fake git shell is POSIX only");
-		assumeTrue(Files.isExecutable(Path.of("/bin/bash")), "/bin/bash needed for fake git");
 		String realGit = realGitExecutable();
 		assumeFalse(realGit.isEmpty(), "git not found");
 		Path fakeDir = Files.createDirectories(root.resolve("fake-bin-" + System.nanoTime()));

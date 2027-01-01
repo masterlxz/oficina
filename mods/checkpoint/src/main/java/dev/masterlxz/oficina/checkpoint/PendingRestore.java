@@ -108,7 +108,7 @@ public record PendingRestore(Action action, String target) {
 			Files.writeString(temp, content, StandardCharsets.UTF_8,
 					StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE,
 					LinkOption.NOFOLLOW_LINKS);
-			moveIntoPlace(temp, target);
+			moveIntoPlace(temp, target, Files::move);
 		} finally {
 			try {
 				Files.deleteIfExists(temp);
@@ -116,10 +116,6 @@ public record PendingRestore(Action action, String target) {
 				// keep the original write/move failure
 			}
 		}
-	}
-
-	static void moveIntoPlace(Path temp, Path target) throws IOException {
-		moveIntoPlace(temp, target, Files::move);
 	}
 
 	static void moveIntoPlace(Path temp, Path target, MoveOperation mover) throws IOException {

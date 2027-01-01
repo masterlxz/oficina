@@ -14,6 +14,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -389,10 +390,11 @@ class PendingRestoreTest {
 		Path target = directory.resolve("pending-restore.txt");
 		Path temp = directory.resolve("pending-restore.txt.tmp");
 		Files.writeString(temp, "content");
-		List<List<CopyOption>> attempts = new ArrayList<>();
+		Files.writeString(target, "old");
+		List<Set<CopyOption>> attempts = new ArrayList<>();
 
 		PendingRestore.moveIntoPlace(temp, target, (source, destination, options) -> {
-			attempts.add(List.of(options));
+			attempts.add(Set.copyOf(List.of(options)));
 			if (List.of(options).contains(StandardCopyOption.ATOMIC_MOVE)) {
 				throw new AtomicMoveNotSupportedException(source.toString(), destination.toString(),
 						"atomic move unsupported");
@@ -401,9 +403,9 @@ class PendingRestoreTest {
 		});
 
 		assertEquals(2, attempts.size());
-		assertEquals(List.of(StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING),
+		assertEquals(Set.of(StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING),
 				attempts.get(0));
-		assertEquals(List.of(StandardCopyOption.REPLACE_EXISTING), attempts.get(1));
+		assertEquals(Set.of(StandardCopyOption.REPLACE_EXISTING), attempts.get(1));
 		assertEquals("content", Files.readString(target));
 		assertFalse(Files.exists(temp));
 	}
