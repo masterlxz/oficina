@@ -133,4 +133,8 @@ public final class TimelineUiState {
 	public boolean canRename() {
 		return !viewingMain() && confirm == Confirm.NONE;
 	}
+
+	public boolean canEdit() {
+		return selected >= 0 && confirm == Confirm.NONE;
+	}
 }

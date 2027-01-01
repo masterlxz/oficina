@@ -6,9 +6,12 @@ import org.slf4j.LoggerFactory;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.DirectoryStream;
@@ -39,8 +42,10 @@ import java.util.stream.Collectors;
 
 /**
  * Versions a world folder with the system git: each checkpoint is a commit
- * with the chosen name as its message. Main is always the current timeline;
- * alternative futures live in side timelines under refs/checkpoint/timelines.
+ * with the chosen name as its message; an edited display name lives in
+ * .git/checkpoint-meta/names keyed by the full commit hash and does not
+ * rewrite history. Main is always the current timeline; alternative futures
+ * live in side timelines under refs/checkpoint/timelines.
  */
 public final class CheckpointStore {
 	public static final int MAX_NAME_LENGTH = 200;
@@ -60,10 +65,12 @@ public final class CheckpointStore {
 	private static final String MAIN_HEAD = "ref: refs/heads/main\n";
 	private static final String META_DIR_NAME = "checkpoint-meta";
 	private static final String TIMELINE_META_FILE = "timelines";
+	private static final String NAME_META_FILE = "names";
 	private static final String SCREENSHOTS_DIR_NAME = "screenshots";
 	private static final Pattern COMMIT_HASH_PATTERN = Pattern.compile("[0-9a-f]{40}|[0-9a-f]{64}");
 	private static final byte[] PNG_SIGNATURE = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
 	private static final int MAX_TIMELINE_META_BYTES = 1_048_576;
+	private static final int MAX_NAME_META_BYTES = 1_048_576;
 	private static final Pattern TIMELINE_ID_PATTERN = Pattern.compile("t[1-9][0-9]{0,8}");
 	private static final long GIT_TIMEOUT_SECONDS = 600;
 	// [maintenance] auto=false stops `git commit` from spawning `maintenance run --auto --detach`;
@@ -146,30 +153,94 @@ public final class CheckpointStore {
 		lock.lock();
 		try {
 			Path dotGit = requireRepo();
-			Path dir = screenshotsDir(dotGit, true);
-			Path target = dir.resolve(hash + ".png");
-			requireNormalOptionalFile(target, "The checkpoint screenshot file");
-			Path temp = dir.resolve(hash + ".png.tmp");
-			requireNormalOptionalFile(temp, "The checkpoint screenshot temporary file");
-			try {
-				Files.write(temp, png, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
-						StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
-				try {
-					Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-				} catch (AtomicMoveNotSupportedException e) {
-					Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
-				}
-			} catch (IOException e) {
-				throw new GitException("Could not save the checkpoint screenshot: " + e.getMessage(), e);
-			} finally {
-				try {
-					Files.deleteIfExists(temp);
-				} catch (IOException ignored) {
-				}
-			}
+			writeScreenshot(dotGit, hash, png);
 		} finally {
 			lock.unlock();
 		}
+	}
+
+	private void writeScreenshot(Path dotGit, String hash, byte[] png) {
+		Path dir = screenshotsDir(dotGit, true);
+		Path target = dir.resolve(hash + ".png");
+		requireNormalOptionalFile(target, "The checkpoint screenshot file");
+		Path temp = dir.resolve(hash + ".png.tmp");
+		requireNormalOptionalFile(temp, "The checkpoint screenshot temporary file");
+		try {
+			Files.write(temp, png, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
+					StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
+			try {
+				Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+			} catch (AtomicMoveNotSupportedException e) {
+				Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+			}
+		} catch (IOException e) {
+			throw new GitException("Could not save the checkpoint screenshot: " + e.getMessage(), e);
+		} finally {
+			try {
+				Files.deleteIfExists(temp);
+			} catch (IOException ignored) {
+			}
+		}
+	}
+
+	/**
+	 * Sets the displayed name of an existing checkpoint without rewriting history.
+	 */
+	public void editCheckpointName(String fullHash, String newName) {
+		String hash = validateCommitHash(fullHash, "Invalid checkpoint hash.");
+		String cleanName = validateName(newName);
+		lock.lock();
+		try {
+			Path dotGit = requireRepo();
+			if (!isReachableCheckpoint(hash)) {
+				throw new IllegalArgumentException("Could not find that checkpoint.");
+			}
+			Map<String, String> names = new LinkedHashMap<>(readNameMetadata(dotGit));
+			names.put(hash, cleanName);
+			writeNameMetadata(dotGit, names);
+		} finally {
+			lock.unlock();
+		}
+	}
+
+	/**
+	 * Replaces the screenshot of an existing checkpoint without changing history.
+	 */
+	public void editCheckpointScreenshot(String fullHash, byte[] png) {
+		String hash = validateCommitHash(fullHash, "Invalid checkpoint hash.");
+		validatePng(png);
+		lock.lock();
+		try {
+			Path dotGit = requireRepo();
+			if (!isReachableCheckpoint(hash)) {
+				throw new IllegalArgumentException("Could not find that checkpoint.");
+			}
+			writeScreenshot(dotGit, hash, png);
+		} finally {
+			lock.unlock();
+		}
+	}
+
+	private boolean isReachableCheckpoint(String hash) {
+		return reachableCheckpointHashes().contains(hash);
+	}
+
+	private Set<String> reachableCheckpointHashes() {
+		List<String> tips = new ArrayList<>();
+		GitResult main = runAllowFailure("rev-parse", "--verify", MAIN_REF);
+		if (main.exitCode() == 0) {
+			tips.add(main.stdout().strip());
+		}
+		for (SideTimeline side : loadSideTimelines()) {
+			tips.add(side.hash());
+		}
+		if (tips.isEmpty()) {
+			return Set.of();
+		}
+		List<String> command = new ArrayList<>();
+		command.add("rev-list");
+		command.addAll(tips);
+		return new HashSet<>(run(command.toArray(new String[0])).stdout().lines().toList());
 	}
 
 	/**
@@ -267,8 +338,12 @@ public final class CheckpointStore {
 	}
 
 	private static String validateCommitHash(String fullHash) {
+		return validateCommitHash(fullHash, "Invalid checkpoint hash for screenshot.");
+	}
+
+	private static String validateCommitHash(String fullHash, String message) {
 		if (fullHash == null || !COMMIT_HASH_PATTERN.matcher(fullHash).matches()) {
-			throw new IllegalArgumentException("Invalid checkpoint hash for screenshot.");
+			throw new IllegalArgumentException(message);
 		}
 		return fullHash;
 	}
@@ -365,6 +440,44 @@ public final class CheckpointStore {
 			}
 		}
 		return dir;
+	}
+
+	private void cleanupOrphanCheckpointNames(Path dotGit) {
+		Map<String, String> names;
+		try {
+			Path file = dotGit.resolve(META_DIR_NAME).resolve(NAME_META_FILE);
+			if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+				return;
+			}
+			names = readNameMetadata(dotGit);
+		} catch (RuntimeException e) {
+			LOGGER.warn("Could not inspect checkpoint names in {}", dotGit, e);
+			return;
+		}
+		if (names.isEmpty()) {
+			return;
+		}
+		Set<String> reachable;
+		try {
+			reachable = reachableCheckpointHashes();
+		} catch (RuntimeException e) {
+			LOGGER.warn("Could not list reachable checkpoints to clean up names in {}", dotGit, e);
+			return;
+		}
+		Map<String, String> kept = new LinkedHashMap<>();
+		for (Map.Entry<String, String> entry : names.entrySet()) {
+			if (reachable.contains(entry.getKey())) {
+				kept.put(entry.getKey(), entry.getValue());
+			}
+		}
+		if (kept.size() == names.size()) {
+			return;
+		}
+		try {
+			writeNameMetadata(dotGit, kept);
+		} catch (RuntimeException e) {
+			LOGGER.warn("Could not clean up checkpoint names in {}", dotGit, e);
+		}
 	}
 
 	private void cleanupOrphanScreenshots(Path dotGit) {
@@ -604,10 +717,10 @@ public final class CheckpointStore {
 			if (isMainQuery(query)) {
 				return listCheckpointsInternal();
 			}
-			requireRepo();
+			Path dotGit = requireRepo();
 			SideTimeline chosen = findSideTimeline(loadSideTimelines(), query);
 			GitResult log = run("log", "--format=%H%x1f%aI%x1f%s", chosen.hash());
-			return parseCheckpointLog(log.stdout());
+			return parseCheckpointLog(log.stdout(), readNameMetadata(dotGit));
 		} finally {
 			lock.unlock();
 		}
@@ -760,6 +873,7 @@ public final class CheckpointStore {
 				run("update-ref", MAIN_REF, parent);
 			}
 			cleanupOrphanScreenshots(dotGit);
+			cleanupOrphanCheckpointNames(dotGit);
 			maybeRunAutoGc();
 			return index + 1;
 		} finally {
@@ -783,7 +897,7 @@ public final class CheckpointStore {
 
 	private Checkpoint checkpointAt(String hash) {
 		GitResult log = run("log", "-1", "--format=%H%x1f%aI%x1f%s", hash);
-		List<Checkpoint> parsed = parseCheckpointLog(log.stdout());
+		List<Checkpoint> parsed = parseCheckpointLog(log.stdout(), readNameMetadata(worldDir.resolve(".git")));
 		if (parsed.isEmpty()) {
 			throw new GitException("Could not read checkpoint " + hash + ".");
 		}
@@ -801,17 +915,19 @@ public final class CheckpointStore {
 			return List.of();
 		}
 		GitResult log = run("log", "--format=%H%x1f%aI%x1f%s");
-		return parseCheckpointLog(log.stdout());
+		return parseCheckpointLog(log.stdout(), readNameMetadata(dotGit));
 	}
 
-	private static List<Checkpoint> parseCheckpointLog(String output) {
+	private static List<Checkpoint> parseCheckpointLog(String output, Map<String, String> names) {
 		List<Checkpoint> checkpoints = new ArrayList<>();
 		for (String line : output.lines().toList()) {
 			String[] parts = line.split("\u001f", 3);
 			if (parts.length != 3) {
 				throw new GitException("Git returned the history in an unexpected format.");
 			}
-			checkpoints.add(new Checkpoint(parts[0], parts[1], CheckpointText.cleanDisplay(parts[2])));
+			String message = names.get(parts[0]);
+			checkpoints.add(new Checkpoint(parts[0], parts[1],
+					message != null ? message : CheckpointText.cleanDisplay(parts[2])));
 		}
 		return List.copyOf(checkpoints);
 	}
@@ -1086,6 +1202,123 @@ public final class CheckpointStore {
 		}
 	}
 
+	private static Map<String, String> readNameMetadata(Path dotGit) {
+		Path dir = dotGit.resolve(META_DIR_NAME);
+		if (!Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
+			return Map.of();
+		}
+		if (Files.isSymbolicLink(dir) || !Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
+			throw new IllegalArgumentException(
+					"The checkpoint name metadata folder is not a normal directory; the checkpoint mod does not touch it.");
+		}
+		Path file = dir.resolve(NAME_META_FILE);
+		if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+			return Map.of();
+		}
+		if (Files.isSymbolicLink(file) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+			throw new IllegalArgumentException(
+					"The checkpoint name metadata file is not a normal file; the checkpoint mod does not touch it.");
+		}
+		byte[] bytes;
+		try (InputStream in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+			bytes = in.readNBytes(MAX_NAME_META_BYTES + 1);
+			if (bytes.length > MAX_NAME_META_BYTES || in.read() != -1) {
+				throw new IllegalArgumentException("The checkpoint name metadata file is too big.");
+			}
+		} catch (IOException e) {
+			throw new GitException("Could not read the checkpoint name metadata: " + e.getMessage(), e);
+		}
+		String content;
+		try {
+			content = StandardCharsets.UTF_8.newDecoder()
+					.onMalformedInput(CodingErrorAction.REPORT)
+					.onUnmappableCharacter(CodingErrorAction.REPORT)
+					.decode(ByteBuffer.wrap(bytes)).toString();
+		} catch (CharacterCodingException e) {
+			throw new IllegalArgumentException("The checkpoint name metadata is invalid.", e);
+		}
+		if (content.isEmpty()) {
+			return Map.of();
+		}
+		if (!content.endsWith("\n")) {
+			throw new IllegalArgumentException(
+					"The checkpoint name metadata is invalid: it must end with a newline.");
+		}
+		Map<String, String> result = new LinkedHashMap<>();
+		String[] lines = content.split("\n", -1);
+		for (int i = 0; i < lines.length - 1; i++) {
+			String[] parts = lines[i].split("\t", -1);
+			if (parts.length != 2 || !COMMIT_HASH_PATTERN.matcher(parts[0]).matches()) {
+				throw new IllegalArgumentException("The checkpoint name metadata is invalid.");
+			}
+			String name;
+			try {
+				name = validateName(parts[1]);
+			} catch (IllegalArgumentException e) {
+				throw new IllegalArgumentException(
+						"The checkpoint name metadata is invalid: " + e.getMessage(), e);
+			}
+			if (result.put(parts[0], name) != null) {
+				throw new IllegalArgumentException(
+						"The checkpoint name metadata is invalid: repeated checkpoint hash.");
+			}
+		}
+		return result;
+	}
+
+	private static void writeNameMetadata(Path dotGit, Map<String, String> metadata) {
+		try {
+			Path dir = dotGit.resolve(META_DIR_NAME);
+			if (Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
+				if (Files.isSymbolicLink(dir) || !Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
+					throw new IllegalArgumentException(
+							"The checkpoint name metadata folder is not a normal directory; the checkpoint mod does not touch it.");
+				}
+			} else {
+				Files.createDirectory(dir);
+			}
+			Path file = dir.resolve(NAME_META_FILE);
+			if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)
+					&& (Files.isSymbolicLink(file) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))) {
+				throw new IllegalArgumentException(
+						"The checkpoint name metadata file is not a normal file; the checkpoint mod does not touch it.");
+			}
+			if (metadata.isEmpty()) {
+				Files.deleteIfExists(file);
+				return;
+			}
+			StringBuilder content = new StringBuilder();
+			for (Map.Entry<String, String> entry : metadata.entrySet()) {
+				if (!COMMIT_HASH_PATTERN.matcher(entry.getKey()).matches()) {
+					throw new IllegalArgumentException("Invalid checkpoint hash.");
+				}
+				String name = validateName(entry.getValue());
+				content.append(entry.getKey()).append('\t').append(name).append('\n');
+			}
+			byte[] data = content.toString().getBytes(StandardCharsets.UTF_8);
+			if (data.length > MAX_NAME_META_BYTES) {
+				throw new IllegalArgumentException("The checkpoint name metadata file is too big.");
+			}
+			Path temp = Files.createTempFile(dir, NAME_META_FILE + "-", ".tmp");
+			try {
+				Files.write(temp, data, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE,
+						LinkOption.NOFOLLOW_LINKS);
+				try {
+					Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+				} catch (AtomicMoveNotSupportedException e) {
+					Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+				}
+			} finally {
+				try {
+					Files.deleteIfExists(temp);
+				} catch (IOException ignored) {
+				}
+			}
+		} catch (IOException e) {
+			throw new GitException("Could not write the checkpoint name metadata: " + e.getMessage(), e);
+		}
+	}
+
 	public static String duplicateTimelineNameMessage(String name) {
 		return "There is already a timeline named \"" + name + "\".";
 	}
@@ -1196,6 +1429,7 @@ public final class CheckpointStore {
 						"The world's Git repository HEAD is not on the Main timeline; the checkpoint mod does not touch it.");
 			}
 			readTimelineMetadata(dotGit);
+			readNameMetadata(dotGit);
 			requireOptionalCommonFile(dotGit.resolve("index"));
 			requireOptionalCommonFile(dotGit.resolve("packed-refs"));
 			requireOptionalCommonFile(dotGit.resolve("info").resolve("exclude"));

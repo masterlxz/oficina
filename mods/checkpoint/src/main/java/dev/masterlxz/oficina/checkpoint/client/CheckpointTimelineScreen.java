@@ -31,7 +31,7 @@ import java.util.concurrent.Callable;
 /**
  * Checkpoint screen: tabs for Main and side timelines, a vertical timeline of
  * the chosen timeline (newest on top) and actions for saving, going back,
- * switching timelines, renaming side timelines and deleting commits.
+ * switching timelines, renaming side timelines, editing checkpoints and deleting commits.
  */
 public final class CheckpointTimelineScreen extends Screen {
 	private static final int CONFIRM_PANEL_TOP = 80;
@@ -210,13 +210,19 @@ public final class CheckpointTimelineScreen extends Screen {
 	}
 
 	private void addCheckpointPageButtons() {
+		boolean withEdit = !remote && state.canEdit();
+		int count = TimelineLayout.secondaryRowButtonCount(true, remote, state.canEdit());
+		int buttonWidth = TimelineLayout.secondaryRowButtonWidth(width, count);
+		int previousX = TimelineLayout.secondaryRowButtonX(width, count, 0, buttonWidth);
+		int nextX = TimelineLayout.secondaryRowButtonX(width, count, withEdit ? 2 : 1, buttonWidth);
 		addRenderableWidget(Button.builder(Component.literal("Previous"), button -> {
 					if (state.changePage(-1, checkpoints.size())) {
 						startScreenshotLoading();
 						rebuildWidgets();
 					}
 				})
-				.bounds(width / 2 - 90, height - 52, 80, 20)
+				.bounds(previousX, height - TimelineLayout.SECONDARY_ROW_BOTTOM_OFFSET, buttonWidth,
+						TimelineLayout.ACTION_BUTTON_HEIGHT)
 				.build());
 		addRenderableWidget(Button.builder(Component.literal("Next"), button -> {
 					if (state.changePage(1, checkpoints.size())) {
@@ -224,7 +230,8 @@ public final class CheckpointTimelineScreen extends Screen {
 						rebuildWidgets();
 					}
 				})
-				.bounds(width / 2 + 10, height - 52, 80, 20)
+				.bounds(nextX, height - TimelineLayout.SECONDARY_ROW_BOTTOM_OFFSET, buttonWidth,
+						TimelineLayout.ACTION_BUTTON_HEIGHT)
 				.build());
 	}
 
@@ -301,6 +308,21 @@ public final class CheckpointTimelineScreen extends Screen {
 						new int[] {60, 40});
 			}
 		}
+		if (state.canEdit()) {
+			addEditButton();
+		}
+	}
+
+	private void addEditButton() {
+		boolean paginated = checkpoints.size() > TimelineLayout.PER_PAGE;
+		int count = TimelineLayout.secondaryRowButtonCount(paginated, false, true);
+		int index = count == 3 ? 1 : 0;
+		int buttonWidth = TimelineLayout.secondaryRowButtonWidth(width, count);
+		int x = TimelineLayout.secondaryRowButtonX(width, count, index, buttonWidth);
+		addRenderableWidget(Button.builder(Component.literal("Edit"), button -> openEdit())
+				.bounds(x, height - TimelineLayout.SECONDARY_ROW_BOTTOM_OFFSET, buttonWidth,
+						TimelineLayout.ACTION_BUTTON_HEIGHT)
+				.build());
 	}
 
 	private void addButtonRow(String[] labels, Runnable[] actions, int[] weights) {
@@ -360,6 +382,15 @@ public final class CheckpointTimelineScreen extends Screen {
 		}
 		this.minecraft.setScreenAndShow(new RenameTimelineScreen(
 				this, parent, worldDir, worldClosed, viewed.id(), viewed.name()));
+	}
+
+	private void openEdit() {
+		Checkpoint target = selectedCheckpoint();
+		if (remote || busy || target == null) {
+			return;
+		}
+		this.minecraft.setScreenAndShow(new EditCheckpointScreen(
+				this, parent, worldDir, worldClosed, state.timelineId(), target.hash(), target.message()));
 	}
 
 	private void confirmPending() {

@@ -220,6 +220,13 @@ dedicado/instalação manual. Requer `git` instalado no `PATH` do Minecraft.
   reabre o mundo e mostra o resultado no chat ao entrar; se a aplicação falhar (o store faz
   rollback), a tela de erro no título oferece **Open world** e **Back to title**. O servidor
   dedicado usa o mesmo jar e tem a seção própria abaixo (ADR 0004).
+- **Editar checkpoint (singleplayer):** selecione um checkpoint (Main ou lateral) e clique em
+  **Edit** para mudar o nome exibido e/ou marcar **Take screenshot** (desmarcado por padrão;
+  escondido com o mundo fechado) para substituir a foto pela captura atual. O nome vai para
+  `.git/checkpoint-meta/names` sem reescrever o commit (o assunto original continua no `git log`,
+  mas deixa de ser encontrado por nome depois da edição); salvar sem mudanças não grava nada; se o
+  nome mudar e a foto falhar, o nome fica e a tela avisa. A edição no servidor dedicado ainda não
+  existe (PR seguinte).
 - **Timelines e excluir commits (núcleo):** `Main` é sempre a timeline atual; as laterais ficam
   em `.git/refs/checkpoint/timelines/tN` com nome editável em `.git/checkpoint-meta/timelines`.
   Trocar de timeline consome a lateral escolhida (vira `Main`) e guarda o topo anterior como

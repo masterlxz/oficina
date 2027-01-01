@@ -270,6 +270,32 @@ public final class CheckpointText {
 		return "Timeline renamed to \"" + truncate(newName == null ? "" : newName, 50) + "\".";
 	}
 
+	public static String editResult() {
+		return "Checkpoint updated.";
+	}
+
+	public static String editScreenshotFailed(Throwable error) {
+		String message = cleanDisplay(error(error));
+		if (message.isBlank()) {
+			message = error(null);
+		}
+		if (!message.endsWith(".")) {
+			message += ".";
+		}
+		return "Checkpoint updated, but the screenshot could not be saved: " + message;
+	}
+
+	public static String editScreenshotFailed(String message) {
+		String text = message == null || message.isBlank() ? error(null) : cleanDisplay(message);
+		if (text.isBlank()) {
+			text = error(null);
+		}
+		if (!text.endsWith(".")) {
+			text += ".";
+		}
+		return "Checkpoint updated, but the screenshot could not be saved: " + text;
+	}
+
 	public static String saveResult(String name, Optional<String> hash) {
 		if (hash == null || hash.isEmpty()) {
 			return "Nothing changed since the last checkpoint.";

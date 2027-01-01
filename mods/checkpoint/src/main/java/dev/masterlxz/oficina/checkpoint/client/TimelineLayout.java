@@ -19,6 +19,11 @@ public final class TimelineLayout {
 	public static final int ACTION_BUTTON_HEIGHT = 20;
 	public static final int ACTION_BUTTON_BOTTOM_OFFSET = 28;
 	public static final int CONFIRM_BUTTON_BOTTOM_OFFSET = 52;
+	public static final int SECONDARY_ROW_BOTTOM_OFFSET = 52;
+	public static final int SECONDARY_ROW_GAP = 10;
+	public static final int SECONDARY_BUTTON_MIN_WIDTH = 40;
+	public static final int SECONDARY_BUTTON_MAX_WIDTH = 80;
+	public static final int EDIT_BUTTON_MAX_WIDTH = 160;
 	public static final int THUMB_WIDTH = 32;
 	public static final int THUMB_HEIGHT = 18;
 	public static final int THUMB_RIGHT_MARGIN = 4;
@@ -102,6 +107,30 @@ public final class TimelineLayout {
 
 	public static int rowY(int row) {
 		return ROW_START + row * ROW_HEIGHT;
+	}
+
+	public static int secondaryRowButtonCount(boolean paginated, boolean remote, boolean canEdit) {
+		if (!paginated) {
+			return 1;
+		}
+		return !remote && canEdit ? 3 : 2;
+	}
+
+	public static int secondaryRowButtonWidth(int screenWidth, int count) {
+		int available = Math.max(count * SECONDARY_BUTTON_MIN_WIDTH,
+				screenWidth - 8 - (count - 1) * SECONDARY_ROW_GAP);
+		int width = available / count;
+		int max = count == 1 ? EDIT_BUTTON_MAX_WIDTH : SECONDARY_BUTTON_MAX_WIDTH;
+		return Math.min(max, Math.max(SECONDARY_BUTTON_MIN_WIDTH, width));
+	}
+
+	public static int secondaryRowStart(int screenWidth, int count, int buttonWidth) {
+		int total = count * buttonWidth + (count - 1) * SECONDARY_ROW_GAP;
+		return Math.max(4, (screenWidth - total) / 2);
+	}
+
+	public static int secondaryRowButtonX(int screenWidth, int count, int index, int buttonWidth) {
+		return secondaryRowStart(screenWidth, count, buttonWidth) + index * (buttonWidth + SECONDARY_ROW_GAP);
 	}
 
 	public static int cardRight(int screenWidth) {
