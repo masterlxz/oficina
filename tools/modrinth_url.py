@@ -45,9 +45,10 @@ def _parse_retry_after(value, *, now=None) -> float | None:
     if not text:
         return None
     if text.isascii() and text.isdigit():
-        if len(text.lstrip("0")) > 2:
+        digits = text.lstrip("0") or "0"
+        if len(digits) > len(str(int(API_RETRY_AFTER_MAX_SECONDS))):
             return API_RETRY_AFTER_MAX_SECONDS
-        seconds = int(text)
+        seconds = int(digits)
         if seconds > API_RETRY_AFTER_MAX_SECONDS:
             return API_RETRY_AFTER_MAX_SECONDS
         return float(seconds)

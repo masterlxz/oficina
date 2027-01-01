@@ -658,7 +658,7 @@ def http_error(
     code: int,
     reason: str = "erro",
     body: io.BytesIO | None = None,
-    headers: dict | None = None,
+    headers: dict | Message | None = None,
 ) -> urllib.error.HTTPError:
     return urllib.error.HTTPError(
         url,
@@ -698,6 +698,9 @@ class ModrinthUrlTest(unittest.TestCase):
             ("11", 10.0),
             ("99999999999999999999", 10.0),
             ("9" * 5000, 10.0),
+            ("0" * 5000, 0.0),
+            ("0" * 5000 + "5", 5.0),
+            ("0" * 5000 + "11", 10.0),
             ("0007", 7.0),
         ):
             with self.subTest(value=value):
