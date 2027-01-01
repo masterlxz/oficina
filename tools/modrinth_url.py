@@ -63,8 +63,6 @@ def _parse_retry_after(value, *, now=None) -> float | None:
     if now is None:
         now = datetime.now(timezone.utc)
     seconds = (when - now).total_seconds()
-    if seconds <= 0:
-        return 0.0
     return min(seconds, API_RETRY_AFTER_MAX_SECONDS)
 
 
