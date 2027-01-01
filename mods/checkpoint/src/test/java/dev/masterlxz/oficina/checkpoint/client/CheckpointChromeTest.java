@@ -124,11 +124,11 @@ class CheckpointChromeTest {
 	void headerDrawsPanelWithHeaderGeometry() {
 		GuiGraphicsExtractor graphics = mock(GuiGraphicsExtractor.class);
 
-		CheckpointChrome.header(graphics, 427);
+		CheckpointChrome.header(graphics, 500);
 
 		InOrder order = inOrder(graphics);
-		order.verify(graphics).fill(8, 4, 419, 26, CheckpointColors.CARD);
-		order.verify(graphics).outline(8, 4, 411, 22, CheckpointColors.CARD_BORDER);
+		order.verify(graphics).fill(8, 4, 492, 26, CheckpointColors.CARD);
+		order.verify(graphics).outline(8, 4, 484, 22, CheckpointColors.CARD_BORDER);
 		order.verify(graphics).fill(8, 4, 11, 26, CheckpointColors.BRASS);
 		verifyNoMoreInteractions(graphics);
 	}
@@ -137,12 +137,12 @@ class CheckpointChromeTest {
 	void noteDrawsPanelAtRequestedYWithRequestedAccent() {
 		GuiGraphicsExtractor graphics = mock(GuiGraphicsExtractor.class);
 
-		CheckpointChrome.note(graphics, 427, 28, 26, CheckpointColors.RED);
+		CheckpointChrome.note(graphics, 500, 31, 19, CheckpointColors.RED);
 
 		InOrder order = inOrder(graphics);
-		order.verify(graphics).fill(16, 28, 411, 54, CheckpointColors.CARD);
-		order.verify(graphics).outline(16, 28, 395, 26, CheckpointColors.CARD_BORDER);
-		order.verify(graphics).fill(16, 28, 19, 54, CheckpointColors.RED);
+		order.verify(graphics).fill(16, 31, 484, 50, CheckpointColors.CARD);
+		order.verify(graphics).outline(16, 31, 468, 19, CheckpointColors.CARD_BORDER);
+		order.verify(graphics).fill(16, 31, 19, 50, CheckpointColors.RED);
 		verifyNoMoreInteractions(graphics);
 	}
 
@@ -167,5 +167,28 @@ class CheckpointChromeTest {
 		CheckpointChrome.dashedLine(graphics, 10, 100, 99, CheckpointColors.YELLOW);
 
 		verifyNoInteractions(graphics);
+	}
+
+	@Test
+	void dashedLineStopsAtExactPeriodBoundary() {
+		GuiGraphicsExtractor graphics = mock(GuiGraphicsExtractor.class);
+
+		CheckpointChrome.dashedLine(graphics, 10, 100, 114, CheckpointColors.YELLOW);
+
+		InOrder order = inOrder(graphics);
+		order.verify(graphics).fill(9, 100, 11, 104, CheckpointColors.YELLOW);
+		order.verify(graphics).fill(9, 107, 11, 111, CheckpointColors.YELLOW);
+		verifyNoMoreInteractions(graphics);
+	}
+
+	@Test
+	void dashedLineClipsDashShorterThanDashOn() {
+		GuiGraphicsExtractor graphics = mock(GuiGraphicsExtractor.class);
+
+		CheckpointChrome.dashedLine(graphics, 10, 100, 102, CheckpointColors.YELLOW);
+
+		InOrder order = inOrder(graphics);
+		order.verify(graphics).fill(9, 100, 11, 102, CheckpointColors.YELLOW);
+		verifyNoMoreInteractions(graphics);
 	}
 }
