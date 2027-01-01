@@ -270,6 +270,11 @@ fabric = "0.20.1"
         )
         self.assertEqual(3, len(opener.calls))
         self.assertEqual([1.0, 2.0], sleeps)
+        self.assertIsInstance(ctx.exception.__cause__, mrpack.MrpackError)
+        self.assertEqual(
+            f"não consegui baixar {url}: HTTP Error 503: Service Unavailable",
+            str(ctx.exception.__cause__),
+        )
 
     def test_sha256_first_candidate_download_failure_still_tries_next(self) -> None:
         content = b"sha-content"
@@ -376,6 +381,53 @@ fabric = "0.20.1"
             f"não consegui baixar {other_url}: HTTP Error 404: Not Found",
             str(ctx.exception),
         )
+        self.assertIsInstance(ctx.exception.__cause__, mrpack.MrpackError)
+        self.assertEqual(
+            f"não consegui baixar {other_url}: HTTP Error 404: Not Found",
+            str(ctx.exception.__cause__),
+        )
+
+    def test_sha256_keeps_first_of_two_download_failures(self) -> None:
+        toml = self.site_root / "v" / MC / "padrao" / "mods" / "sodium.pw.toml"
+        toml.write_text(
+            toml.read_text(encoding="utf-8")
+            .replace('hash-format = "sha512"', 'hash-format = "sha256"')
+            .replace(DIGEST, hashlib.sha256(b"sha-content").hexdigest()),
+            encoding="utf-8",
+        )
+        other_url = "https://cdn.modrinth.com/data/sodium/versions/v1/other.jar"
+        sodium_url = "https://cdn.modrinth.com/data/sodium/versions/v1/sodium.jar"
+        self.files["v1"]["files"] = [
+            {
+                "filename": "sodium-other.jar",
+                "url": other_url,
+                "hashes": {"sha1": "a" * 40, "sha512": DIGEST},
+                "size": 5,
+            },
+            {
+                "filename": "sodium.jar",
+                "url": sodium_url,
+                "hashes": {"sha1": "a" * 40, "sha512": DIGEST},
+                "size": 5,
+            },
+        ]
+        opener = SequenceOpener(
+            http_error(other_url, 404, "Not Found"),
+            http_error(sodium_url, 503, "Service Unavailable"),
+            http_error(sodium_url, 503, "Service Unavailable"),
+            http_error(sodium_url, 503, "Service Unavailable"),
+        )
+        sleeps = []
+        with mock.patch.object(mrpack, "_DOWNLOAD_OPENER", opener), mock.patch("time.sleep", sleeps.append):
+            with self.assertRaises(mrpack.MrpackError) as ctx:
+                mrpack.build_mrpack(self.site_root, self.root / "shaout4", self.fetch, MC, "padrao")
+        self.assertEqual(
+            "mods/sodium.pw.toml: não consegui conferir o sha256 da versão v1: "
+            f"não consegui baixar {other_url}: HTTP Error 404: Not Found",
+            str(ctx.exception),
+        )
+        self.assertEqual(4, len(opener.calls))
+        self.assertEqual([1.0, 2.0], sleeps)
 
     def test_rejects_non_cdn_url(self) -> None:
         self.files["v1"]["files"][0]["url"] = "https://example.test/sodium.jar"
