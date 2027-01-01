@@ -99,7 +99,6 @@ def _source_origins(repo_root: Path, mc_version: str, modules: list[str]) -> dic
     for module in modules:
         roots.append((f"module:{module}", module, modules_dir / module))
     for source_id, label, root in roots:
-        _reject_symlink_components(root.parent, repo_root)
         if root.is_symlink():
             raise SiteError(f"diretório do pack não pode ser symlink: {root}")
         if source_id != "core" and not root.is_dir():
