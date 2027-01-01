@@ -118,7 +118,7 @@ class ModrinthApi:
                 headers = response.headers if response.headers is not None else {}
                 return response.status, headers, data
         except urllib.error.HTTPError as exc:
-            headers = exc.headers if exc.headers is not None else {}
+            headers = {}
             try:
                 try:
                     return exc.code, headers, exc.read(MAX_API_BYTES)
