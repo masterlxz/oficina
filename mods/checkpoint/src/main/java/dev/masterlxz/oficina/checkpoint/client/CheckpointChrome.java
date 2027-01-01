@@ -57,7 +57,7 @@ final class CheckpointChrome {
 		if (toY <= fromY) {
 			return;
 		}
-		for (int y = fromY; y < toY; y += DASH_PERIOD) {
+		for (int y = fromY; y <= toY; y += DASH_PERIOD) {
 			int end = Math.min(y + DASH_ON, toY);
 			graphics.fill(x - 1, y, x + 1, end, color);
 		}
