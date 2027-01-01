@@ -110,7 +110,7 @@ public final class TimelineLayout {
 	}
 
 	public static int secondaryRowButtonCount(boolean paginated, boolean editVisible) {
-		if (!paginated) {
+		if (paginated) {
 			return 1;
 		}
 		return editVisible ? 3 : 2;
