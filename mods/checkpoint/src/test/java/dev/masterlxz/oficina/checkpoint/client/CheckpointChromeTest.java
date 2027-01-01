@@ -1,9 +1,16 @@
 package dev.masterlxz.oficina.checkpoint.client;
 
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 class CheckpointChromeTest {
 	@Test
@@ -23,5 +30,55 @@ class CheckpointChromeTest {
 	void footerPanelRequiresPositivePanelWidth() {
 		assertNull(CheckpointChrome.footerPanel(16, 240, 0));
 		assertArrayEquals(new int[] {8, 185, 1, 51}, CheckpointChrome.footerPanel(17, 240, 0));
+	}
+
+	@Test
+	void footerDrawsPanelInBoundsWithBrassAccent() {
+		GuiGraphicsExtractor graphics = mock(GuiGraphicsExtractor.class);
+
+		CheckpointChrome.footer(graphics, 427, 240, 174);
+
+		InOrder order = inOrder(graphics);
+		order.verify(graphics).fill(8, 185, 419, 236, CheckpointColors.CARD);
+		order.verify(graphics).outline(8, 185, 411, 51, CheckpointColors.CARD_BORDER);
+		order.verify(graphics).fill(8, 185, 11, 236, CheckpointColors.BRASS);
+		verifyNoMoreInteractions(graphics);
+	}
+
+	@Test
+	void footerDrawsNothingWithoutRoom() {
+		GuiGraphicsExtractor graphics = mock(GuiGraphicsExtractor.class);
+
+		CheckpointChrome.footer(graphics, 427, 120, 0);
+		CheckpointChrome.footer(graphics, 427, 121, 66);
+		CheckpointChrome.footer(graphics, 16, 240, 0);
+
+		verifyNoInteractions(graphics);
+	}
+
+	@Test
+	void footerDrawsAtMinimumHeightBoundary() {
+		GuiGraphicsExtractor graphics = mock(GuiGraphicsExtractor.class);
+
+		CheckpointChrome.footer(graphics, 427, 121, 65);
+
+		InOrder order = inOrder(graphics);
+		order.verify(graphics).fill(8, 66, 419, 117, CheckpointColors.CARD);
+		order.verify(graphics).outline(8, 66, 411, 51, CheckpointColors.CARD_BORDER);
+		order.verify(graphics).fill(8, 66, 11, 117, CheckpointColors.BRASS);
+		verifyNoMoreInteractions(graphics);
+	}
+
+	@Test
+	void footerClampsAccentToNarrowPanel() {
+		GuiGraphicsExtractor graphics = mock(GuiGraphicsExtractor.class);
+
+		CheckpointChrome.footer(graphics, 17, 240, 0);
+
+		InOrder order = inOrder(graphics);
+		order.verify(graphics).fill(8, 185, 9, 236, CheckpointColors.CARD);
+		order.verify(graphics).outline(8, 185, 1, 51, CheckpointColors.CARD_BORDER);
+		order.verify(graphics).fill(8, 185, 9, 236, CheckpointColors.BRASS);
+		verifyNoMoreInteractions(graphics);
 	}
 }
