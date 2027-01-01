@@ -19,22 +19,6 @@ API_RETRY_AFTER_MAX_SECONDS = 10.0
 
 
 def _header_value(headers, name: str):
-    if headers is None:
-        return None
-    getter = getattr(headers, "get", None)
-    if callable(getter):
-        value = getter(name)
-        if value is None:
-            value = getter(name.lower())
-        if value is not None:
-            return value
-    try:
-        items = headers.items()
-    except AttributeError:
-        return None
-    for key, value in items:
-        if isinstance(key, str) and key.lower() == name.lower():
-            return value
     return None
 
 
