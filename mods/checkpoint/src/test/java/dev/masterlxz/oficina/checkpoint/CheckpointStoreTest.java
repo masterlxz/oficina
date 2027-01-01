@@ -1468,7 +1468,11 @@ class CheckpointStoreTest {
 		}
 
 		Files.writeString(file, original, StandardCharsets.UTF_8);
-		Files.write(file, new byte[] {(byte) 0xFF, '\n'});
+		byte[] prefix = (hash + "\t").getBytes(StandardCharsets.UTF_8);
+		byte[] badUtf8 = Arrays.copyOf(prefix, prefix.length + 2);
+		badUtf8[prefix.length] = (byte) 0xFF;
+		badUtf8[prefix.length + 1] = '\n';
+		Files.write(file, badUtf8);
 		IllegalArgumentException utf8 = assertThrows(IllegalArgumentException.class, store::listCheckpoints);
 		assertTrue(utf8.getMessage().contains("checkpoint name metadata"), utf8.getMessage());
 		Files.write(file, new byte[1_048_577]);
