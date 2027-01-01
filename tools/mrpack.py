@@ -164,9 +164,9 @@ def _fetch_version(version_id: str) -> dict:
     url = f"{API_BASE}/version/{version_id}"
     if not is_api_url(url):
         raise MrpackError(f"URL fora da API do Modrinth: {url!r}")
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     for attempt in range(API_RETRY_ATTEMPTS):
         try:
+            request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
             with _API_OPENER.open(request, timeout=30) as response:
                 final_url = response.geturl()
                 if not is_api_url(final_url):
@@ -178,6 +178,8 @@ def _fetch_version(version_id: str) -> dict:
         except MrpackError:
             raise
         except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
+            if isinstance(exc, urllib.error.HTTPError):
+                exc.close()
             if attempt + 1 >= API_RETRY_ATTEMPTS or not _is_retryable_fetch_error(exc):
                 raise MrpackError(f"não consegui consultar a versão {version_id} no Modrinth: {exc}") from exc
             time.sleep(API_RETRY_DELAY_SECONDS * (2 ** attempt))

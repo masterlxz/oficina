@@ -99,6 +99,7 @@ class ModrinthApi:
         self.base_url = base_url.rstrip("/")
         if not is_api_url(self.base_url):
             raise PublishError(f"base_url do Modrinth inválida: {base_url!r}")
+        # Transporte injetado (testes): devolve (status, payload); erro transitório é _TransientNetworkError.
         self._transport = request or self._urllib_request
 
     def _urllib_request(self, method: str, url: str, headers: dict, body: bytes | None):
@@ -116,9 +117,12 @@ class ModrinthApi:
                 return response.status, data
         except urllib.error.HTTPError as exc:
             try:
-                return exc.code, exc.read(MAX_API_BYTES)
-            except (OSError, ValueError, http.client.HTTPException):
-                return exc.code, b""
+                try:
+                    return exc.code, exc.read(MAX_API_BYTES)
+                except (OSError, ValueError, http.client.HTTPException):
+                    return exc.code, b""
+            finally:
+                exc.close()
         except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
             raise _TransientNetworkError(f"falha de rede falando com o Modrinth: {exc}") from exc
         except ValueError as exc:

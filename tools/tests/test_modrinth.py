@@ -654,6 +654,16 @@ def http_error(url: str, code: int, reason: str = "erro") -> urllib.error.HTTPEr
     return urllib.error.HTTPError(url, code, reason, {}, io.BytesIO(b"erro"))
 
 
+class ModrinthUrlTest(unittest.TestCase):
+    def test_is_retryable_status_boundaries(self) -> None:
+        for status in (429, 500, 503, 599):
+            with self.subTest(status=status):
+                self.assertTrue(modrinth_url.is_retryable_status(status))
+        for status in (400, 408, 428, 430, 499, 600):
+            with self.subTest(status=status):
+                self.assertFalse(modrinth_url.is_retryable_status(status))
+
+
 class MrpackDownloadTest(unittest.TestCase):
     CDN_URL = "https://cdn.modrinth.com/data/sodium/versions/v1/sodium.jar"
 
@@ -749,6 +759,7 @@ class MrpackDownloadTest(unittest.TestCase):
             with self.assertRaises(mrpack.MrpackError) as ctx:
                 mrpack._fetch_version("v1")
         self.assertIn("v1", str(ctx.exception))
+        self.assertIn("codec", str(ctx.exception))
         self.assertEqual(1, len(decode_opener.calls))
         self.assertEqual([], sleeps)
         http_opener = FakeOpener(exc=http.client.HTTPException("quebrado"))
@@ -781,6 +792,17 @@ class MrpackDownloadTest(unittest.TestCase):
         self.assertEqual(3, len(opener.calls))
         self.assertEqual([1.0, 2.0], sleeps)
 
+    def test_fetch_version_retries_timeout_and_oserror(self) -> None:
+        url = "https://api.modrinth.com/v2/version/v1"
+        for exc in (TimeoutError("timed out"), OSError("connection reset")):
+            with self.subTest(exc=type(exc).__name__):
+                opener = SequenceOpener(exc, FakeResponse(b'{"id": "v1"}', url))
+                sleeps = []
+                with mock.patch.object(mrpack, "_API_OPENER", opener), mock.patch("time.sleep", sleeps.append):
+                    self.assertEqual({"id": "v1"}, mrpack._fetch_version("v1"))
+                self.assertEqual(2, len(opener.calls))
+                self.assertEqual([1.0], sleeps)
+
     def test_fetch_version_gives_up_after_three_transient_failures(self) -> None:
         url = "https://api.modrinth.com/v2/version/v1"
         opener = SequenceOpener(http_error(url, 503), http_error(url, 503), http_error(url, 503))
@@ -789,6 +811,7 @@ class MrpackDownloadTest(unittest.TestCase):
             with self.assertRaises(mrpack.MrpackError) as ctx:
                 mrpack._fetch_version("v1")
         self.assertIn("não consegui consultar a versão v1 no Modrinth", str(ctx.exception))
+        self.assertIn("HTTP Error 503: erro", str(ctx.exception))
         self.assertEqual(3, len(opener.calls))
         self.assertEqual([1.0, 2.0], sleeps)
         self.assertEqual([], opener.results)
@@ -1076,6 +1099,32 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(2, len(opener.calls))
         self.assertEqual([1.0], sleeps)
 
+    def test_get_project_retries_timeout_and_oserror(self) -> None:
+        url = "https://api.modrinth.com/v2/project/oficina"
+        for exc in (TimeoutError("timed out"), OSError("connection reset")):
+            with self.subTest(exc=type(exc).__name__):
+                opener = SequenceOpener(exc, FakeResponse(b'{"id": "P1"}', url))
+                api = modrinth_publish.ModrinthApi("token-123")
+                sleeps = []
+                with mock.patch.object(modrinth_publish, "_API_OPENER", opener), mock.patch(
+                    "time.sleep", sleeps.append
+                ):
+                    self.assertEqual({"id": "P1"}, api.get_project("oficina"))
+                self.assertEqual(2, len(opener.calls))
+                self.assertEqual([1.0], sleeps)
+
+    def test_request_get_does_not_retry_redirect_error(self) -> None:
+        error = modrinth_publish.PublishError("redirect para fora da API do Modrinth: 'https://evil.test'")
+        opener = FakeOpener(exc=error)
+        api = modrinth_publish.ModrinthApi("token-123")
+        sleeps = []
+        with mock.patch.object(modrinth_publish, "_API_OPENER", opener), mock.patch("time.sleep", sleeps.append):
+            with self.assertRaises(modrinth_publish.PublishError) as ctx:
+                api.get_project("oficina")
+        self.assertIn("redirect", str(ctx.exception))
+        self.assertEqual(1, len(opener.calls))
+        self.assertEqual([], sleeps)
+
     def test_request_get_does_not_retry_non_transient_status(self) -> None:
         for status in (400, 401, 404, 408, 422):
             with self.subTest(status=status):
@@ -1101,15 +1150,19 @@ class PublishTest(unittest.TestCase):
         self.assertEqual([], sleeps)
 
     def test_request_post_network_error_is_not_retried(self) -> None:
-        api = modrinth_publish.ModrinthApi("token-123")
-        opener = FakeOpener(exc=urllib.error.URLError("offline"))
-        sleeps = []
-        with mock.patch.object(modrinth_publish, "_API_OPENER", opener), mock.patch("time.sleep", sleeps.append):
-            with self.assertRaises(modrinth_publish.PublishError) as ctx:
-                api._request("POST", "/version", b"data")
-        self.assertIn("falha de rede", str(ctx.exception))
-        self.assertEqual(1, len(opener.calls))
-        self.assertEqual([], sleeps)
+        for exc in (urllib.error.URLError("offline"), TimeoutError("timed out")):
+            with self.subTest(exc=type(exc).__name__):
+                api = modrinth_publish.ModrinthApi("token-123")
+                opener = FakeOpener(exc=exc)
+                sleeps = []
+                with mock.patch.object(modrinth_publish, "_API_OPENER", opener), mock.patch(
+                    "time.sleep", sleeps.append
+                ):
+                    with self.assertRaises(modrinth_publish.PublishError) as ctx:
+                        api._request("POST", "/version", b"data")
+                self.assertIn("falha de rede", str(ctx.exception))
+                self.assertEqual(1, len(opener.calls))
+                self.assertEqual([], sleeps)
 
     def test_request_get_does_not_retry_non_transient_network_error(self) -> None:
         api = modrinth_publish.ModrinthApi("token-123")
@@ -1254,10 +1307,13 @@ class PublishTest(unittest.TestCase):
     def test_urllib_request_rejects_final_url_outside_api(self) -> None:
         api = modrinth_publish.ModrinthApi("token-123")
         opener = FakeOpener(FakeResponse(b"{}", "https://evil.test/v2/project/oficina"))
-        with mock.patch.object(modrinth_publish, "_API_OPENER", opener):
+        sleeps = []
+        with mock.patch.object(modrinth_publish, "_API_OPENER", opener), mock.patch("time.sleep", sleeps.append):
             with self.assertRaises(modrinth_publish.PublishError) as ctx:
                 api._request("GET", "/project/oficina")
         self.assertIn("API", str(ctx.exception))
+        self.assertEqual(1, len(opener.calls))
+        self.assertEqual([], sleeps)
 
     def test_urllib_request_rejects_oversized_response_and_reads_capped(self) -> None:
         api = modrinth_publish.ModrinthApi("token-123")
