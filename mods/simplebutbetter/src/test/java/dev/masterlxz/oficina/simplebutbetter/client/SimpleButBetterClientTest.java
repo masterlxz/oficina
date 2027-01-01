@@ -132,7 +132,7 @@ class SimpleButBetterClientTest {
 	}
 
 	@Test
-	void controlsChromeDrawsFrameAndAccentAtButtonColumn() throws Exception {
+	void controlsChromeDrawsFrameAndAccentWithOddRemainder() throws Exception {
 		GuiGraphicsExtractor graphics = mock(GuiGraphicsExtractor.class);
 		MerchantScreen screen = screenWithSize(279, 169);
 
@@ -145,7 +145,7 @@ class SimpleButBetterClientTest {
 	}
 
 	@Test
-	void controlsChromeFollowsCenteredScreenGeometry() throws Exception {
+	void controlsChromeFollowsLargeEvenOffsetsOnWiderScreen() throws Exception {
 		GuiGraphicsExtractor graphics = mock(GuiGraphicsExtractor.class);
 		MerchantScreen screen = screenWithSize(500, 400);
 
@@ -154,6 +154,19 @@ class SimpleButBetterClientTest {
 		InOrder order = inOrder(graphics);
 		order.verify(graphics).outline(359, 120, 26, 70, SimpleButBetterColors.FRAME);
 		order.verify(graphics).fill(359, 120, 361, 190, SimpleButBetterColors.ACCENT);
+		verifyNoMoreInteractions(graphics);
+	}
+
+	@Test
+	void controlsChromeTruncatesNegativeOddRemainderOnNarrowScreen() throws Exception {
+		GuiGraphicsExtractor graphics = mock(GuiGraphicsExtractor.class);
+		MerchantScreen screen = screenWithSize(275, 165);
+
+		SimpleButBetterClient.drawControlsChrome(graphics, screen);
+
+		InOrder order = inOrder(graphics);
+		order.verify(graphics).outline(247, 3, 26, 70, SimpleButBetterColors.FRAME);
+		order.verify(graphics).fill(247, 3, 249, 73, SimpleButBetterColors.ACCENT);
 		verifyNoMoreInteractions(graphics);
 	}
 
