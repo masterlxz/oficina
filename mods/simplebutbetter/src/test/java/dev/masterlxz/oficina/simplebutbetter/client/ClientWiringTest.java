@@ -48,6 +48,11 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
+/**
+ * Drives the real ScreenEvents.AFTER_INIT registered once by the client entrypoint. Fabric has no
+ * unregister, so only this class registers/invokes those events in the module tests (the handlers
+ * are dispatched directly; ScreenMixin itself is not exercised here).
+ */
 class ClientWiringTest {
 	@BeforeAll
 	static void initializeClientEntrypoint() {
@@ -84,6 +89,10 @@ class ClientWiringTest {
 		assertEquals(1, f.afterForeground.listeners.size());
 		assertEquals(1, f.afterTick.listeners.size());
 		assertEquals(1, f.remove.listeners.size());
+		try (MockedStatic<ClientPlayNetworking> networking = mockStatic(ClientPlayNetworking.class)) {
+			press(manual);
+			networking.verify(() -> ClientPlayNetworking.send(RerollRequestPayload.INSTANCE));
+		}
 	}
 
 	@Test
@@ -105,10 +114,6 @@ class ClientWiringTest {
 		press(mode);
 		f.beforeExtract.listeners.get(0).beforeExtract(f.screen, mock(GuiGraphicsExtractor.class));
 		assertEquals("\u2264", mode.getMessage().getString());
-		RecordedEvent<ScreenEvents.BeforeExtract> oldBeforeExtract = f.beforeExtract;
-		RecordedEvent<ScreenEvents.AfterForeground> oldAfterForeground = f.afterForeground;
-		RecordedEvent<ScreenEvents.AfterTick> oldAfterTick = f.afterTick;
-		RecordedEvent<ScreenEvents.Remove> oldRemove = f.remove;
 
 		f.reinitialize(500, 400);
 		afterInit(f.screen, 500, 400);
@@ -128,10 +133,20 @@ class ClientWiringTest {
 		assertEquals(1, f.afterForeground.listeners.size());
 		assertEquals(1, f.afterTick.listeners.size());
 		assertEquals(1, f.remove.listeners.size());
-		assertEquals(1, oldBeforeExtract.listeners.size());
-		assertEquals(1, oldAfterForeground.listeners.size());
-		assertEquals(1, oldAfterTick.listeners.size());
-		assertEquals(1, oldRemove.listeners.size());
+
+		when(f.menu.getTraderLevel()).thenReturn(2);
+		f.beforeExtract.listeners.get(0).beforeExtract(f.screen, mock(GuiGraphicsExtractor.class));
+		assertFalse(manual.isVisible());
+		when(f.menu.getTraderLevel()).thenReturn(1);
+		f.beforeExtract.listeners.get(0).beforeExtract(f.screen, mock(GuiGraphicsExtractor.class));
+		assertTrue(manual.isVisible());
+
+		press(auto);
+		f.remove.listeners.get(0).onRemove(f.screen);
+		try (MockedStatic<ClientPlayNetworking> networking = mockStatic(ClientPlayNetworking.class)) {
+			f.afterTick.listeners.get(0).afterTick(f.screen);
+			networking.verify(() -> ClientPlayNetworking.send(RerollRequestPayload.INSTANCE), never());
+		}
 	}
 
 	@Test
@@ -281,13 +296,11 @@ class ClientWiringTest {
 	}
 
 	@Test
-	void resizeKeepsSortStateAndReRegistersEventsOnTheNewScreenEvents() throws Exception {
+	void resizeKeepsSortStateAndReRegistersBeforeExtractOnNewScreenEvents() throws Exception {
 		ContainerFixture f = new ContainerFixture(chestMenu(3), 10, 30, 176, 320);
 		afterInit(f.screen, 320, 240);
 		Button rows = button(f.widgets, 0);
 		Button columns = button(f.widgets, 1);
-		RecordedEvent<ScreenEvents.BeforeExtract> oldBeforeExtract = f.beforeExtract;
-		RecordedEvent<ScreenEvents.Remove> oldRemove = f.remove;
 
 		f.reinitialize(125, 9, 176, 426);
 		afterInit(f.screen, 426, 240);
@@ -300,13 +313,46 @@ class ClientWiringTest {
 		assertEquals(325, columns.getX());
 		assertEquals(9, columns.getY());
 		assertEquals(1, f.beforeExtract.listeners.size());
+
+		ScreenEvents.BeforeExtract beforeExtract = f.beforeExtract.listeners.get(0);
+		f.setAccessor(20, 40, 176);
+		beforeExtract.beforeExtract(f.screen, mock(GuiGraphicsExtractor.class));
+		assertEquals(154, rows.getX());
+		assertEquals(18, rows.getY());
+		assertEquals(176, columns.getX());
+		assertEquals(18, columns.getY());
+	}
+
+	@Test
+	void resizeReRegistersSortRemoveOnNewScreenEvents() throws Exception {
+		ContainerFixture f = new ContainerFixture(chestMenu(3), 10, 30, 176, 320);
+		afterInit(f.screen, 320, 240);
+
+		f.reinitialize(125, 9, 176, 426);
+		afterInit(f.screen, 426, 240);
+
 		assertEquals(1, f.remove.listeners.size());
-		assertEquals(1, oldBeforeExtract.listeners.size());
-		assertEquals(1, oldRemove.listeners.size());
+		ScreenEvents.BeforeExtract beforeExtract = f.beforeExtract.listeners.get(0);
+		Button rows = button(f.widgets, 0);
+		Button columns = button(f.widgets, 1);
+		f.setAccessor(20, 40, 176);
+		beforeExtract.beforeExtract(f.screen, mock(GuiGraphicsExtractor.class));
+		assertEquals(154, rows.getX());
+		assertEquals(18, rows.getY());
+		assertEquals(176, columns.getX());
+		assertEquals(18, columns.getY());
+
+		f.remove.listeners.get(0).onRemove(f.screen);
+		f.setAccessor(30, 50, 176);
+		beforeExtract.beforeExtract(f.screen, mock(GuiGraphicsExtractor.class));
+		assertEquals(154, rows.getX());
+		assertEquals(18, rows.getY());
+		assertEquals(176, columns.getX());
+		assertEquals(18, columns.getY());
 	}
 
 	private static void afterInit(Screen screen, int width, int height) {
-		// The client parameter is not read by either AFTER_INIT handler.
+		// Direct dispatch to the registered listeners (not ScreenMixin); neither reads the client.
 		ScreenEvents.AFTER_INIT.invoker().afterInit(null, screen, width, height);
 	}
 
@@ -319,7 +365,6 @@ class ClientWiringTest {
 		final MerchantMenu menu;
 		final MerchantScreenAccessor accessor;
 		final ScreenExtensions extensions;
-		final MerchantOffers offers;
 		List<AbstractWidget> widgets = new ArrayList<>();
 		RecordedEvent<ScreenEvents.BeforeExtract> beforeExtract = new RecordedEvent<>();
 		RecordedEvent<ScreenEvents.AfterForeground> afterForeground = new RecordedEvent<>();
@@ -329,7 +374,6 @@ class ClientWiringTest {
 		MerchantFixture(
 				int traderLevel, int traderXp, MerchantOffers offers,
 				int selectedIndex, boolean hasSelectedTrade) throws Exception {
-			this.offers = offers;
 			screen = mock(MerchantScreen.class,
 					withSettings().extraInterfaces(MerchantScreenAccessor.class, ScreenExtensions.class));
 			menu = mock(MerchantMenu.class);
@@ -355,7 +399,7 @@ class ClientWiringTest {
 		}
 
 		void reinitialize(int width, int height) throws Exception {
-			widgets = new ArrayList<>();
+			// Resize keeps the screen's renderables but recreates the per-screen events.
 			beforeExtract = new RecordedEvent<>();
 			afterForeground = new RecordedEvent<>();
 			afterTick = new RecordedEvent<>();
@@ -399,7 +443,7 @@ class ClientWiringTest {
 		}
 
 		void reinitialize(int left, int top, int imageWidth, int screenWidth) throws Exception {
-			widgets = new ArrayList<>();
+			// Resize keeps the screen's renderables but recreates the per-screen events.
 			beforeExtract = new RecordedEvent<>();
 			remove = new RecordedEvent<>();
 			setAccessor(left, top, imageWidth);
