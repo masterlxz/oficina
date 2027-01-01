@@ -57,6 +57,19 @@ class CheckpointChromeTest {
 	}
 
 	@Test
+	void footerDrawsAtMinimumHeightBoundary() {
+		GuiGraphicsExtractor graphics = mock(GuiGraphicsExtractor.class);
+
+		CheckpointChrome.footer(graphics, 427, 121, 65);
+
+		InOrder order = inOrder(graphics);
+		order.verify(graphics).fill(8, 66, 419, 117, CheckpointColors.CARD);
+		order.verify(graphics).outline(8, 66, 411, 51, CheckpointColors.CARD_BORDER);
+		order.verify(graphics).fill(8, 66, 11, 117, CheckpointColors.BRASS);
+		verifyNoMoreInteractions(graphics);
+	}
+
+	@Test
 	void footerClampsAccentToNarrowPanel() {
 		GuiGraphicsExtractor graphics = mock(GuiGraphicsExtractor.class);
 
