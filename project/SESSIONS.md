@@ -2,6 +2,12 @@
 
 > Mais recente no topo.
 
+### 2027-01-01 — Sessão 48 (P-10: primeiro uso real do `checkpoint` em Crafty; P-23: pedido de editar commits)
+
+- **Pedido/decisão**: o dono reportou que o mod funcionou no **Crafty** (servidor dedicado Fabric) e pediu o registro; disse que **não testou Go back**. Pediu também (ideia/feature request) poder **editar commits** do checkpoint, tanto **foto** (screenshot) quanto **texto** (mensagem). Nenhuma mudança de código nesta sessão.
+- **Feito (PR #605, commit só de registro)**: `PENDING.md` P-10 ganhou o registro do primeiro uso real no Crafty (parcial: passos não detalhados, Go back não testado, restante segue não verificado); novo **P-23** (editar commits — texto e foto; escopo a decidir); `OVERVIEW.md`/`SESSIONS.md` atualizados.
+- **Não verificado**: o que exatamente o dono exercitou no Crafty (Save remoto, screenshot/miniatura, Rename/Delete, `.git` persistido, mensagens/erros) e Go back/Switch com Restart; a feature de P-23 não foi desenhada nem implementada. Produto da vez (anchor): nada.
+
 ### 2027-01-01 — Sessão 47 (P-21: desenho da moldura dos controles do `simplebutbetter` testado com `GuiGraphicsExtractor` mockado)
 
 - **Pedido/decisão**: na abertura, o dono seguiu a recomendação e autorizou: fechar a lacuna de teste de `SimpleButBetterClient.drawControlsChrome` (`SimpleButBetterClient.java:231-238`) com `GuiGraphicsExtractor` mockado, mesmo padrão dos PRs #583/#587; `drawControlsChrome` passou de `private` a package-private (teste no mesmo pacote), sem mudar o corpo. Fora de escopo: produção além da visibilidade, fiação `SimpleButBetterClient.onInitializeClient`/`ScreenEvents` e `SortClient.register()`/eventos (P-12/P-16), conferência visual no Prism (P-12/P-13/P-16/P-21).
