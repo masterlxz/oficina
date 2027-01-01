@@ -46,6 +46,7 @@ public final class SortClient {
 				return;
 			}
 			ScreenState state = STATES.get(containerScreen);
+			boolean first = state == null;
 			if (state == null) {
 				state = createState();
 				STATES.put(containerScreen, state);
@@ -60,7 +61,9 @@ public final class SortClient {
 					updatePositions(current, containerScreen);
 				}
 			});
-			ScreenEvents.remove(screen).register(s -> STATES.remove(s));
+			if (first) {
+				ScreenEvents.remove(screen).register(s -> STATES.remove(s));
+			}
 		});
 	}
 
