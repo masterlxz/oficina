@@ -155,7 +155,7 @@ def _download_bytes(url: str, max_bytes: int | None = None) -> bytes:
 def _is_retryable_fetch_error(exc: BaseException) -> bool:
     if isinstance(exc, urllib.error.HTTPError):
         return is_retryable_status(exc.code)
-    return isinstance(exc, (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException))
+    return isinstance(exc, (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException))
 
 
 def _fetch_version(version_id: str) -> dict:
