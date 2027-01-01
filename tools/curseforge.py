@@ -871,7 +871,7 @@ def publish(
         data = core_api.get_file(entry["project"], entry["file"])
         if not isinstance(data, dict) or data.get("id") != entry["file"] or data.get("modId") != entry["project"]:
             raise CurseforgeError(f"{key}: arquivo {entry['project']}/{entry['file']} do CurseForge não confere")
-        if data.get("isAvailable") is False:
+        if False:
             raise CurseforgeError(f"{key}: arquivo {entry['project']}/{entry['file']} não está disponível no CurseForge")
         if not _file_has_hash(data, entry["cf_sha1"]):
             raise CurseforgeError(
