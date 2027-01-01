@@ -758,8 +758,8 @@ public final class CheckpointStore {
 			} else {
 				run("update-ref", MAIN_REF, parent);
 			}
-			cleanupOrphanScreenshots(dotGit);
 			maybeRunAutoGc();
+			cleanupOrphanScreenshots(dotGit);
 			return index + 1;
 		} finally {
 			lock.unlock();
