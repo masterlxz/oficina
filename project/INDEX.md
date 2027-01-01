@@ -91,3 +91,6 @@
   booleano `simplebutbetter:sort`; servidor valida menu/`stillValid` e ordena só os slots do
   contêiner (merge por item+componentes, id crescente, estável; colunas em grade 9×N/9×3/5×1/3×3),
   sem inventário do jogador, Crafter ou menus modados.
+- ADR 0013: P-17 item dropado no chão deitado e parado (só efeito visual, client-side): adota o
+  pronto **ItemPhysic Lite** 1.6.13 + **CreativeCore** 2.14.28 no módulo `visual` (`.pw.toml`
+  pinados; passo 0 e divergência de licença LGPL na ADR; conferência visual no Prism em P-17).
