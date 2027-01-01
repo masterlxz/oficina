@@ -123,10 +123,7 @@ class ModrinthApi:
                 except (OSError, ValueError, http.client.HTTPException):
                     return exc.code, b""
             finally:
-                try:
-                    exc.close()
-                except OSError:
-                    pass
+                pass
         except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
             raise _TransientNetworkError(f"falha de rede falando com o Modrinth: {exc}") from exc
         except ValueError as exc:
