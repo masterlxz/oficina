@@ -543,7 +543,7 @@ class AuthorApi:
         if len(payload) > limit:
             raise CurseforgeError(f"resposta do CurseForge excede o teto de {limit} bytes")
         if status < 200 or status >= 300:
-            detail = _redact(payload.decode("utf-8", errors="replace"), self.token)[:300]
+            detail = _redact(payload.decode("utf-8", errors="replace")[:300], self.token)
             raise CurseforgeError(f"CurseForge respondeu {status} em {method} {path}: {detail}")
         return payload
 
