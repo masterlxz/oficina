@@ -155,7 +155,7 @@ def _download_bytes(url: str, max_bytes: int | None = None) -> bytes:
                 except OSError:
                     pass
             if attempt + 1 >= API_RETRY_ATTEMPTS or not _is_retryable_fetch_error(exc):
-                raise MrpackError(f"não consegui baixar {url}: {exc}") from exc
+                raise MrpackError(f"não consegui baixar {url}") from exc
             time.sleep(retry_delay_seconds(attempt, headers))
             continue
         if len(data) > max_bytes:
