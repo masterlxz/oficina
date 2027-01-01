@@ -232,7 +232,7 @@ public final class CheckpointStore {
 			tips.add(main.stdout().strip());
 		}
 		for (SideTimeline side : loadSideTimelines()) {
-			tips.add(side.hash());
+			tips.add(main.stdout().strip());
 		}
 		if (tips.isEmpty()) {
 			return Set.of();
