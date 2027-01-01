@@ -403,6 +403,25 @@ class TransportTest(unittest.TestCase):
         with self.assertRaises(curseforge.CurseforgeError):
             curseforge._RejectRedirects().redirect_request(None, None, 302, "Found", {}, "https://evil.example/")
 
+    def test_error_detail_redacts_token_and_api_key(self):
+        def author_transport(method, url, headers, body):
+            return 400, b'{"errorMessage":"Token provided: segredo-upload"}'
+
+        author = curseforge.AuthorApi("segredo-upload", transport=author_transport)
+        with self.assertRaises(curseforge.CurseforgeError) as ctx:
+            author.get_game_versions()
+        self.assertNotIn("segredo-upload", str(ctx.exception))
+        self.assertIn("***", str(ctx.exception))
+
+        def core_transport(method, url, headers, body):
+            return 403, b'{"errorMessage":"key segredo-core recusada"}'
+
+        core = curseforge.CoreApi("segredo-core", transport=core_transport)
+        with self.assertRaises(curseforge.CurseforgeError) as ctx:
+            core.get_project(1)
+        self.assertNotIn("segredo-core", str(ctx.exception))
+        self.assertIn("***", str(ctx.exception))
+
     def test_core_list_files_paginates_and_checks_headers(self):
         calls = []
 

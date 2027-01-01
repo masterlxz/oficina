@@ -388,6 +388,12 @@ def _decode_json(payload: bytes, where: str):
         raise CurseforgeError(f"resposta inválida do CurseForge em {where}: {exc}") from exc
 
 
+def _redact(text: str, secret: str) -> str:
+    if secret:
+        return text.replace(secret, "***")
+    return text
+
+
 def _require_upload_filename(filename: str) -> None:
     if not isinstance(filename, str) or FILE_RE.fullmatch(filename) is None:
         raise CurseforgeError(f"nome de arquivo inválido para upload no CurseForge: {filename!r}")
@@ -482,7 +488,7 @@ class AuthorApi:
         if len(payload) > limit:
             raise CurseforgeError(f"resposta do CurseForge excede o teto de {limit} bytes")
         if status < 200 or status >= 300:
-            detail = payload.decode("utf-8", errors="replace")[:300]
+            detail = _redact(payload.decode("utf-8", errors="replace")[:300], self.token)
             raise CurseforgeError(f"CurseForge respondeu {status} em {method} {path}: {detail}")
         return payload
 
@@ -577,7 +583,7 @@ class CoreApi:
         if len(payload) > MAX_API_BYTES:
             raise CurseforgeError(f"resposta da Core API excede o teto de {MAX_API_BYTES} bytes")
         if status < 200 or status >= 300:
-            detail = payload.decode("utf-8", errors="replace")[:300]
+            detail = _redact(payload.decode("utf-8", errors="replace")[:300], self.api_key)
             raise CurseforgeError(f"Core API do CurseForge respondeu {status} em {method} {path}: {detail}")
         return payload
 
