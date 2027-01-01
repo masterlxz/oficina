@@ -11,6 +11,8 @@ final class CheckpointChrome {
 	static final int ACCENT_WIDTH = 3;
 	static final int DASH_ON = 4;
 	static final int DASH_PERIOD = 7;
+	static final int FOOTER_HEIGHT = 51;
+	static final int FOOTER_BOTTOM_OFFSET = 55;
 
 	private CheckpointChrome() {
 	}
@@ -34,11 +36,21 @@ final class CheckpointChrome {
 		panel(graphics, NOTE_X, y, width - 2 * NOTE_X, height, accentColor);
 	}
 
+	/** Returns {x, y, width, height} for the footer panel, or null when there is no room for it. */
+	static int[] footerPanel(int width, int height, int contentBottom) {
+		int panelWidth = width - 2 * HEADER_X;
+		if (height <= 120 || height - FOOTER_BOTTOM_OFFSET <= contentBottom || panelWidth <= 0) {
+			return null;
+		}
+		return new int[] {HEADER_X, height - FOOTER_BOTTOM_OFFSET, panelWidth, FOOTER_HEIGHT};
+	}
+
 	static void footer(GuiGraphicsExtractor graphics, int width, int height, int contentBottom) {
-		if (height <= 120 || height - 55 <= contentBottom) {
+		int[] bounds = footerPanel(width, height, contentBottom);
+		if (bounds == null) {
 			return;
 		}
-		panel(graphics, HEADER_X, height - 55, width - 2 * HEADER_X, 51, CheckpointColors.BRASS);
+		panel(graphics, bounds[0], bounds[1], bounds[2], bounds[3], CheckpointColors.BRASS);
 	}
 
 	static void dashedLine(GuiGraphicsExtractor graphics, int x, int fromY, int toY, int color) {

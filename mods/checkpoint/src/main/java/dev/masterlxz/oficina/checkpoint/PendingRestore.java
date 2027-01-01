@@ -57,6 +57,8 @@ public record PendingRestore(Action action, String target) {
 	private static final String FILE_NAME = "pending-restore.txt";
 	private static final String TEMP_SUFFIX = ".tmp";
 	private static final int MAX_FILE_BYTES = 256;
+	// Package-private seam for tests (the JUnit suite runs sequentially); production uses Files::move.
+	static MoveOperation writeMove = Files::move;
 
 	public PendingRestore {
 		if (action == null) {
@@ -108,7 +110,7 @@ public record PendingRestore(Action action, String target) {
 			Files.writeString(temp, content, StandardCharsets.UTF_8,
 					StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE,
 					LinkOption.NOFOLLOW_LINKS);
-			moveIntoPlace(temp, target, Files::move);
+			moveIntoPlace(temp, target, writeMove);
 		} finally {
 			try {
 				Files.deleteIfExists(temp);
