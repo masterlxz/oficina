@@ -23,8 +23,7 @@ public final class RemoteCheckpointService {
 	public static final String CHECKPOINT_NOT_FOUND = "Could not find that checkpoint.";
 	public static final String TIMELINE_NOT_FOUND = "Could not find that timeline.";
 	public static final String LIST_CHANGED = "The checkpoint list changed. Reopen Checkpoints and try again.";
-	public static final int FEATURES = RemoteProtocol.FEATURE_THUMBNAILS | RemoteProtocol.FEATURE_SCREENSHOT
-			| RemoteProtocol.FEATURE_EDIT;
+	public static final int FEATURES = RemoteProtocol.FEATURE_THUMBNAILS | RemoteProtocol.FEATURE_SCREENSHOT;
 	private static final Pattern HASH_PATTERN = Pattern.compile("[0-9a-f]{40}(?:[0-9a-f]{24})?");
 	private static final Logger LOGGER = LoggerFactory.getLogger(RemoteCheckpointService.class);
 
