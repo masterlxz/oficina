@@ -67,9 +67,21 @@ final class RemoteCheckpointClient {
 	}
 
 	static int saveWithScreenshot(String name, byte[] png, BiConsumer<RemoteProtocol.Response, String> callback) {
+		return sendUpload(RemoteProtocol.Kind.SAVE_SCREENSHOT, name, null, png, callback);
+	}
+
+	static int edit(String hash, String name, byte[] png, BiConsumer<RemoteProtocol.Response, String> callback) {
+		if (png == null) {
+			return send(RemoteProtocol.Kind.EDIT, hash, name, callback);
+		}
+		return sendUpload(RemoteProtocol.Kind.EDIT, hash, name, png, callback);
+	}
+
+	private static int sendUpload(RemoteProtocol.Kind kind, String argument, String secondArgument, byte[] png,
+			BiConsumer<RemoteProtocol.Response, String> callback) {
 		byte[] data;
 		try {
-			data = RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE_SCREENSHOT, name, null, png);
+			data = RemoteProtocol.encodeRequest(kind, argument, secondArgument, png);
 		} catch (RuntimeException e) {
 			String error = CheckpointText.error(e);
 			DEFERRED.add(() -> callback.accept(null, error));
@@ -77,7 +89,7 @@ final class RemoteCheckpointClient {
 		}
 		int requestId;
 		try {
-			requestId = REGISTRY.begin(RemoteProtocol.Kind.SAVE_SCREENSHOT, callback);
+			requestId = REGISTRY.begin(kind, callback);
 		} catch (RuntimeException e) {
 			String error = CheckpointText.error(e);
 			DEFERRED.add(() -> callback.accept(null, error));

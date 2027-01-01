@@ -36,7 +36,7 @@ class RemoteProtocolTest {
 
 		assertEquals(RemoteProtocol.Kind.LIST, RemoteProtocol.Kind.fromId((byte) 1));
 		assertEquals(RemoteProtocol.Kind.SAVE, RemoteProtocol.Kind.fromId((byte) 2));
-		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.Kind.fromId((byte) 10));
+		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.Kind.fromId((byte) 11));
 		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.encodeRequest(null, "main"));
 		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE, null));
 		assertThrows(IllegalArgumentException.class,
@@ -459,6 +459,113 @@ class RemoteProtocolTest {
 	}
 
 	@Test
+	void editRequestsAndResponsesRoundTripWithOptionalScreenshot() {
+		assertEquals(RemoteProtocol.Kind.EDIT, RemoteProtocol.Kind.fromId((byte) 10));
+		assertEquals(4, RemoteProtocol.FEATURE_EDIT);
+
+		RemoteProtocol.Request nameOnly = RemoteProtocol.decodeRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, CHECKPOINT.hash(), "Portal"));
+		assertEquals(RemoteProtocol.Kind.EDIT, nameOnly.kind());
+		assertEquals(CHECKPOINT.hash(), nameOnly.argument());
+		assertEquals("Portal", nameOnly.secondArgument());
+		assertNull(nameOnly.screenshot());
+
+		byte[] shot = png("edit-shot");
+		RemoteProtocol.Request withPhoto = RemoteProtocol.decodeRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, CHECKPOINT.hash(), "Portal", shot));
+		assertEquals(RemoteProtocol.Kind.EDIT, withPhoto.kind());
+		assertEquals("Portal", withPhoto.secondArgument());
+		assertArrayEquals(shot, withPhoto.screenshot());
+
+		RemoteProtocol.Request atLimit = RemoteProtocol.decodeRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, CHECKPOINT.hash(), "Portal",
+						new byte[RemoteScreenshot.MAX_BYTES]));
+		assertEquals(RemoteScreenshot.MAX_BYTES, atLimit.screenshot().length);
+
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, CHECKPOINT.hash()));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, CHECKPOINT.hash(), null));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, CHECKPOINT.hash(), "Portal", new byte[0]));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, CHECKPOINT.hash(), "Portal",
+						new byte[RemoteScreenshot.MAX_BYTES + 1]));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, "a".repeat(600), "b".repeat(600)));
+
+		byte[] encoded = RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, CHECKPOINT.hash(), "Portal");
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(Arrays.copyOf(encoded, encoded.length - 1)));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(Arrays.copyOf(encoded, encoded.length + 1)));
+		byte[] encodedPhoto = RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, CHECKPOINT.hash(), "Portal", shot);
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(Arrays.copyOf(encodedPhoto, encodedPhoto.length - 1)));
+
+		RemoteProtocol.Response edited = RemoteProtocol.decodeResponse(
+				RemoteProtocol.encodeResponse(RemoteProtocol.Response.edited(null)));
+		assertTrue(edited.ok());
+		assertNull(edited.error());
+		assertEquals(RemoteProtocol.Kind.EDIT, edited.kind());
+		assertNull(edited.screenshotError());
+
+		RemoteProtocol.Response photoFailed = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
+				RemoteProtocol.Response.edited("The checkpoint screenshot is too big.")));
+		assertTrue(photoFailed.ok());
+		assertEquals("The checkpoint screenshot is too big.", photoFailed.screenshotError());
+
+		String longError = "E".repeat(2048);
+		RemoteProtocol.Response truncated = RemoteProtocol.decodeResponse(
+				RemoteProtocol.encodeResponse(RemoteProtocol.Response.edited(longError)));
+		assertEquals("E".repeat(179) + "…", truncated.screenshotError());
+
+		byte[] encodedResponse = RemoteProtocol.encodeResponse(RemoteProtocol.Response.edited(null));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeResponse(Arrays.copyOf(encodedResponse, encodedResponse.length - 1)));
+		assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeResponse(Arrays.copyOf(encodedResponse, encodedResponse.length + 1)));
+	}
+
+	@Test
+	void editDecodeRejectsCraftedScreenshotAndSizeGuards() {
+		String hash = CHECKPOINT.hash();
+
+		IllegalArgumentException badFlag = assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(editRequestBytes(hash, "Portal", 2, -1, null)));
+		assertEquals("Invalid boolean.", badFlag.getMessage());
+
+		IllegalArgumentException emptyLength = assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(editRequestBytes(hash, "Portal", 1, 0, new byte[0])));
+		assertEquals("Invalid screenshot length.", emptyLength.getMessage());
+
+		IllegalArgumentException hugeLength = assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(
+						editRequestBytes(hash, "Portal", 1, RemoteScreenshot.MAX_BYTES + 1, new byte[0])));
+		assertEquals("Invalid screenshot length.", hugeLength.getMessage());
+
+		IllegalArgumentException truncated = assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(editRequestBytes(hash, "Portal", 1, 5, new byte[] {1, 2, 3})));
+		assertTrue(truncated.getMessage().contains("Truncated"), truncated.getMessage());
+
+		IllegalArgumentException oversized = assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.decodeRequest(editRequestBytes("a".repeat(600), "b".repeat(600), 0, -1, null)));
+		assertEquals("Request is too large.", oversized.getMessage());
+
+		IllegalArgumentException emptyEncode = assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.EDIT, hash, "Portal", new byte[0]));
+		assertEquals("Missing request argument.", emptyEncode.getMessage());
+
+		IllegalArgumentException requiredEmpty = assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.SAVE_SCREENSHOT, "A", null, new byte[0]));
+		assertEquals("Missing request argument.", requiredEmpty.getMessage());
+
+		IllegalArgumentException unexpectedScreenshot = assertThrows(IllegalArgumentException.class,
+				() -> RemoteProtocol.encodeRequest(RemoteProtocol.Kind.LIST, "a", null, new byte[0]));
+		assertEquals("Unexpected request argument.", unexpectedScreenshot.getMessage());
+	}
+
+	@Test
 	void saveScreenshotAndThumbnailsResponsesRoundTrip() {
 		RemoteProtocol.Response saved = RemoteProtocol.decodeResponse(RemoteProtocol.encodeResponse(
 				RemoteProtocol.Response.saveWithScreenshot(CHECKPOINT.hash(), null)));
@@ -556,6 +663,33 @@ class RemoteProtocolTest {
 		assertThrows(IllegalArgumentException.class,
 				() -> RemoteProtocol.splitUploadChunks(new byte[RemoteProtocol.MAX_UPLOAD_REQUEST_BYTES + 1]));
 		assertThrows(IllegalArgumentException.class, () -> RemoteProtocol.splitUploadChunks(null));
+	}
+
+	private static byte[] editRequestBytes(String hash, String name, int flag, int length, byte[] payload) {
+		java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+		out.write(1);
+		out.write(10);
+		byte[] hashBytes = hash.getBytes(StandardCharsets.UTF_8);
+		writeInt(out, hashBytes.length);
+		out.writeBytes(hashBytes);
+		byte[] nameBytes = name.getBytes(StandardCharsets.UTF_8);
+		writeInt(out, nameBytes.length);
+		out.writeBytes(nameBytes);
+		out.write(flag);
+		if (length >= 0) {
+			writeInt(out, length);
+		}
+		if (payload != null) {
+			out.writeBytes(payload);
+		}
+		return out.toByteArray();
+	}
+
+	private static void writeInt(java.io.ByteArrayOutputStream out, int value) {
+		out.write((value >>> 24) & 0xFF);
+		out.write((value >>> 16) & 0xFF);
+		out.write((value >>> 8) & 0xFF);
+		out.write(value & 0xFF);
 	}
 
 	private static byte[] png(String payload) {

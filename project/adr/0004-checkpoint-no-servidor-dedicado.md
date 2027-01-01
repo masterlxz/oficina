@@ -30,6 +30,23 @@ No servidor dedicado isso roda na thread do servidor (o git já era síncrono aq
 remoto, que tem timeout de cliente de 30 s, pode estourar o tempo enquanto o gc roda depois de
 o delete já ter sido aplicado; Save remoto não tem timeout do cliente (WaitingScreen). Limite
 registrado em P-07; gc assíncrono/outro timeout ficam fora desta fatia.
+**Nota (Sessão 50, P-23, PR #621 — edição remota):** `Kind.EDIT=10`, request
+`[hash][nome][flag 0/1][PNG opcional]` (dois argumentos e flag depois das strings; PNG só com
+flag 1, 1..256 KiB, preview 320×180), response `EDIT` com `screenshotError` (string ou vazio);
+`FEATURE_EDIT=4`, `RemoteCheckpointService.FEATURES=7` (1|2|4). `handleEdit` (atrás do portão
+op): hash 40/64 completo em Main ou lateral (percorre as timelines), `validateName`,
+`RemoteScreenshot.validate` antes de gravar, mesmas regras de resultado parcial do local pelo
+store (`names`/PNG); erro de store vira `unknown error` sem caminho; não chama `saveWorld`.
+`RemoteCheckpointClient.edit` manda nome sozinho em `remote_request` e com PNG em chunks no
+`remote_upload`; `EditCheckpointScreen` remoto só aparece com `FEATURE_EDIT` (checkbox só com
+`FEATURE_SCREENSHOT`), cancela o pedido no `removed()`, usa timeout de captura de 100 ticks e
+volta para a mesma timeline. Compatibilidade: kinds 1–9 byte a byte iguais; cliente antigo não
+pede 10; servidor antigo anuncia 1|2 e o cliente novo esconde `Edit`. `EDIT` usa o timeout de
+lista de 30 s como RENAME/DELETE (diferente de SAVE_SCREENSHOT=0): se o servidor aplicar depois
+do timeout, o cliente mostra `Could not edit the checkpoint: unknown error` e a tela de edição
+remota fica ocupada sem botão Back até o timeout (limite registrado em P-23). Custo:
+cada `EDIT` percorre `listTimelines`/`listCheckpoints` de cada lateral e um `rev-list` no store
+na thread do servidor, sem rate limit para op (como DELETE); não medido.
 
 ## Contexto
 

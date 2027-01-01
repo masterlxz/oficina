@@ -349,6 +349,27 @@ class RemoteRequestRegistryTest {
 	}
 
 	@Test
+	void editRequestsExpireLikeListRequestsWhileSaveScreenshotDoesNot() {
+		AtomicLong now = new AtomicLong(0);
+		RemoteRequestRegistry registry = new RemoteRequestRegistry(now::get, 100, 0);
+		List<String> errors = new ArrayList<>();
+		int edit = registry.begin(RemoteProtocol.Kind.EDIT, (response, error) -> errors.add(error));
+		int saveScreenshot = registry.begin(RemoteProtocol.Kind.SAVE_SCREENSHOT,
+				(response, error) -> errors.add(error));
+		now.set(99);
+		registry.expire();
+		assertTrue(registry.isPending(edit));
+		assertTrue(registry.isPending(saveScreenshot));
+		assertTrue(errors.isEmpty());
+		now.set(100);
+		registry.expire();
+		assertFalse(registry.isPending(edit));
+		assertTrue(registry.isPending(saveScreenshot));
+		assertEquals(List.of(CheckpointText.error(null)), errors);
+		registry.cancel(saveScreenshot);
+	}
+
+	@Test
 	void deliversActionResultsForRenameAndDelete() {
 		RemoteRequestRegistry registry = new RemoteRequestRegistry();
 		List<RemoteProtocol.Response> renameResponses = new ArrayList<>();

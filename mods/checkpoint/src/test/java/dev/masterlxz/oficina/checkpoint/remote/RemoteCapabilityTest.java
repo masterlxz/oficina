@@ -45,9 +45,13 @@ class RemoteCapabilityTest {
 		assertTrue(capability.hasFeature(1 | 2));
 		assertFalse(capability.hasFeature(4));
 		assertFalse(capability.hasFeature(0));
+		capability.allow(1 | 2 | 4);
+		assertTrue(capability.hasFeature(4));
+		assertTrue(capability.hasFeature(1 | 2 | 4));
 		capability.allow(1);
 		assertTrue(capability.hasFeature(1));
 		assertFalse(capability.hasFeature(1 | 2));
+		assertFalse(capability.hasFeature(4));
 
 		capability.legacy();
 		assertFalse(capability.hasFeature(1 | 2));

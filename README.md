@@ -220,13 +220,16 @@ dedicado/instalação manual. Requer `git` instalado no `PATH` do Minecraft.
   reabre o mundo e mostra o resultado no chat ao entrar; se a aplicação falhar (o store faz
   rollback), a tela de erro no título oferece **Open world** e **Back to title**. O servidor
   dedicado usa o mesmo jar e tem a seção própria abaixo (ADR 0004).
-- **Editar checkpoint (singleplayer):** selecione um checkpoint (Main ou lateral) e clique em
-  **Edit** para mudar o nome exibido e/ou marcar **Take screenshot** (desmarcado por padrão;
-  escondido com o mundo fechado) para substituir a foto pela captura atual. O nome vai para
-  `.git/checkpoint-meta/names` sem reescrever o commit (o assunto original continua no `git log`,
-  mas deixa de ser encontrado por nome depois da edição); salvar sem mudanças não grava nada; se o
-  nome mudar e a foto falhar, o nome fica e a tela avisa. A edição no servidor dedicado ainda não
-  existe (PR seguinte).
+- **Editar checkpoint (singleplayer e servidor dedicado):** selecione um checkpoint (Main ou
+  lateral) e clique em **Edit** para mudar o nome exibido e/ou marcar **Take screenshot**
+  (desmarcado por padrão; no singleplayer fica escondido com o mundo fechado e no servidor
+  quando o servidor não anuncia a feature de screenshot) para substituir a foto pela captura
+  atual. O nome vai para `.git/checkpoint-meta/names` sem reescrever o commit (o assunto original
+  continua no `git log`, mas deixa de ser encontrado por nome depois da edição); salvar sem
+  mudanças não grava nada; se o nome mudar e a foto falhar, o nome fica e a tela avisa. No
+  servidor dedicado, o **Edit** só aparece para op quando o servidor anuncia a feature de edição
+  (servidor antigo não mostra); a foto vai como preview 320×180 ≤ 256 KiB e é validada no
+  servidor.
 - **Timelines e excluir commits (núcleo):** `Main` é sempre a timeline atual; as laterais ficam
   em `.git/refs/checkpoint/timelines/tN` com nome editável em `.git/checkpoint-meta/timelines`.
   Trocar de timeline consome a lateral escolhida (vira `Main`) e guarda o topo anterior como
@@ -306,8 +309,11 @@ admin remover o arquivo (renomear lateral não afeta Switch). Quem não é op n�
 **Checkpoints** (handshake `CAPABILITY` negado; com servidor antigo sem `CAPABILITY` o botão
 aparece após 5 s na primeira abertura em modo legado — nas seguintes, na hora — e o clique
 continua recusado); se tentar por outro caminho,
-recebe `You need cheats to use Checkpoints.` no padrão de erro da tela. A instalação segue
-exigindo **Fabric 26.4.1 + Fabric API**, o jar em `mods/` e `git` no `PATH`.
+recebe `You need cheats to use Checkpoints.` no padrão de erro da tela. Com a feature de edição
+remota no `CAPABILITY`, o op com checkpoint selecionado vê **Edit** e pode mudar o nome exibido
+(rótulo no servidor, sem reescrever o commit) e/ou trocar a foto por um preview novo (320×180 ≤
+256 KiB), com os mesmos avisos/erros da edição local; a lista remota mostra o rótulo novo.
+A instalação segue exigindo **Fabric 26.4.1 + Fabric API**, o jar em `mods/` e `git` no `PATH`.
 
 ## Como o projeto é organizado
 

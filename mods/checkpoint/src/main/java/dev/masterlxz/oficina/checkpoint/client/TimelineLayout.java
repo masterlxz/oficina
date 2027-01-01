@@ -109,11 +109,11 @@ public final class TimelineLayout {
 		return ROW_START + row * ROW_HEIGHT;
 	}
 
-	public static int secondaryRowButtonCount(boolean paginated, boolean remote, boolean canEdit) {
+	public static int secondaryRowButtonCount(boolean paginated, boolean editVisible) {
 		if (!paginated) {
 			return 1;
 		}
-		return !remote && canEdit ? 3 : 2;
+		return editVisible ? 3 : 2;
 	}
 
 	public static int secondaryRowButtonWidth(int screenWidth, int count) {

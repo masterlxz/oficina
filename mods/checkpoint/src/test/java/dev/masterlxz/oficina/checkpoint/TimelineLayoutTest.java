@@ -171,12 +171,11 @@ class TimelineLayoutTest {
 	}
 
 	@Test
-	void secondaryRowButtonCountIncludesEditOnlyWhenLocalAndEditable() {
-		assertEquals(3, TimelineLayout.secondaryRowButtonCount(true, false, true));
-		assertEquals(2, TimelineLayout.secondaryRowButtonCount(true, true, true));
-		assertEquals(2, TimelineLayout.secondaryRowButtonCount(true, false, false));
-		assertEquals(1, TimelineLayout.secondaryRowButtonCount(false, false, true));
-		assertEquals(1, TimelineLayout.secondaryRowButtonCount(false, true, false));
+	void secondaryRowButtonCountIncludesEditOnlyWhenVisible() {
+		assertEquals(3, TimelineLayout.secondaryRowButtonCount(true, true));
+		assertEquals(2, TimelineLayout.secondaryRowButtonCount(true, false));
+		assertEquals(1, TimelineLayout.secondaryRowButtonCount(false, true));
+		assertEquals(1, TimelineLayout.secondaryRowButtonCount(false, false));
 	}
 
 	@Test

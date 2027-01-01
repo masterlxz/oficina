@@ -5,6 +5,7 @@ import dev.masterlxz.oficina.checkpoint.CheckpointStore;
 import dev.masterlxz.oficina.checkpoint.CheckpointText;
 import dev.masterlxz.oficina.checkpoint.EditCheckpointFlow;
 import dev.masterlxz.oficina.checkpoint.ScreenshotCaptureState;
+import dev.masterlxz.oficina.checkpoint.remote.RemoteProtocol;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -21,9 +22,12 @@ public final class EditCheckpointScreen extends Screen {
 	private final Screen listParent;
 	private final Path worldDir;
 	private final boolean worldClosed;
+	private final boolean remote;
+	private final String remoteName;
 	private final String timelineId;
 	private final String targetHash;
 	private final String currentName;
+	private int remoteRequestId = -1;
 	private EditBox nameField;
 	private String status;
 	private boolean statusError;
@@ -37,11 +41,23 @@ public final class EditCheckpointScreen extends Screen {
 
 	public EditCheckpointScreen(Screen parent, Screen listParent, Path worldDir, boolean worldClosed,
 			String timelineId, String targetHash, String currentName) {
+		this(parent, listParent, worldDir, worldClosed, false, null, timelineId, targetHash, currentName);
+	}
+
+	public EditCheckpointScreen(Screen parent, Screen listParent, String remoteName, String timelineId,
+			String targetHash, String currentName) {
+		this(parent, listParent, null, false, true, remoteName, timelineId, targetHash, currentName);
+	}
+
+	private EditCheckpointScreen(Screen parent, Screen listParent, Path worldDir, boolean worldClosed,
+			boolean remote, String remoteName, String timelineId, String targetHash, String currentName) {
 		super(Component.literal("Edit checkpoint"));
 		this.parent = parent;
 		this.listParent = listParent;
 		this.worldDir = worldDir;
 		this.worldClosed = worldClosed;
+		this.remote = remote;
+		this.remoteName = remoteName;
 		this.timelineId = timelineId;
 		this.targetHash = targetHash;
 		this.currentName = currentName == null ? "" : currentName;
@@ -66,6 +82,10 @@ public final class EditCheckpointScreen extends Screen {
 
 	@Override
 	public void removed() {
+		if (remoteRequestId >= 0) {
+			RemoteCheckpointClient.cancel(remoteRequestId);
+			remoteRequestId = -1;
+		}
 		captureGeneration++;
 		if (captureState.pending()) {
 			CheckpointScreenshotCapture.cancel();
@@ -79,10 +99,23 @@ public final class EditCheckpointScreen extends Screen {
 		if (captureState.tick() && pendingName != null && !editStarted) {
 			CheckpointScreenshotCapture.cancel();
 			if (this.minecraft != null) {
-				performEdit(this.minecraft, pendingName, pendingTakePhoto, null,
-						new IllegalStateException("The screenshot timed out."));
+				IllegalStateException timeout = new IllegalStateException("The screenshot timed out.");
+				if (remote) {
+					sendRemoteEdit(this.minecraft, pendingName, null, timeout);
+				} else {
+					performEdit(this.minecraft, pendingName, pendingTakePhoto, null, timeout);
+				}
 			}
 		}
+	}
+
+	private boolean canTakePhoto() {
+		return EditCheckpointFlow.photoCaptureAllowed(remote, worldClosed,
+				RemoteCheckpointClient.hasFeature(RemoteProtocol.FEATURE_SCREENSHOT));
+	}
+
+	private boolean isNameChanged(String name) {
+		return !name.equals(currentName.strip());
 	}
 
 	@Override
@@ -94,7 +127,7 @@ public final class EditCheckpointScreen extends Screen {
 		nameField.setEditable(!busy);
 		addRenderableWidget(nameField);
 		if (!busy) {
-			if (!worldClosed) {
+			if (canTakePhoto()) {
 				addRenderableWidget(Checkbox.builder(Component.literal("Take screenshot"), this.font)
 						.pos(width / 2 - 120, 94)
 						.selected(takeScreenshot)
@@ -127,8 +160,8 @@ public final class EditCheckpointScreen extends Screen {
 			rebuildWidgets();
 			return;
 		}
-		boolean nameChanged = !name.equals(currentName);
-		boolean takePhoto = takeScreenshot && !worldClosed;
+		boolean nameChanged = isNameChanged(name);
+		boolean takePhoto = takeScreenshot && canTakePhoto();
 		if (!nameChanged && !takePhoto) {
 			this.minecraft.setScreenAndShow(parent);
 			return;
@@ -143,6 +176,43 @@ public final class EditCheckpointScreen extends Screen {
 		statusError = false;
 		rebuildWidgets();
 		Minecraft client = this.minecraft;
+		if (remote) {
+			if (takePhoto) {
+				captureState.begin();
+				boolean requested = CheckpointScreenshotCapture.request((png, error) -> {
+					byte[] prepared = null;
+					Throwable shotError = error;
+					if (shotError == null) {
+						try {
+							prepared = CheckpointScreenshotCapture.prepareRemoteScreenshot(png);
+						} catch (Throwable t) {
+							shotError = t;
+						}
+					}
+					byte[] finalShot = prepared;
+					Throwable finalError = shotError;
+					try {
+						client.execute(() -> {
+							if (client.gui.screen() == this && generation == captureGeneration && !editStarted) {
+								captureState.clear();
+								sendRemoteEdit(client, name, finalShot, finalError);
+							}
+						});
+					} catch (Throwable e) {
+						CheckpointMod.LOGGER.warn("Game closing; checkpoint edit screenshot discarded", e);
+					}
+				});
+				if (requested) {
+					return;
+				}
+				captureState.clear();
+				CheckpointScreenshotCapture.cancel();
+				sendRemoteEdit(client, name, null, new IllegalStateException("A screenshot is already being taken."));
+				return;
+			}
+			sendRemoteEdit(client, name, null, null);
+			return;
+		}
 		if (takePhoto) {
 			captureState.begin();
 			boolean requested = CheckpointScreenshotCapture.request((png, error) -> {
@@ -166,6 +236,44 @@ public final class EditCheckpointScreen extends Screen {
 			return;
 		}
 		performEdit(client, name, false, null, null);
+	}
+
+	private void sendRemoteEdit(Minecraft client, String name, byte[] screenshot, Throwable screenshotError) {
+		if (editStarted) {
+			return;
+		}
+		editStarted = true;
+		captureState.clear();
+		boolean nameChanged = isNameChanged(name);
+		if (screenshotError != null && !nameChanged) {
+			EditCheckpointFlow.RemoteResult early = EditCheckpointFlow.remoteResult(false, null, true,
+					null, null, screenshotError);
+			busy = false;
+			status = early.message();
+			statusError = true;
+			rebuildWidgets();
+			return;
+		}
+		Throwable pendingShotError = screenshotError;
+		remoteRequestId = RemoteCheckpointClient.edit(targetHash, name, screenshot, (response, error) -> {
+			if (client.gui.screen() != this) {
+				return;
+			}
+			remoteRequestId = -1;
+			boolean responseOk = response != null && response.ok();
+			EditCheckpointFlow.RemoteResult result = EditCheckpointFlow.remoteResult(nameChanged, error,
+					responseOk, response == null ? null : response.error(),
+					response == null ? null : response.screenshotError(), pendingShotError);
+			if (result.keepScreen()) {
+				busy = false;
+				status = result.message();
+				statusError = true;
+				rebuildWidgets();
+			} else {
+				client.setScreenAndShow(new CheckpointTimelineScreen(
+						listParent, remoteName, result.message(), result.error(), timelineId));
+			}
+		});
 	}
 
 	private void performEdit(Minecraft client, String name, boolean takePhoto, byte[] screenshot,
