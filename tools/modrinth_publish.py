@@ -149,7 +149,7 @@ class ModrinthApi:
                 continue
             if status < 200 or status >= 300:
                 if can_retry and is_retryable_status(status):
-                    time.sleep(API_RETRY_DELAY_SECONDS * (2 ** attempt))
+                    time.sleep(API_RETRY_DELAY_SECONDS)
                     continue
                 detail = payload.decode("utf-8", errors="replace")[:300]
                 raise _HttpStatusError(method, path, status, detail)
