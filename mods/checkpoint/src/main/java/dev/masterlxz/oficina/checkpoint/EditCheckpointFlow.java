@@ -18,7 +18,7 @@ public final class EditCheckpointFlow {
 		if (!nameChanged && !takePhoto) {
 			return new Result(null, false);
 		}
-		if (screenshotError != null && !nameChanged) {
+		if (screenshotError != null && nameChanged) {
 			return new Result("Could not edit the checkpoint: " + CheckpointText.error(screenshotError), true);
 		}
 		try {
