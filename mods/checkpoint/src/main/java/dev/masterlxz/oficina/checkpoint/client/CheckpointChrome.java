@@ -33,7 +33,7 @@ final class CheckpointChrome {
 	}
 
 	static void note(GuiGraphicsExtractor graphics, int width, int y, int height, int accentColor) {
-		panel(graphics, NOTE_X, y, width - 2 * NOTE_X, height, accentColor);
+		panel(graphics, HEADER_X, y, width - 2 * NOTE_X, height, accentColor);
 	}
 
 	/** Returns {x, y, width, height} for the footer panel, or null when there is no room for it. */
