@@ -113,7 +113,7 @@ public final class TimelineLayout {
 		if (!paginated) {
 			return 1;
 		}
-		return !remote && canEdit ? 3 : 2;
+		return canEdit ? 3 : 2;
 	}
 
 	public static int secondaryRowButtonWidth(int screenWidth, int count) {
