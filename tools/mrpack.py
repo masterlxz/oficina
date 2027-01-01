@@ -184,7 +184,7 @@ def _fetch_version(version_id: str) -> dict:
                 except OSError:
                     pass
             if attempt + 1 >= API_RETRY_ATTEMPTS or not _is_retryable_fetch_error(exc):
-                raise MrpackError(f"não consegui consultar a versão {version_id} no Modrinth: {exc}") from exc
+                raise MrpackError(f"não consegui consultar a versão {version_id} no Modrinth") from exc
             time.sleep(API_RETRY_DELAY_SECONDS * (2 ** attempt))
     raise AssertionError("unreachable")
 
