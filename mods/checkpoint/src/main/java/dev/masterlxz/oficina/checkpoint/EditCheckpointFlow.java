@@ -16,7 +16,7 @@ public final class EditCheckpointFlow {
 	}
 
 	public static boolean photoCaptureAllowed(boolean remote, boolean worldClosed, boolean serverHasScreenshotFeature) {
-		return remote ? serverHasScreenshotFeature : !worldClosed;
+		return remote ? !worldClosed : serverHasScreenshotFeature;
 	}
 
 	public static RemoteResult remoteResult(boolean nameChanged, String transportError, boolean responseOk,
