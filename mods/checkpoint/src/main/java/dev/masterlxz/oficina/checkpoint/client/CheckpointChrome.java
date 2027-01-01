@@ -41,7 +41,7 @@ final class CheckpointChrome {
 		if (height <= 120 || height - FOOTER_BOTTOM_OFFSET <= contentBottom || panelWidth <= 0) {
 			return null;
 		}
-		return new int[] {HEADER_X, height - FOOTER_BOTTOM_OFFSET, panelWidth, FOOTER_HEIGHT};
+		return new int[] {HEADER_X, height - FOOTER_BOTTOM_OFFSET, width - HEADER_X, FOOTER_HEIGHT};
 	}
 
 	static void footer(GuiGraphicsExtractor graphics, int width, int height, int contentBottom) {
