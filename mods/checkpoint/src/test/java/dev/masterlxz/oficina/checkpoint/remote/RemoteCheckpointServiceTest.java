@@ -1055,6 +1055,32 @@ class RemoteCheckpointServiceTest {
 	}
 
 	@Test
+	void opEditPhotoOnlyKeepsDisplayedTruncatedNameWithoutCreatingNamesMetadata() throws Exception {
+		write(worldDir.resolve("level.dat"), "a");
+		CheckpointStore store = new CheckpointStore(worldDir);
+		store.saveCheckpoint("Base").orElseThrow();
+		git(worldDir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--amend", "--no-verify",
+				"-m", "\u00a7Legacy " + "A".repeat(210));
+		CheckpointStore legacy = new CheckpointStore(worldDir);
+		String amendedHash = legacy.listCheckpoints().get(0).hash();
+		String displayed = requestList(worldDir, "main", () -> {}).checkpoints().get(0).message();
+		assertEquals(200, displayed.length());
+		assertFalse(displayed.contains("\u00a7"));
+		byte[] shot = png(RemoteScreenshot.WIDTH, RemoteScreenshot.HEIGHT, "legacy-photo");
+
+		RemoteProtocol.Response response = requestEdit(amendedHash, displayed, shot);
+
+		assertTrue(response.ok());
+		assertEquals(RemoteProtocol.Kind.EDIT, response.kind());
+		assertNull(response.screenshotError());
+		CheckpointStore reread = new CheckpointStore(worldDir);
+		assertArrayEquals(shot, reread.readScreenshot(amendedHash).orElseThrow());
+		assertFalse(Files.exists(worldDir.resolve(".git").resolve("checkpoint-meta").resolve("names")));
+		assertEquals(displayed,
+				requestList(worldDir, "main", () -> {}).checkpoints().get(0).message());
+	}
+
+	@Test
 	void opEditWithNoChangeDoesNothingAndCreatesNoMetadata() throws Exception {
 		write(worldDir.resolve("level.dat"), "a");
 		CheckpointStore store = new CheckpointStore(worldDir);
