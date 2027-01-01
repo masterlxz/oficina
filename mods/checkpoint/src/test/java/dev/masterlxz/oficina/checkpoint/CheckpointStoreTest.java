@@ -1544,10 +1544,12 @@ class CheckpointStoreTest {
 		Path metaDir = worldDir.resolve(".git").resolve("checkpoint-meta");
 		Files.createDirectories(metaDir);
 		String addedLine = hash + "\tPortal\n";
+		// 43 bytes por linha curta (hash 40 + TAB + nome 1 + \n); a última linha leva o
+		// resto (1..43) para o arquivo original fechar exatamente no teto depois da linha nova.
 		int target = 1_048_576 - addedLine.length();
 		int fullLines = target / 43;
 		int remainder = target - fullLines * 43;
-		if (remainder > 0 && remainder < 43) {
+		if (remainder < 43) {
 			fullLines--;
 			remainder += 43;
 		}

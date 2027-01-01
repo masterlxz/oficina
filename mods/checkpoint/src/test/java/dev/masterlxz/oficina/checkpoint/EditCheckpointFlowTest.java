@@ -47,8 +47,12 @@ class EditCheckpointFlowTest {
 
 		EditCheckpointFlow.Result same = EditCheckpointFlow.apply(store, hash, " Base ", "Base",
 				false, null, null);
+		EditCheckpointFlow.Result bothSpaced = EditCheckpointFlow.apply(store, hash, " Base ", " Base ",
+				false, null, null);
 		assertNull(same.message());
 		assertFalse(same.error());
+		assertNull(bothSpaced.message());
+		assertFalse(bothSpaced.error());
 		assertFalse(Files.exists(worldDir.resolve(".git").resolve("checkpoint-meta").resolve("names")));
 
 		EditCheckpointFlow.Result nullName = EditCheckpointFlow.apply(store, hash, "Base", null,

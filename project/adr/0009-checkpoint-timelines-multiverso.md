@@ -15,7 +15,8 @@ automáticos de restore e comandos `/checkpoint`).
 editado sem reescrever o commit, em `.git/checkpoint-meta/names` (linhas `<hash><TAB>nome`,
 hash completo de 40/64 hex minúsculo, um nome por hash via `validateName`, arquivo ≤1 MiB,
 escrita atômica em temporário aleatório, falha fechada em pasta/arquivo/symlink/formato inválidos;
-limpeza de rótulos de hashes não alcançáveis no Delete, junto das screenshots). O rótulo vale em
+limpeza de rótulos de hashes fora das timelines (main e laterais) no Delete, na mesma passada em
+que as screenshots são limpas — a limpeza de PNG existente segue usando `rev-list --all`). O rótulo vale em
 `listCheckpoints` (Main e lateral), `checkpointAt` e `resolveCheckpoint`; o commit e o histórico
 não mudam, então o assunto original continua no `git log`, mas deixa de resolver por nome depois
 da edição (só rótulo, hash ou prefixo); rótulos duplicados são permitidos (como nomes no Save).
