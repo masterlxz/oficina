@@ -258,7 +258,8 @@ comandos `/checkpoint`.
 - Reset/troca descartam mudanças não salvas e arquivos não rastreados (sem backup automático),
   inclusive no rollback de uma falha; a confirmação na UI avisa.
 - Os objetos git excluídos não liberam espaço em disco até `git gc` (os PNGs órfãos saem na
-  exclusão; P-07 continua valendo para gc/lock/tamanho).
+  exclusão; desde a Sessão 38, PR #515, Save com mudanças e Delete chamam `git gc --auto --quiet`
+  best-effort com os limiares padrão do git; P-07 continua valendo para medição/limiar/lock).
 - Testes JUnit com git real cobrem o store (fork, troca, renomear, excluir, rollback, metadata
   corrompida/symlink; na Fatia 2 também `listCheckpoints` de lateral/Main/desconhecida); layout,
   cores, textos e `TimelineUiState` têm JUnit puro; a tela Minecraft em si e o uso no Prism

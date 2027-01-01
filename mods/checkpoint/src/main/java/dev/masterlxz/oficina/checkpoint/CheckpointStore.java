@@ -68,7 +68,8 @@ public final class CheckpointStore {
 	private static final long GIT_TIMEOUT_SECONDS = 600;
 	// [maintenance] auto=false stops `git commit` from spawning `maintenance run --auto --detach`;
 	// the store runs `git gc --auto` explicitly under its lock. [gc] autoDetach=false keeps that
-	// explicit gc in the foreground on git versions before the `--no-detach` option (2.47).
+	// explicit gc in the foreground on every git version (the command passes no `--no-detach`;
+	// that option only exists since 2.47).
 	private static final String CANONICAL_CONFIG = String.join("\n",
 			"[core]",
 			"\trepositoryformatversion = 0",
