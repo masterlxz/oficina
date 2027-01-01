@@ -270,6 +270,7 @@ def build_mrpack(
             if not isinstance(candidates, list):
                 raise MrpackError(f"{rel_meta}: versão {version_id} sem arquivos na API")
             chosen = None
+            download_error = None
             for item in candidates:
                 if not isinstance(item, dict):
                     continue
@@ -295,7 +296,9 @@ def build_mrpack(
                                 f"{MAX_TOTAL_DOWNLOAD_BYTES} bytes"
                             ) from exc
                         raise MrpackError(f"{rel_meta}: {exc}") from exc
-                    except MrpackError:
+                    except MrpackError as exc:
+                        if download_error is None:
+                            download_error = exc
                         continue
                     if len(content) > limit:
                         if limit < MAX_DOWNLOAD_BYTES:
@@ -314,6 +317,11 @@ def build_mrpack(
                         chosen = item
                         break
             if chosen is None:
+                if download_error is not None:
+                    raise MrpackError(
+                        f"{rel_meta}: não consegui conferir o sha256 da versão {version_id}: "
+                        f"{download_error}"
+                    ) from download_error
                 raise MrpackError(
                     f"{rel_meta}: nenhum arquivo da versão {version_id} bate com o hash do .pw.toml"
                 )
