@@ -138,18 +138,30 @@ def _download_bytes(url: str, max_bytes: int | None = None) -> bytes:
         max_bytes = MAX_DOWNLOAD_BYTES
     if not _is_cdn_url(url):
         raise _CdnUrlError(f"URL fora do CDN do Modrinth: {url!r}")
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    try:
-        with _DOWNLOAD_OPENER.open(request, timeout=60) as response:
-            final_url = response.geturl()
-            if not _is_cdn_url(final_url):
-                raise _CdnUrlError(f"download redirecionado para fora do CDN do Modrinth: {final_url!r}")
-            data = response.read(max_bytes + 1)
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
-        raise MrpackError(f"não consegui baixar {url}: {exc}") from exc
-    if len(data) > max_bytes:
-        raise _DownloadLimitError(f"arquivo de {url} excede o teto de {max_bytes} bytes")
-    return data
+    for attempt in range(API_RETRY_ATTEMPTS):
+        request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        try:
+            with _DOWNLOAD_OPENER.open(request, timeout=60) as response:
+                final_url = response.geturl()
+                if not _is_cdn_url(final_url):
+                    raise _CdnUrlError(f"download redirecionado para fora do CDN do Modrinth: {final_url!r}")
+                data = response.read(max_bytes + 1)
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
+            headers = None
+            if isinstance(exc, urllib.error.HTTPError):
+                headers = exc.headers
+                try:
+                    exc.close()
+                except OSError:
+                    pass
+            if attempt + 1 >= API_RETRY_ATTEMPTS or not _is_retryable_fetch_error(exc):
+                raise MrpackError(f"não consegui baixar {url}: {exc}") from exc
+            time.sleep(retry_delay_seconds(attempt, headers))
+            continue
+        if len(data) > max_bytes:
+            raise _DownloadLimitError(f"arquivo de {url} excede o teto de {max_bytes} bytes")
+        return data
+    raise AssertionError("unreachable")
 
 
 def _is_retryable_fetch_error(exc: BaseException) -> bool:
