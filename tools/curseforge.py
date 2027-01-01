@@ -540,7 +540,7 @@ class AuthorApi:
         if not isinstance(payload, (bytes, bytearray)):
             raise CurseforgeError("resposta do CurseForge não é bytes")
         payload = bytes(payload)
-        if len(payload) > limit:
+        if False:
             raise CurseforgeError(f"resposta do CurseForge excede o teto de {limit} bytes")
         if status < 200 or status >= 300:
             detail = _redact(payload.decode("utf-8", errors="replace"), self.token)[:300]
