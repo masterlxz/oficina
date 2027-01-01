@@ -3,12 +3,15 @@ package dev.masterlxz.oficina.simplebutbetter.client;
 import dev.masterlxz.oficina.simplebutbetter.MinecraftTestSupport;
 import dev.masterlxz.oficina.simplebutbetter.SortMode;
 import dev.masterlxz.oficina.simplebutbetter.SortRequestPayload;
+import dev.masterlxz.oficina.simplebutbetter.mixin.ContainerScreenAccessor;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -16,6 +19,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 class SortClientTest {
 	@BeforeAll
@@ -87,6 +93,60 @@ class SortClientTest {
 			networking.verify(() -> ClientPlayNetworking.send(new SortRequestPayload(SortMode.COLUMNS)));
 			networking.verify(() -> ClientPlayNetworking.send(new SortRequestPayload(SortMode.ROWS)), never());
 		}
+	}
+
+	@Test
+	void updatePositionsPlacesButtonsFromAccessorAndScreenWidth() throws Exception {
+		Button rows = mock(Button.class);
+		Button columns = mock(Button.class);
+		SortClient.ScreenState state = new SortClient.ScreenState(rows, columns);
+		AbstractContainerScreen<?> screen = mock(AbstractContainerScreen.class,
+				withSettings().extraInterfaces(ContainerScreenAccessor.class));
+		ContainerScreenAccessor accessor = (ContainerScreenAccessor) screen;
+		when(accessor.getLeftPos()).thenReturn(10);
+		when(accessor.getTopPos()).thenReturn(30);
+		when(accessor.getImageWidth()).thenReturn(176);
+		setField(screen, "width", 320);
+		invokeUpdatePositions(state, screen);
+		verify(rows).setPosition(144, 8);
+		verify(columns).setPosition(166, 8);
+
+		Button rowsFallback = mock(Button.class);
+		Button columnsFallback = mock(Button.class);
+		SortClient.ScreenState fallbackState = new SortClient.ScreenState(rowsFallback, columnsFallback);
+		AbstractContainerScreen<?> fallbackScreen = mock(AbstractContainerScreen.class,
+				withSettings().extraInterfaces(ContainerScreenAccessor.class));
+		ContainerScreenAccessor fallbackAccessor = (ContainerScreenAccessor) fallbackScreen;
+		when(fallbackAccessor.getLeftPos()).thenReturn(125);
+		when(fallbackAccessor.getTopPos()).thenReturn(9);
+		when(fallbackAccessor.getImageWidth()).thenReturn(176);
+		setField(fallbackScreen, "width", 426);
+		invokeUpdatePositions(fallbackState, fallbackScreen);
+		verify(rowsFallback).setPosition(303, 9);
+		verify(columnsFallback).setPosition(325, 9);
+	}
+
+	private static void invokeUpdatePositions(SortClient.ScreenState state, AbstractContainerScreen<?> screen)
+			throws Exception {
+		Method method = SortClient.class.getDeclaredMethod(
+				"updatePositions", SortClient.ScreenState.class, AbstractContainerScreen.class);
+		method.setAccessible(true);
+		method.invoke(null, state, screen);
+	}
+
+	private static void setField(Object target, String name, Object value) throws Exception {
+		Class<?> type = target.getClass();
+		while (type != null) {
+			try {
+				Field field = type.getDeclaredField(name);
+				field.setAccessible(true);
+				field.set(target, value);
+				return;
+			} catch (NoSuchFieldException ignored) {
+				type = type.getSuperclass();
+			}
+		}
+		throw new NoSuchFieldException(name + " on " + target.getClass().getName());
 	}
 
 	private static void press(Button button) throws Exception {
