@@ -13,6 +13,8 @@ import unittest
 import urllib.error
 import urllib.request
 import zipfile
+from datetime import datetime, timezone
+from email.message import Message
 from pathlib import Path
 from unittest import mock
 
@@ -600,10 +602,11 @@ class ValidFilenameTest(unittest.TestCase):
 
 
 class FakeResponse:
-    def __init__(self, data: bytes, url: str = "", status: int = 200) -> None:
+    def __init__(self, data: bytes, url: str = "", status: int = 200, headers=None) -> None:
         self.data = data
         self.url = url
         self.status = status
+        self.headers = headers if headers is not None else {}
         self.read_sizes: list[int] = []
 
     def read(self, size: int = -1) -> bytes:
@@ -650,8 +653,20 @@ class SequenceOpener:
         return result
 
 
-def http_error(url: str, code: int, reason: str = "erro", body: io.BytesIO | None = None) -> urllib.error.HTTPError:
-    return urllib.error.HTTPError(url, code, reason, {}, body if body is not None else io.BytesIO(b"erro"))
+def http_error(
+    url: str,
+    code: int,
+    reason: str = "erro",
+    body: io.BytesIO | None = None,
+    headers: dict | Message | None = None,
+) -> urllib.error.HTTPError:
+    return urllib.error.HTTPError(
+        url,
+        code,
+        reason,
+        headers if headers is not None else {},
+        body if body is not None else io.BytesIO(b"erro"),
+    )
 
 
 class ModrinthUrlTest(unittest.TestCase):
@@ -662,6 +677,63 @@ class ModrinthUrlTest(unittest.TestCase):
         for status in (400, 408, 428, 430, 499, 600):
             with self.subTest(status=status):
                 self.assertFalse(modrinth_url.is_retryable_status(status))
+
+    def test_retry_delay_honors_retry_after_header(self) -> None:
+        for headers, attempt, expected in (
+            ({"Retry-After": "5"}, 1, 5.0),
+            ({"Retry-After": "0"}, 0, 0.0),
+            ({"Retry-After": " 7 "}, 0, 7.0),
+            ({"retry-after": "7"}, 0, 7.0),
+            ({"RETRY-AFTER": "6"}, 0, 6.0),
+        ):
+            with self.subTest(headers=headers, attempt=attempt):
+                self.assertEqual(expected, modrinth_url.retry_delay_seconds(attempt, headers))
+        message = Message()
+        message["retry-after"] = "8"
+        self.assertEqual(8.0, modrinth_url.retry_delay_seconds(0, message))
+
+    def test_retry_delay_accepts_retry_after_boundaries(self) -> None:
+        for value, expected in (
+            ("10", 10.0),
+            ("11", 10.0),
+            ("99999999999999999999", 10.0),
+            ("9" * 5000, 10.0),
+            ("0" * 5000, 0.0),
+            ("0" * 5000 + "5", 5.0),
+            ("0" * 5000 + "11", 10.0),
+            ("0007", 7.0),
+        ):
+            with self.subTest(value=value):
+                self.assertEqual(expected, modrinth_url.retry_delay_seconds(0, {"Retry-After": value}))
+
+    def test_retry_delay_falls_back_on_invalid_retry_after(self) -> None:
+        for headers in (
+            None,
+            {},
+            {"Retry-After": ""},
+            {"Retry-After": "  "},
+            {"Retry-After": "-5"},
+            {"Retry-After": "+5"},
+            {"Retry-After": "1.5"},
+            {"Retry-After": "5, 6"},
+            {"Retry-After": "soon"},
+            {"Retry-After": "٥"},
+            {"Retry-After": 123},
+        ):
+            with self.subTest(headers=headers):
+                self.assertEqual(1.0, modrinth_url.retry_delay_seconds(0, headers))
+                self.assertEqual(2.0, modrinth_url.retry_delay_seconds(1, headers))
+
+    def test_retry_delay_parses_http_date_retry_after(self) -> None:
+        now = datetime(2027, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
+        for value, expected in (
+            ("Fri, 01 Jan 2027 00:00:06 GMT", 6.0),
+            ("Fri, 01 Jan 2027 00:00:06", 6.0),
+            ("Fri, 01 Jan 2027 00:01:00 GMT", 10.0),
+            ("Thu, 31 Dec 2026 23:59:55 GMT", 0.0),
+        ):
+            with self.subTest(value=value):
+                self.assertEqual(expected, modrinth_url.retry_delay_seconds(0, {"Retry-After": value}, now=now))
 
 
 class MrpackDownloadTest(unittest.TestCase):
@@ -779,6 +851,53 @@ class MrpackDownloadTest(unittest.TestCase):
         self.assertEqual(2, len(opener.calls))
         self.assertEqual([1.0], sleeps)
 
+    def test_fetch_version_honors_retry_after_seconds(self) -> None:
+        url = "https://api.modrinth.com/v2/version/v1"
+        opener = SequenceOpener(
+            http_error(url, 429, "Too Many Requests", headers={"Retry-After": "4"}),
+            FakeResponse(b'{"id": "v1"}', url),
+        )
+        sleeps = []
+        with mock.patch.object(mrpack, "_API_OPENER", opener), mock.patch("time.sleep", sleeps.append):
+            self.assertEqual({"id": "v1"}, mrpack._fetch_version("v1"))
+        self.assertEqual(2, len(opener.calls))
+        self.assertEqual([4.0], sleeps)
+
+    def test_fetch_version_clamps_retry_after_header(self) -> None:
+        url = "https://api.modrinth.com/v2/version/v1"
+        opener = SequenceOpener(
+            http_error(url, 503, "Service Unavailable", headers={"Retry-After": "999"}),
+            FakeResponse(b'{"id": "v1"}', url),
+        )
+        sleeps = []
+        with mock.patch.object(mrpack, "_API_OPENER", opener), mock.patch("time.sleep", sleeps.append):
+            self.assertEqual({"id": "v1"}, mrpack._fetch_version("v1"))
+        self.assertEqual([10.0], sleeps)
+
+    def test_fetch_version_invalid_retry_after_falls_back_to_backoff(self) -> None:
+        url = "https://api.modrinth.com/v2/version/v1"
+        opener = SequenceOpener(
+            http_error(url, 503, "Service Unavailable", headers={"Retry-After": "soon"}),
+            FakeResponse(b'{"id": "v1"}', url),
+        )
+        sleeps = []
+        with mock.patch.object(mrpack, "_API_OPENER", opener), mock.patch("time.sleep", sleeps.append):
+            self.assertEqual({"id": "v1"}, mrpack._fetch_version("v1"))
+        self.assertEqual([1.0], sleeps)
+
+    def test_fetch_version_retry_after_applies_only_to_status_attempt(self) -> None:
+        url = "https://api.modrinth.com/v2/version/v1"
+        opener = SequenceOpener(
+            http_error(url, 429, "Too Many Requests", headers={"Retry-After": "4"}),
+            urllib.error.URLError("offline"),
+            FakeResponse(b'{"id": "v1"}', url),
+        )
+        sleeps = []
+        with mock.patch.object(mrpack, "_API_OPENER", opener), mock.patch("time.sleep", sleeps.append):
+            self.assertEqual({"id": "v1"}, mrpack._fetch_version("v1"))
+        self.assertEqual(3, len(opener.calls))
+        self.assertEqual([4.0, 2.0], sleeps)
+
     def test_fetch_version_retries_network_errors_up_to_three_attempts(self) -> None:
         url = "https://api.modrinth.com/v2/version/v1"
         opener = SequenceOpener(
@@ -837,6 +956,7 @@ class MrpackDownloadTest(unittest.TestCase):
         url = "https://api.modrinth.com/v2/version/v1"
         for name, opener in (
             ("404", SequenceOpener(http_error(url, 404, "Not Found"))),
+            ("404-retry-after", SequenceOpener(http_error(url, 404, "Not Found", headers={"Retry-After": "5"}))),
             ("json", SequenceOpener(FakeResponse(b"not json", url))),
         ):
             with self.subTest(case=name):
@@ -937,7 +1057,8 @@ class FakeTransport:
 
     def __call__(self, method: str, url: str, headers: dict, body: bytes | None):
         self.calls.append((method, url, headers, body))
-        return self.routes.get((method, url), (404, b"not found"))
+        status, payload = self.routes.get((method, url), (404, b"not found"))
+        return status, {}, payload
 
 
 class SequenceTransport:
@@ -1076,7 +1197,7 @@ class PublishTest(unittest.TestCase):
         self.assertEqual([1.0, 2.0], sleeps)
 
     def test_get_project_retries_transient_status_with_backoff(self) -> None:
-        transport = SequenceTransport((503, b"busy"), (200, b'{"id": "P1"}'))
+        transport = SequenceTransport((503, {}, b"busy"), (200, {}, b'{"id": "P1"}'))
         api = modrinth_publish.ModrinthApi("token-123", request=transport)
         sleeps = []
         with mock.patch("time.sleep", sleeps.append):
@@ -1084,8 +1205,31 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(2, len(transport.calls))
         self.assertEqual([1.0], sleeps)
 
+    def test_get_project_honors_retry_after_header(self) -> None:
+        transport = SequenceTransport(
+            (429, {"Retry-After": "3"}, b"slow down"), (200, {}, b'{"id": "P1"}')
+        )
+        api = modrinth_publish.ModrinthApi("token-123", request=transport)
+        sleeps = []
+        with mock.patch("time.sleep", sleeps.append):
+            self.assertEqual({"id": "P1"}, api.get_project("oficina"))
+        self.assertEqual(2, len(transport.calls))
+        self.assertEqual([3.0], sleeps)
+
+    def test_request_clamps_and_falls_back_retry_after_header(self) -> None:
+        for value, expected in (("999", 10.0), ("invalid", 1.0)):
+            with self.subTest(value=value):
+                transport = SequenceTransport(
+                    (503, {"Retry-After": value}, b"busy"), (200, {}, b'{"id": "P1"}')
+                )
+                api = modrinth_publish.ModrinthApi("token-123", request=transport)
+                sleeps = []
+                with mock.patch("time.sleep", sleeps.append):
+                    self.assertEqual({"id": "P1"}, api.get_project("oficina"))
+                self.assertEqual([expected], sleeps)
+
     def test_list_versions_retries_429_and_5xx_up_to_three_attempts(self) -> None:
-        transport = SequenceTransport((429, b"slow down"), (502, b"bad gateway"), (200, b"[]"))
+        transport = SequenceTransport((429, {}, b"slow down"), (502, {}, b"bad gateway"), (200, {}, b"[]"))
         api = modrinth_publish.ModrinthApi("token-123", request=transport)
         sleeps = []
         with mock.patch("time.sleep", sleeps.append):
@@ -1095,7 +1239,9 @@ class PublishTest(unittest.TestCase):
         self.assertEqual([], transport.results)
 
     def test_request_gives_up_after_three_transient_get_failures(self) -> None:
-        transport = SequenceTransport((503, b"busy"), (503, b"busy"), (503, b"busy"))
+        transport = SequenceTransport(
+            (503, {}, b"busy"), (503, {}, b"busy"), (503, {}, b"busy")
+        )
         api = modrinth_publish.ModrinthApi("token-123", request=transport)
         sleeps = []
         with mock.patch("time.sleep", sleeps.append):
@@ -1115,6 +1261,34 @@ class PublishTest(unittest.TestCase):
             self.assertEqual({"id": "P1"}, api.get_project("oficina"))
         self.assertEqual(2, len(opener.calls))
         self.assertEqual([1.0], sleeps)
+
+    def test_get_project_honors_retry_after_from_urllib_http_error(self) -> None:
+        url = "https://api.modrinth.com/v2/project/oficina"
+        body = io.BytesIO(b"slow down")
+        headers = Message()
+        headers["Retry-After"] = "6"
+        error = http_error(url, 429, "Too Many Requests", body=body, headers=headers)
+        opener = SequenceOpener(error, FakeResponse(b'{"id": "P1"}', url))
+        api = modrinth_publish.ModrinthApi("token-123")
+        sleeps = []
+        with mock.patch.object(modrinth_publish, "_API_OPENER", opener), mock.patch("time.sleep", sleeps.append):
+            self.assertEqual({"id": "P1"}, api.get_project("oficina"))
+        self.assertEqual(2, len(opener.calls))
+        self.assertEqual([6.0], sleeps)
+        self.assertTrue(body.closed)
+
+    def test_request_get_retry_after_applies_only_to_status_attempt(self) -> None:
+        transport = SequenceTransport(
+            (429, {"Retry-After": "4"}, b"slow down"),
+            modrinth_publish._TransientNetworkError("offline"),
+            (200, {}, b'{"id": "P1"}'),
+        )
+        api = modrinth_publish.ModrinthApi("token-123", request=transport)
+        sleeps = []
+        with mock.patch("time.sleep", sleeps.append):
+            self.assertEqual({"id": "P1"}, api.get_project("oficina"))
+        self.assertEqual(3, len(transport.calls))
+        self.assertEqual([4.0, 2.0], sleeps)
 
     def test_get_project_retries_timeout_and_oserror(self) -> None:
         url = "https://api.modrinth.com/v2/project/oficina"
@@ -1144,25 +1318,37 @@ class PublishTest(unittest.TestCase):
 
     def test_request_get_does_not_retry_non_transient_status(self) -> None:
         for status in (400, 401, 404, 408, 422):
-            with self.subTest(status=status):
-                transport = SequenceTransport((status, b"erro"))
-                api = modrinth_publish.ModrinthApi("token-123", request=transport)
-                sleeps = []
-                with mock.patch("time.sleep", sleeps.append):
-                    with self.assertRaises(modrinth_publish.PublishError) as ctx:
-                        api.get_project("oficina")
-                self.assertIn(str(status), str(ctx.exception))
-                self.assertEqual(1, len(transport.calls))
-                self.assertEqual([], sleeps)
+            for headers in ({}, {"Retry-After": "5"}):
+                with self.subTest(status=status, headers=headers):
+                    transport = SequenceTransport((status, headers, b"erro"))
+                    api = modrinth_publish.ModrinthApi("token-123", request=transport)
+                    sleeps = []
+                    with mock.patch("time.sleep", sleeps.append):
+                        with self.assertRaises(modrinth_publish.PublishError) as ctx:
+                            api.get_project("oficina")
+                    self.assertIn(str(status), str(ctx.exception))
+                    self.assertEqual(1, len(transport.calls))
+                    self.assertEqual([], sleeps)
 
     def test_request_post_is_never_retried_on_transient_failure(self) -> None:
-        transport = SequenceTransport((503, b"busy"))
+        transport = SequenceTransport((503, {}, b"busy"))
         api = modrinth_publish.ModrinthApi("token-123", request=transport)
         sleeps = []
         with mock.patch("time.sleep", sleeps.append):
             with self.assertRaises(modrinth_publish.PublishError) as ctx:
                 api.create_version({}, "x.jar", b"content")
         self.assertIn("503", str(ctx.exception))
+        self.assertEqual(1, len(transport.calls))
+        self.assertEqual([], sleeps)
+
+    def test_request_post_ignores_retry_after_header(self) -> None:
+        transport = SequenceTransport((429, {"Retry-After": "5"}, b"slow down"))
+        api = modrinth_publish.ModrinthApi("token-123", request=transport)
+        sleeps = []
+        with mock.patch("time.sleep", sleeps.append):
+            with self.assertRaises(modrinth_publish.PublishError) as ctx:
+                api._request("POST", "/version", b"data")
+        self.assertIn("429", str(ctx.exception))
         self.assertEqual(1, len(transport.calls))
         self.assertEqual([], sleeps)
 

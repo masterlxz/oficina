@@ -21,10 +21,10 @@ from pathlib import Path
 from modrinth_url import (
     API_BASE,
     API_RETRY_ATTEMPTS,
-    API_RETRY_DELAY_SECONDS,
     ApiRedirectHandler,
     is_api_url,
     is_retryable_status,
+    retry_delay_seconds,
 )
 
 MAX_API_BYTES = 4 * 1024 * 1024  # teto da resposta JSON da API; mesmo valor em mrpack.py
@@ -99,7 +99,7 @@ class ModrinthApi:
         self.base_url = base_url.rstrip("/")
         if not is_api_url(self.base_url):
             raise PublishError(f"base_url do Modrinth inválida: {base_url!r}")
-        # Transporte injetado (testes): devolve (status, payload); erro transitório é
+        # Transporte injetado (testes): devolve (status, headers, payload); erro transitório é
         # _TransientNetworkError e os demais erros devem ser PublishError.
         self._transport = request or self._urllib_request
 
@@ -115,13 +115,15 @@ class ModrinthApi:
                 data = response.read(MAX_API_BYTES + 1)
                 if len(data) > MAX_API_BYTES:
                     raise PublishError(f"resposta do Modrinth excede o teto de {MAX_API_BYTES} bytes")
-                return response.status, data
+                headers = response.headers if response.headers is not None else {}
+                return response.status, headers, data
         except urllib.error.HTTPError as exc:
+            headers = exc.headers if exc.headers is not None else {}
             try:
                 try:
-                    return exc.code, exc.read(MAX_API_BYTES)
+                    return exc.code, headers, exc.read(MAX_API_BYTES)
                 except (OSError, ValueError, http.client.HTTPException):
-                    return exc.code, b""
+                    return exc.code, headers, b""
             finally:
                 try:
                     exc.close()
@@ -141,15 +143,15 @@ class ModrinthApi:
             # POST não é idempotente (upload de versão); só GET repete.
             can_retry = method == "GET" and attempt + 1 < API_RETRY_ATTEMPTS
             try:
-                status, payload = self._transport(method, url, headers, body)
+                status, response_headers, payload = self._transport(method, url, headers, body)
             except _TransientNetworkError:
                 if not can_retry:
                     raise
-                time.sleep(API_RETRY_DELAY_SECONDS * (2 ** attempt))
+                time.sleep(retry_delay_seconds(attempt))
                 continue
             if status < 200 or status >= 300:
                 if can_retry and is_retryable_status(status):
-                    time.sleep(API_RETRY_DELAY_SECONDS * (2 ** attempt))
+                    time.sleep(retry_delay_seconds(attempt, response_headers))
                     continue
                 detail = payload.decode("utf-8", errors="replace")[:300]
                 raise _HttpStatusError(method, path, status, detail)

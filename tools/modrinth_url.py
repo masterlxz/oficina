@@ -8,11 +8,72 @@ from __future__ import annotations
 
 import urllib.parse
 import urllib.request
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 
 API_HOST = "api.modrinth.com"
 API_BASE = f"https://{API_HOST}/v2"
 API_RETRY_ATTEMPTS = 3
 API_RETRY_DELAY_SECONDS = 1.0
+API_RETRY_AFTER_MAX_SECONDS = 10.0
+
+
+def _header_value(headers, name: str):
+    if headers is None:
+        return None
+    getter = getattr(headers, "get", None)
+    if callable(getter):
+        value = getter(name)
+        if value is None:
+            value = getter(name.lower())
+        if value is not None:
+            return value
+    try:
+        items = headers.items()
+    except AttributeError:
+        return None
+    for key, value in items:
+        if isinstance(key, str) and key.lower() == name.lower():
+            return value
+    return None
+
+
+def _parse_retry_after(value, *, now=None) -> float | None:
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text:
+        return None
+    if text.isascii() and text.isdigit():
+        digits = text.lstrip("0") or "0"
+        if len(digits) > len(str(int(API_RETRY_AFTER_MAX_SECONDS))):
+            return API_RETRY_AFTER_MAX_SECONDS
+        seconds = int(digits)
+        if seconds > API_RETRY_AFTER_MAX_SECONDS:
+            return API_RETRY_AFTER_MAX_SECONDS
+        return float(seconds)
+    try:
+        when = parsedate_to_datetime(text)
+    except (TypeError, ValueError, IndexError, OverflowError):
+        return None
+    if when is None:
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    if now is None:
+        now = datetime.now(timezone.utc)
+    seconds = (when - now).total_seconds()
+    if seconds <= 0:
+        return 0.0
+    return min(seconds, API_RETRY_AFTER_MAX_SECONDS)
+
+
+def retry_delay_seconds(attempt: int, headers=None, *, now=None) -> float:
+    """Espera antes da próxima tentativa: Retry-After válido (com teto) ou backoff."""
+    retry_after = _parse_retry_after(_header_value(headers, "Retry-After"), now=now)
+    if retry_after is not None:
+        return retry_after
+    return API_RETRY_DELAY_SECONDS * (2 ** attempt)
 
 
 def is_retryable_status(status: int) -> bool:
