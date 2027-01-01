@@ -135,7 +135,6 @@ def _source_origins(repo_root: Path, mc_version: str, modules: list[str]) -> dic
 
 def _profile_modules(repo_root: Path, mc_version: str, profile: str) -> list[str]:
     path = repo_root / "versions" / mc_version / "profiles" / f"{profile}.toml"
-    _reject_symlink_components(path.parent, repo_root)
     data = _read_toml(path)
     modules = data.get("modules")
     if not isinstance(modules, list) or any(not isinstance(item, str) for item in modules):
