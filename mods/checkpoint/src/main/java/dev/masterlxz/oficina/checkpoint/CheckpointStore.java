@@ -66,6 +66,9 @@ public final class CheckpointStore {
 	private static final int MAX_TIMELINE_META_BYTES = 1_048_576;
 	private static final Pattern TIMELINE_ID_PATTERN = Pattern.compile("t[1-9][0-9]{0,8}");
 	private static final long GIT_TIMEOUT_SECONDS = 600;
+	// [maintenance] auto=false stops `git commit` from spawning `maintenance run --auto --detach`;
+	// the store runs `git gc --auto` explicitly under its lock. [gc] autoDetach=false keeps that
+	// explicit gc in the foreground on git versions before the `--no-detach` option (2.47).
 	private static final String CANONICAL_CONFIG = String.join("\n",
 			"[core]",
 			"\trepositoryformatversion = 0",
@@ -80,6 +83,8 @@ public final class CheckpointStore {
 			"\tgpgsign = false",
 			"[maintenance]",
 			"\tauto = false",
+			"[gc]",
+			"\tautoDetach = false",
 			"");
 	private static final Logger LOGGER = LoggerFactory.getLogger(CheckpointStore.class);
 	private static final ConcurrentHashMap<Path, ReentrantLock> WORLD_LOCKS = new ConcurrentHashMap<>();
@@ -437,7 +442,7 @@ public final class CheckpointStore {
 
 	private void maybeRunAutoGc() {
 		try {
-			GitResult result = runAllowFailure("gc", "--auto", "--quiet", "--no-detach");
+			GitResult result = runAllowFailure("gc", "--auto", "--quiet");
 			if (result.exitCode() != 0) {
 				LOGGER.warn("Could not run git gc (exit {}): {}", result.exitCode(), result.stderr().strip());
 			}

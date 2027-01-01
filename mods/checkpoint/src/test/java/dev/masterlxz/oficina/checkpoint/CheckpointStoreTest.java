@@ -864,10 +864,13 @@ class CheckpointStoreTest {
 		assertTrue(output.lines().anyMatch(line -> line.matches("HASH=[0-9a-f]{40}")), output);
 		String config = Files.readString(worldDir.resolve(".git").resolve("config"), StandardCharsets.UTF_8);
 		assertTrue(config.contains("[maintenance]\n\tauto = false"), config);
+		assertTrue(config.contains("[gc]\n\tautoDetach = false"), config);
+		assertEquals("false", git("config", "--get", "maintenance.auto").strip());
+		assertEquals("false", git("config", "--get", "gc.autoDetach").strip());
 		List<List<String>> commands = readGitLog(logFile);
 		List<List<String>> gc = commandsNamed(commands, "gc");
 		assertEquals(1, gc.size());
-		assertEquals(List.of("gc", "--auto", "--quiet", "--no-detach"), gc.get(0));
+		assertEquals(List.of("gc", "--auto", "--quiet"), gc.get(0));
 		assertEquals("gc", commands.get(commands.size() - 1).get(0));
 	}
 
@@ -902,7 +905,7 @@ class CheckpointStoreTest {
 		List<List<String>> commands = readGitLog(logFile);
 		List<List<String>> gc = commandsNamed(commands, "gc");
 		assertEquals(1, gc.size());
-		assertEquals(List.of("gc", "--auto", "--quiet", "--no-detach"), gc.get(0));
+		assertEquals(List.of("gc", "--auto", "--quiet"), gc.get(0));
 		assertEquals("gc", commands.get(commands.size() - 1).get(0));
 		assertTrue(commands.stream().anyMatch(args -> !args.isEmpty() && args.get(0).equals("update-ref")));
 		assertTrue(commands.stream().anyMatch(args -> !args.isEmpty() && args.get(0).equals("rev-list")));
