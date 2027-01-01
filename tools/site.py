@@ -162,7 +162,6 @@ def _own_mods(repo_root: Path) -> dict[str, dict[str, str]]:
         if mod_dir.is_symlink():
             raise SiteError(f"mod próprio não pode ser symlink: {mod_dir}")
         metadata_path = mod_dir / "src" / "main" / "resources" / "fabric.mod.json"
-        _reject_symlink_components(metadata_path.parent, repo_root)
         if metadata_path.is_symlink():
             raise SiteError(f"fabric.mod.json não pode ser symlink: {metadata_path}")
         if not metadata_path.is_file():
