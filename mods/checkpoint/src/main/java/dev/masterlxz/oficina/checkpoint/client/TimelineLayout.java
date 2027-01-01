@@ -117,7 +117,7 @@ public final class TimelineLayout {
 	}
 
 	public static int secondaryRowButtonWidth(int screenWidth, int count) {
-		int available = Math.max(count * SECONDARY_BUTTON_MIN_WIDTH,
+		int available = Math.max(count * SECONDARY_BUTTON_MIN_WIDTH + (count - 1) * SECONDARY_ROW_GAP,
 				screenWidth - 8 - (count - 1) * SECONDARY_ROW_GAP);
 		int width = available / count;
 		int max = count == 1 ? EDIT_BUTTON_MAX_WIDTH : SECONDARY_BUTTON_MAX_WIDTH;
