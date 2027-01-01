@@ -422,7 +422,7 @@ def _is_api_url(url: str, host: str, path_prefix: str) -> bool:
 
 class _RejectRedirects(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise CurseforgeError("CurseForge respondeu redirecionamento; recusado para não sair do host ou vazar credencial")
+        return None
 
 
 def _decode_json(payload: bytes, where: str):
