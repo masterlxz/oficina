@@ -28,13 +28,6 @@ def _header_value(headers, name: str):
             value = getter(name.lower())
         if value is not None:
             return value
-    try:
-        items = headers.items()
-    except AttributeError:
-        return None
-    for key, value in items:
-        if isinstance(key, str) and key.lower() == name.lower():
-            return value
     return None
 
 
