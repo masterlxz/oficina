@@ -65,7 +65,6 @@ public final class SimpleButBetterClient implements ClientModInitializer {
 				STATES.put(screen, state);
 			}
 			addWidget(screen, state.manualButton);
-			addWidget(screen, state.modeButton);
 			addWidget(screen, state.autoButton);
 
 			ScreenState activeState = state;
