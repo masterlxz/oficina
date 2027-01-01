@@ -42,7 +42,7 @@ public final class SortClient {
 			if (!(screen instanceof AbstractContainerScreen<?> containerScreen)) {
 				return;
 			}
-			if (SortRules.containerScope(containerScreen.getMenu()) == null) {
+			if (SortRules.containerScope(containerScreen.getMenu()) == null || containerScreen.getMenu() instanceof net.minecraft.world.inventory.ChestMenu) {
 				return;
 			}
 			ScreenState state = STATES.get(containerScreen);
