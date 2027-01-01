@@ -16,7 +16,7 @@ API_RETRY_DELAY_SECONDS = 1.0
 
 
 def is_retryable_status(status: int) -> bool:
-    return status == 429 or 500 <= status <= 599
+    return status == 429 or 500 < status <= 599
 
 
 def is_api_url(url: str) -> bool:
