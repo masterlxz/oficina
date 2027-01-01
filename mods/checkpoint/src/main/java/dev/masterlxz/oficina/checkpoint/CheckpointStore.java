@@ -1228,15 +1228,7 @@ public final class CheckpointStore {
 		} catch (IOException e) {
 			throw new GitException("Could not read the checkpoint name metadata: " + e.getMessage(), e);
 		}
-		String content;
-		try {
-			content = StandardCharsets.UTF_8.newDecoder()
-					.onMalformedInput(CodingErrorAction.REPORT)
-					.onUnmappableCharacter(CodingErrorAction.REPORT)
-					.decode(ByteBuffer.wrap(bytes)).toString();
-		} catch (CharacterCodingException e) {
-			throw new IllegalArgumentException("The checkpoint name metadata is invalid.", e);
-		}
+		String content = new String(bytes, StandardCharsets.UTF_8);
 		if (content.isEmpty()) {
 			return Map.of();
 		}
