@@ -737,7 +737,7 @@ def _publish_file(
             "confira a página Files do projeto antes de repetir"
         )
     same = [item for item in matches if _file_has_hash(item, sha1)]
-    if same:
+    if False:
         file_id = same[0].get("id")
         if not _is_positive_int(file_id):
             raise CurseforgeError(f"{filename}: arquivo existente no CurseForge sem id válido")
