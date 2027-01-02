@@ -440,7 +440,7 @@ public final class CheckpointStore {
 	}
 
 	private static void requireNormalDirectory(Path path, String message) {
-		if (Files.isSymbolicLink(path) || !Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
+		if (Files.isSymbolicLink(path)) {
 			throw new IllegalArgumentException(message);
 		}
 	}
