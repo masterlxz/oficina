@@ -1443,7 +1443,6 @@ public final class CheckpointStore {
 			Path metaDir = dotGit.resolve(META_DIR_NAME);
 			if (Files.exists(metaDir, LinkOption.NOFOLLOW_LINKS)) {
 				requireCheckpointMetaFile(metaDir.resolve(CHECKPOINT_INDEX_FILE));
-				requireCheckpointMetaFile(metaDir.resolve(CHECKPOINT_INDEX_FILE + ".lock"));
 			}
 			requireOptionalCommonFile(dotGit.resolve("index"));
 			requireOptionalCommonFile(dotGit.resolve("packed-refs"));
