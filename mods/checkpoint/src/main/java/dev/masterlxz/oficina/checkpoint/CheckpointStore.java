@@ -87,6 +87,7 @@ public final class CheckpointStore {
 	private static final int MAX_REF_BYTES = 256;
 	private static final int MAX_PACKED_REFS_BYTES = 65_536;
 	private static final int MAX_SCAN_ENTRIES = 4096;
+	private static final int MAX_OBJECT_ROOT_ENTRIES = 512;
 
 	private static String canonicalConfig(boolean sha256) {
 		List<String> lines = new ArrayList<>();
@@ -1493,7 +1494,10 @@ public final class CheckpointStore {
 
 	// Evidence picks the smallest valid name per source; source priority is fixed
 	// (main -> packed-refs -> timelines -> pack -> loose), so a corrupt mixed repo
-	// resolves deterministically instead of depending on directory order.
+	// resolves deterministically instead of depending on directory order. Scan
+	// budgets (4096 per source, 512 in objects root) bound hostile huge directories:
+	// an exceeded source is discarded, and a tampered repo with missing refs and
+	// more entries than the budget falls back to the config.
 	static Boolean objectFormatFromRepository(Path dotGit) throws IOException {
 		Path mainRef = dotGit.resolve("refs").resolve("heads").resolve("main");
 		if (Files.isRegularFile(mainRef, LinkOption.NOFOLLOW_LINKS)) {
@@ -1550,6 +1554,7 @@ public final class CheckpointStore {
 			}
 		}
 		Path objects = dotGit.resolve("objects");
+		int[] rootBudget = {MAX_OBJECT_ROOT_ENTRIES};
 		int[] packBudget = {MAX_SCAN_ENTRIES};
 		int[] looseBudget = {MAX_SCAN_ENTRIES};
 		String bestPackName = null;
@@ -1560,6 +1565,9 @@ public final class CheckpointStore {
 		boolean looseWithinBudget = true;
 		try (DirectoryStream<Path> entries = Files.newDirectoryStream(objects)) {
 			for (Path entry : entries) {
+				if (!spendScanEntry(rootBudget)) {
+					return null;
+				}
 				String name = entry.getFileName().toString();
 				if (name.equals("pack") && Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
 					try (DirectoryStream<Path> files = Files.newDirectoryStream(entry)) {
@@ -1818,7 +1826,19 @@ public final class CheckpointStore {
 						i += 3;
 						continue;
 					}
-					return null;
+					switch (escaped) {
+						case 'n' -> value.append('\n');
+						case 't' -> value.append('\t');
+						case 'b' -> value.append('\b');
+						case '"' -> value.append('"');
+						case '\\' -> value.append('\\');
+						default -> {
+							return null;
+						}
+					}
+					significant = value.length();
+					i += 2;
+					continue;
 				}
 				if (v == '#' || v == ';') {
 					i = skipConfigComment(config, i);
@@ -1836,7 +1856,7 @@ public final class CheckpointStore {
 					break;
 				}
 				value.append(v);
-				if (v != ' ' && v != '\t') {
+				if (v != ' ' && v != '\t' && v != '\r') {
 					significant = value.length();
 				}
 				i++;

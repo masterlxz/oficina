@@ -1679,6 +1679,25 @@ class CheckpointStoreTest {
 						"[extensions]\n- = x\nobjectformat = sha256", null},
 				{"cr-inside-value",
 						"[extensions]\nobjectformat = sha256\r6\n", "sha256\r6"},
+				{"cr-before-comment",
+						"[extensions]\nobjectformat = sha256\r# c\n", "sha256"},
+				{"cr-before-semicolon",
+						"[extensions]\nobjectformat = sha256\r; c\n", "sha256"},
+				{"cr-before-space",
+						"[extensions]\nobjectformat = sha256\r \n", "sha256"},
+				{"quoted-cr-before-comment",
+						"[extensions]\nobjectformat = \"sha256\"\r# c\n", "sha256"},
+				{"cr-only-comment",
+						"[extensions]\robjectformat = sha256\r# c\r", "sha256"},
+				{"escape-backslash-outside",
+						"[user]\nname = a\\\\b\n[extensions]\nobjectformat = sha256", "sha256"},
+				{"escape-backspace-outside",
+						"[user]\nname = a\\b\n[extensions]\nobjectformat = sha256", "sha256"},
+				{"escape-newline-outside",
+						"[user]\nname = a\\n\n[extensions]\nobjectformat = sha256", "sha256"},
+				{"escape-quote-outside",
+						"[extensions]\nobjectformat = sha1\\\"x\n[extensions]\nobjectformat = sha256",
+						"sha256"},
 				{"extra-bracket-after-header",
 						"[user]]\n[extensions]\nobjectformat = sha256", null},
 				{"double-bom-line",
@@ -1742,6 +1761,9 @@ class CheckpointStoreTest {
 		dotGit = evidenceSkeleton("evidence-pack");
 		write(dotGit.resolve("objects").resolve("pack").resolve("pack-" + "d".repeat(64) + ".pack"), "");
 		assertEquals(Boolean.TRUE, CheckpointStore.objectFormatFromRepository(dotGit));
+		write(dotGit.resolve("objects").resolve("pack").resolve("pack-" + "d".repeat(64) + ".idx"), "");
+		write(dotGit.resolve("objects").resolve("pack").resolve("pack-" + "d".repeat(64) + ".rev"), "");
+		assertEquals(Boolean.TRUE, CheckpointStore.objectFormatFromRepository(dotGit));
 		dotGit = evidenceSkeleton("evidence-pack-temp");
 		write(dotGit.resolve("objects").resolve("pack").resolve("pack-" + "d".repeat(40) + ".tmp"), "");
 		assertNull(CheckpointStore.objectFormatFromRepository(dotGit));
@@ -1787,6 +1809,22 @@ class CheckpointStoreTest {
 		assertNull(CheckpointStore.objectFormatFromRepository(dotGit));
 		write(dotGit.resolve("objects").resolve("ab").resolve("c".repeat(62)), "");
 		assertEquals(Boolean.TRUE, CheckpointStore.objectFormatFromRepository(dotGit));
+
+		dotGit = evidenceSkeleton("evidence-loose-cap");
+		Path looseDir = dotGit.resolve("objects").resolve("ab");
+		for (int i = 0; i < 4096; i++) {
+			Files.createFile(looseDir.resolve(String.format("%062x", i)));
+		}
+		assertEquals(Boolean.TRUE, CheckpointStore.objectFormatFromRepository(dotGit));
+		Files.createFile(looseDir.resolve(String.format("%062x", 4096)));
+		assertNull(CheckpointStore.objectFormatFromRepository(dotGit));
+
+		dotGit = evidenceSkeleton("evidence-objects-root-cap");
+		Path objectsRoot = dotGit.resolve("objects");
+		for (int i = 0; i < 520; i++) {
+			Files.createFile(objectsRoot.resolve("junk" + i));
+		}
+		assertNull(CheckpointStore.objectFormatFromRepository(dotGit));
 	}
 
 	@Test
