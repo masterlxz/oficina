@@ -46,7 +46,7 @@ autor); o id singular `checkpoint` e o nome para publicação não foram conferi
   `Checkpoint` e `SnapshotStore` virou `CheckpointStore`, `VersionText` virou `CheckpointText`.
 - **Endurecimento vindo da revisão (fora do plano, reversível):** `hasOwnMarker` compara
   tamanho e lê no máximo o número de bytes esperado (antes `readString` lia o arquivo inteiro
-  do marcador); `resolve` testa primeiro o hash completo (40 hex), depois nome exato e só então
+  do marcador); `resolve` testa primeiro o hash completo (40/64 hex), depois nome exato e só então
   prefixo curto de hash (4+ hex), para a tela, que passa o hash completo do checkpoint
   selecionado, não restaurar um checkpoint cujo nome seja igual ao hash de outro, sem quebrar
   nomes hex curtos.

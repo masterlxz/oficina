@@ -75,7 +75,7 @@ e não tem como rodar no servidor.
   (`resolveCheckpoint`), grava `PendingRestore` em
   `<serverDirectory>/config/checkpoint/pending-restore.txt` (fora do mundo, para não entrar no
   git) e responde `Restore scheduled. Restart the server to apply it.`. O arquivo tem duas
-  linhas (`version=1` e `hash=<40 hex minúsculo>`), no máximo 256 bytes, é escrito em
+  linhas (`version=1` e `hash=<40/64 hex minúsculo>`), no máximo 256 bytes, é escrito em
   temporário + move atômico (fallback replace), recusa symlink e arquivo não regular, e o
   restore do pending usa `restoreCheckpointByHash` (hash exato, sem fallback por nome/prefixo).
 - **Aplicação na parada (não no start):** no `SERVER_STARTING` o Minecraft 26.4.1 já leu
@@ -168,7 +168,7 @@ e não tem como rodar no servidor.
   aplicada e qual lateral foi preservada; falha mantém o pendente e o mundo como o store deixou
   (rollback/fail-closed do ADR 0009).
 - **Arquivo pendente v2 (compatível com v1):** mesmo arquivo `pending-restore.txt`, agora
-  `version=2` com `action=restore` + `hash=<40 hex>` ou `action=switch` + `timeline=tN` (até 256
+  `version=2` com `action=restore` + `hash=<40/64 hex>` ou `action=switch` + `timeline=tN` (até 256
   B, escrita atômica via temp, recusa symlink/diretório, id `t[1-9][0-9]{0,8}` e hash minúsculo
   validados); `version=1` (`hash=...`) continua sendo lido como `restore` para servidores com
   pendente antigo. O alvo gravado é o valor canônico lido da Main/laterais reais, nunca a
@@ -181,7 +181,7 @@ e não tem como rodar no servidor.
   operações são por caminho, então trocar esses diretórios entre a checagem e o I/O é um limite
   local conhecido.
 - **Protocolo (sem bump de versão):** `checkpoint:remote_request` ganha `Kind.GO_BACK` (id 3,
-  argumento hash de 40 hex) e `Kind.SWITCH` (id 4, argumento id `tN`); a resposta de sucesso
+  argumento hash de 40/64 hex) e `Kind.SWITCH` (id 4, argumento id `tN`); a resposta de sucesso
   tem o mesmo `kind` e nenhum payload (`Response.scheduled`); `VERSION` continua 1, então
   cliente antigo fala com servidor novo (LIST/SAVE iguais) e cliente novo com servidor antigo
   ignora o pedido e estoura timeout de 30 s como no LIST. Go back/Switch usam o timeout de 30 s
@@ -461,7 +461,7 @@ e não tem como rodar no servidor.
   depois de o servidor gravar o pendente, dois ops sobrescrevendo o pendente, aplicar
   restore/switch em mundo grande no stop, e cliente/servidor em versões diferentes no jogo real.
   Durabilidade sem `fsync` do temp/diretório (herdada do v1; queda de energia pode perder o
-  pendente), repo SHA-256 (o hash do pendente só aceita 40 hex), e as mensagens de
+  pendente) e as mensagens de
   confirmação/resultado dizem "when it restarts"/"Restart the server to apply it." mesmo quando
   a aplicação acontece em qualquer parada graciosa (não em crash/kill), decisão de texto do
   dono registrada na Sessão 20.
@@ -487,8 +487,18 @@ e não tem como rodar no servidor.
   chamado por outra thread/processo entre a checagem do topo e o delete (hoje os handlers
   remotos rodam na thread do servidor; a checagem e o delete são duas chamadas ao store, não
   uma operação atômica única), Delete do alvo de um Go back armado (falha a cada stop até o
-  admin remover o pendente; documentado acima), Go back remoto em repo SHA-256 (continua
-  recusado porque `PendingRestore` só aceita hash de 40 hex, herdado da 4b-2; LIST/SAVE/
-  RENAME/DELETE usam o hash canônico da lista, 40/64 hex) e repo SHA-256 com checkpoint
-  nomeado com o hash de outro (o `resolve` agora testa 64 hex como hash antes do nome, coberto
-  por `CheckpointStoreTest`, mas repo SHA-256 real não medido).
+  admin remover o pendente; documentado acima) e repo SHA-256 com checkpoint nomeado com o
+  hash de outro (o `resolve` testa 64 hex como hash antes do nome, coberto por
+  `CheckpointStoreTest`). **Repo SHA-256 real (Sessão 55):** o `CheckpointStore` preserva
+  `[extensions] objectformat = sha256` / `repositoryformatversion = 1` (dois configs canônicos
+  fixos; o SHA-1 continua byte a byte); a evidência do formato vem de `refs/heads/main`,
+  `packed-refs`, refs de timeline, `pack-<40|64>.{pack,idx,rev}` e objetos soltos (prioridade
+  fixa e menor nome por fonte; orçamento de 512 entradas na raiz de `objects` e 4096 por fonte;
+  estouro descarta a fonte e cai no config); em repo vazio o config é lido com um parser de
+  subconjunto do git (BOM único aceito; duplo e sintaxe inválida → null; config >64 KiB →
+  null); `PendingRestore` aceita hash 40/64 hex e o Go back remoto agenda/aplica em repo
+  SHA-256; coberto por `CheckpointStoreTest`, `PendingRestoreTest` e
+  `RemoteCheckpointServiceTest`. Limites: config >64 KiB em repo vazio SHA-256 cai em SHA-1;
+  refs faltando + config sem extensões + mais entradas que o orçamento também cai em SHA-1
+  (sem perda de dado; repo já adulterado); `GIT_DEFAULT_HASH` herdado é a entrada para criar
+  mundo SHA-256 novo (mantido fora de `GIT_ENV_TO_CLEAR`); Crafty/Prism real não medidos.

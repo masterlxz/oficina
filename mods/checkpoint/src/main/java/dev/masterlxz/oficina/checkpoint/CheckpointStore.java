@@ -81,23 +81,38 @@ public final class CheckpointStore {
 	// the store runs `git gc --auto` explicitly under its lock. [gc] autoDetach=false keeps that
 	// explicit gc in the foreground on every git version (the command passes no `--no-detach`;
 	// that option only exists since 2.47).
-	private static final String CANONICAL_CONFIG = String.join("\n",
-			"[core]",
-			"\trepositoryformatversion = 0",
-			"\tfilemode = false",
-			"\tbare = false",
-			"\tlogallrefupdates = true",
-			"\tautocrlf = false",
-			"[user]",
-			"\tname = " + IDENTITY_NAME,
-			"\temail = " + IDENTITY_EMAIL,
-			"[commit]",
-			"\tgpgsign = false",
-			"[maintenance]",
-			"\tauto = false",
-			"[gc]",
-			"\tautoDetach = false",
-			"");
+	private static final String CANONICAL_CONFIG = canonicalConfig(false);
+	private static final String CANONICAL_CONFIG_SHA256 = canonicalConfig(true);
+	private static final int MAX_CONFIG_BYTES = 65_536;
+	private static final int MAX_REF_BYTES = 256;
+	private static final int MAX_PACKED_REFS_BYTES = 65_536;
+	private static final int MAX_SCAN_ENTRIES = 4096;
+	private static final int MAX_OBJECT_ROOT_ENTRIES = 512;
+
+	private static String canonicalConfig(boolean sha256) {
+		List<String> lines = new ArrayList<>();
+		if (sha256) {
+			lines.add("[extensions]");
+			lines.add("\tobjectformat = sha256");
+		}
+		lines.add("[core]");
+		lines.add("\trepositoryformatversion = " + (sha256 ? 1 : 0));
+		lines.add("\tfilemode = false");
+		lines.add("\tbare = false");
+		lines.add("\tlogallrefupdates = true");
+		lines.add("\tautocrlf = false");
+		lines.add("[user]");
+		lines.add("\tname = " + IDENTITY_NAME);
+		lines.add("\temail = " + IDENTITY_EMAIL);
+		lines.add("[commit]");
+		lines.add("\tgpgsign = false");
+		lines.add("[maintenance]");
+		lines.add("\tauto = false");
+		lines.add("[gc]");
+		lines.add("\tautoDetach = false");
+		lines.add("");
+		return String.join("\n", lines);
+	}
 	private static final Logger LOGGER = LoggerFactory.getLogger(CheckpointStore.class);
 	private static final ConcurrentHashMap<Path, ReentrantLock> WORLD_LOCKS = new ConcurrentHashMap<>();
 	private static final Path EMPTY_CONFIG_FILE = createEmptyConfigFile();
@@ -1434,7 +1449,7 @@ public final class CheckpointStore {
 			requireCommonDir(dotGit.resolve("info"));
 			requireCommonFile(dotGit.resolve("config"));
 			requireCommonFile(dotGit.resolve("HEAD"));
-			if (!MAIN_HEAD.equals(Files.readString(dotGit.resolve("HEAD"), StandardCharsets.UTF_8))) {
+			if (!MAIN_HEAD.equals(readBoundedString(dotGit.resolve("HEAD"), MAX_REF_BYTES))) {
 				throw new IllegalArgumentException(
 						"The world's Git repository HEAD is not on the Main timeline; the checkpoint mod does not touch it.");
 			}
@@ -1460,9 +1475,14 @@ public final class CheckpointStore {
 			validateEmptyOptionalDir(dotGit, HOOKS_DIR_NAME);
 			validateEmptyOptionalDir(dotGit, LEGACY_HOOKS_DIR_NAME);
 			Path config = dotGit.resolve("config");
-			String currentConfig = Files.readString(config, StandardCharsets.UTF_8);
-			if (!CANONICAL_CONFIG.equals(currentConfig)) {
-				Files.writeString(config, CANONICAL_CONFIG, StandardCharsets.UTF_8,
+			String currentConfig = readBoundedString(config, MAX_CONFIG_BYTES);
+			Boolean repositoryFormat = objectFormatFromRepository(dotGit);
+			boolean sha256 = repositoryFormat != null
+					? repositoryFormat
+					: (currentConfig != null && "sha256".equals(declaredObjectFormat(currentConfig)));
+			String canonicalConfig = sha256 ? CANONICAL_CONFIG_SHA256 : CANONICAL_CONFIG;
+			if (!canonicalConfig.equals(currentConfig)) {
+				Files.writeString(config, canonicalConfig, StandardCharsets.UTF_8,
 						StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
 						StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
 			}
@@ -1470,6 +1490,474 @@ public final class CheckpointStore {
 		} catch (IOException e) {
 			throw new GitException("Could not validate the world's Git repository: " + e.getMessage(), e);
 		}
+	}
+
+	// Evidence picks the smallest valid name per source; source priority is fixed
+	// (main -> packed-refs -> timelines -> pack -> loose), so a corrupt mixed repo
+	// resolves deterministically instead of depending on directory order. Scan
+	// budgets (4096 per source, 512 in objects root) bound hostile huge directories:
+	// an exceeded source is discarded, and a tampered repo with missing refs and
+	// more entries than the budget falls back to the config.
+	static Boolean objectFormatFromRepository(Path dotGit) throws IOException {
+		Path mainRef = dotGit.resolve("refs").resolve("heads").resolve("main");
+		if (Files.isRegularFile(mainRef, LinkOption.NOFOLLOW_LINKS)) {
+			String ref = readBoundedString(mainRef, MAX_REF_BYTES);
+			Boolean format = ref == null ? null : hashFormatFromRef(ref);
+			if (format != null) {
+				return format;
+			}
+		}
+		Path packedRefs = dotGit.resolve("packed-refs");
+		if (Files.isRegularFile(packedRefs, LinkOption.NOFOLLOW_LINKS)) {
+			String packed = readBoundedString(packedRefs, MAX_PACKED_REFS_BYTES);
+			if (packed != null) {
+				for (String line : packed.split("\n", -1)) {
+					String trimmed = line.strip();
+					if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith("^")) {
+						continue;
+					}
+					int space = indexOfConfigWhitespace(trimmed);
+					Boolean format = hashFormatFromRef(space < 0 ? trimmed : trimmed.substring(0, space));
+					if (format != null) {
+						return format;
+					}
+				}
+			}
+		}
+		int[] timelineBudget = {MAX_SCAN_ENTRIES};
+		Path timelines = dotGit.resolve("refs").resolve("checkpoint").resolve("timelines");
+		if (Files.isDirectory(timelines, LinkOption.NOFOLLOW_LINKS)) {
+			String bestName = null;
+			Boolean bestFormat = null;
+			boolean withinBudget = true;
+			try (DirectoryStream<Path> refs = Files.newDirectoryStream(timelines)) {
+				for (Path ref : refs) {
+					if (!spendScanEntry(timelineBudget)) {
+						withinBudget = false;
+						break;
+					}
+					String name = ref.getFileName().toString();
+					if (!TIMELINE_ID_PATTERN.matcher(name).matches()
+							|| !Files.isRegularFile(ref, LinkOption.NOFOLLOW_LINKS)) {
+						continue;
+					}
+					String value = readBoundedString(ref, MAX_REF_BYTES);
+					Boolean format = value == null ? null : hashFormatFromRef(value);
+					if (format != null && (bestName == null || name.compareTo(bestName) < 0)) {
+						bestName = name;
+						bestFormat = format;
+					}
+				}
+			}
+			if (withinBudget && bestFormat != null) {
+				return bestFormat;
+			}
+		}
+		Path objects = dotGit.resolve("objects");
+		int[] rootBudget = {MAX_OBJECT_ROOT_ENTRIES};
+		int[] packBudget = {MAX_SCAN_ENTRIES};
+		int[] looseBudget = {MAX_SCAN_ENTRIES};
+		String bestPackName = null;
+		Boolean bestPackFormat = null;
+		boolean packWithinBudget = true;
+		String bestLooseName = null;
+		Boolean bestLooseFormat = null;
+		boolean looseWithinBudget = true;
+		try (DirectoryStream<Path> entries = Files.newDirectoryStream(objects)) {
+			for (Path entry : entries) {
+				if (!spendScanEntry(rootBudget)) {
+					return null;
+				}
+				String name = entry.getFileName().toString();
+				if (name.equals("pack") && Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
+					try (DirectoryStream<Path> files = Files.newDirectoryStream(entry)) {
+						for (Path file : files) {
+							if (!spendScanEntry(packBudget)) {
+								packWithinBudget = false;
+								break;
+							}
+							if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+								continue;
+							}
+							String fileName = file.getFileName().toString();
+							Boolean format = hashFormatFromPackName(fileName);
+							if (format != null && (bestPackName == null || fileName.compareTo(bestPackName) < 0)) {
+								bestPackName = fileName;
+								bestPackFormat = format;
+							}
+						}
+					}
+				} else if (name.length() == 2 && isLowerHex(name)
+						&& Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
+					if (!looseWithinBudget) {
+						continue;
+					}
+					try (DirectoryStream<Path> files = Files.newDirectoryStream(entry)) {
+						for (Path file : files) {
+							if (!spendScanEntry(looseBudget)) {
+								looseWithinBudget = false;
+								break;
+							}
+							if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+								continue;
+							}
+							String fullName = name + file.getFileName().toString();
+							Boolean format = hashFormatFromRef(fullName);
+							if (format != null && (bestLooseName == null || fullName.compareTo(bestLooseName) < 0)) {
+								bestLooseName = fullName;
+								bestLooseFormat = format;
+							}
+						}
+					}
+				}
+			}
+		}
+		if (packWithinBudget && bestPackFormat != null) {
+			return bestPackFormat;
+		}
+		return looseWithinBudget ? bestLooseFormat : null;
+	}
+
+	private static boolean spendScanEntry(int[] budget) {
+		if (budget[0] <= 0) {
+			return false;
+		}
+		budget[0]--;
+		return true;
+	}
+
+	private static Boolean hashFormatFromPackName(String fileName) {
+		if (!fileName.startsWith("pack-")) {
+			return null;
+		}
+		int dot = fileName.indexOf('.');
+		if (dot <= "pack-".length()) {
+			return null;
+		}
+		String suffix = fileName.substring(dot);
+		if (!suffix.equals(".pack") && !suffix.equals(".idx") && !suffix.equals(".rev")) {
+			return null;
+		}
+		return hashFormatFromRef(fileName.substring("pack-".length(), dot));
+	}
+
+	private static String readBoundedString(Path file, int maxBytes) throws IOException {
+		try (InputStream in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+			byte[] bytes = in.readNBytes(maxBytes + 1);
+			if (bytes.length > maxBytes || in.read() != -1) {
+				return null;
+			}
+			return new String(bytes, StandardCharsets.UTF_8);
+		}
+	}
+
+	private static Boolean hashFormatFromRef(String value) {
+		String trimmed = value.strip();
+		if ((trimmed.length() == 40 || trimmed.length() == 64) && isLowerHex(trimmed)) {
+			return trimmed.length() == 64;
+		}
+		return null;
+	}
+
+	private static boolean isLowerHex(String value) {
+		for (int i = 0; i < value.length(); i++) {
+			char c = value.charAt(i);
+			if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	// Minimal git-config reader used only while the repository has no refs/objects yet
+	// (empty repo right after git init). Existing history decides the format first.
+	static String declaredObjectFormat(String config) {
+		int length = config.length();
+		int i = config.startsWith("\uFEFF") ? 1 : 0;
+		String section = null;
+		String objectFormat = null;
+		while (i < length) {
+			char c = config.charAt(i);
+			if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+				i++;
+				continue;
+			}
+			if (c == '#' || c == ';') {
+				i = skipConfigComment(config, i);
+				continue;
+			}
+			if (c == '[') {
+				int end = i + 1;
+				boolean quoted = false;
+				while (end < length) {
+					char h = config.charAt(end);
+					if (h == '\\') {
+						if (end + 1 >= length) {
+							return null;
+						}
+						if (config.charAt(end + 1) == '\n') {
+							return null;
+						}
+						end += 2;
+						continue;
+					}
+					if (h == '"') {
+						quoted = !quoted;
+					} else if (h == ']' && !quoted) {
+						break;
+					}
+					end++;
+				}
+				if (end >= length) {
+					return null;
+				}
+				String header = config.substring(i + 1, end);
+				if (header.isBlank() || !header.equals(header.strip())
+						|| header.indexOf('\n') >= 0) {
+					return null;
+				}
+				int headerSpace = indexOfConfigWhitespace(header);
+				String sectionName = headerSpace < 0 ? header : header.substring(0, headerSpace);
+				if (!isValidConfigSectionName(sectionName)) {
+					return null;
+				}
+				if (headerSpace < 0) {
+					section = sectionName;
+				} else {
+					if (!isValidConfigSubsection(header.substring(headerSpace).stripLeading())) {
+						return null;
+					}
+					section = null;
+				}
+				i = end + 1;
+				continue;
+			}
+			int keyStart = i;
+			while (i < length && " \t\r\n=#;".indexOf(config.charAt(i)) < 0) {
+				i++;
+			}
+			String key = config.substring(keyStart, i);
+			if (!isValidConfigKey(key)) {
+				return null;
+			}
+			while (i < length && (config.charAt(i) == ' ' || config.charAt(i) == '\t')) {
+				i++;
+			}
+			if (i >= length || config.charAt(i) != '=') {
+				if (section != null && section.equalsIgnoreCase("extensions")
+						&& key.equalsIgnoreCase("objectformat")) {
+					objectFormat = "";
+				}
+				i = skipConfigLine(config, i);
+				continue;
+			}
+			i++;
+			while (i < length && (config.charAt(i) == ' ' || config.charAt(i) == '\t')) {
+				i++;
+			}
+			StringBuilder value = new StringBuilder();
+			int significant = 0;
+			boolean inQuote = false;
+			while (i < length) {
+				char v = config.charAt(i);
+				if (inQuote) {
+					if (v == '\\') {
+						if (i + 1 >= length) {
+							return null;
+						}
+						char escaped = config.charAt(i + 1);
+						if (escaped == '\n') {
+							i += 2;
+							continue;
+						}
+						if (escaped == '\r') {
+							if (i + 2 >= length || config.charAt(i + 2) != '\n') {
+								return null;
+							}
+							i += 3;
+							continue;
+						}
+						switch (escaped) {
+							case 'n' -> value.append('\n');
+							case 't' -> value.append('\t');
+							case 'b' -> value.append('\b');
+							case '"' -> value.append('"');
+							case '\\' -> value.append('\\');
+							default -> {
+								return null;
+							}
+						}
+						significant = value.length();
+						i += 2;
+						continue;
+					}
+					if (v == '"') {
+						inQuote = false;
+						i++;
+						continue;
+					}
+					if (v == '\n') {
+						return null;
+					}
+					value.append(v);
+					significant = value.length();
+					i++;
+					continue;
+				}
+				if (v == '"') {
+					inQuote = true;
+					i++;
+					continue;
+				}
+				if (v == '\\') {
+					if (i + 1 >= length) {
+						i++;
+						break;
+					}
+					char escaped = config.charAt(i + 1);
+					if (escaped == '\n') {
+						i += 2;
+						continue;
+					}
+					if (escaped == '\r') {
+						if (i + 2 >= length || config.charAt(i + 2) != '\n') {
+							return null;
+						}
+						i += 3;
+						continue;
+					}
+					switch (escaped) {
+						case 'n' -> value.append('\n');
+						case 't' -> value.append('\t');
+						case 'b' -> value.append('\b');
+						case '"' -> value.append('"');
+						case '\\' -> value.append('\\');
+						default -> {
+							return null;
+						}
+					}
+					significant = value.length();
+					i += 2;
+					continue;
+				}
+				if (v == '#' || v == ';') {
+					i = skipConfigComment(config, i);
+					break;
+				}
+				if (v == '\n') {
+					i++;
+					break;
+				}
+				if (v == '\r' && (i + 1 >= length || config.charAt(i + 1) == '\n')) {
+					i++;
+					if (i < length) {
+						i++;
+					}
+					break;
+				}
+				value.append(v);
+				if (v != ' ' && v != '\t' && v != '\r') {
+					significant = value.length();
+				}
+				i++;
+			}
+			if (inQuote) {
+				return null;
+			}
+			String parsed = value.substring(0, significant);
+			if (section != null && section.equalsIgnoreCase("extensions")
+					&& key.equalsIgnoreCase("objectformat")) {
+				objectFormat = parsed;
+			}
+		}
+		return objectFormat;
+	}
+
+	private static boolean isValidConfigKey(String key) {
+		if (key.isEmpty()) {
+			return false;
+		}
+		char first = key.charAt(0);
+		if (!((first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z'))) {
+			return false;
+		}
+		for (int i = 1; i < key.length(); i++) {
+			char c = key.charAt(i);
+			boolean letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+			boolean digit = c >= '0' && c <= '9';
+			if (!letter && !digit && c != '-') {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static boolean isValidConfigSectionName(String name) {
+		if (name.isEmpty()) {
+			return false;
+		}
+		for (int i = 0; i < name.length(); i++) {
+			char c = name.charAt(i);
+			boolean letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+			boolean digit = c >= '0' && c <= '9';
+			if (!letter && !digit && c != '-' && c != '.') {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static boolean isValidConfigSubsection(String text) {
+		if (text.length() < 2 || text.charAt(0) != '"') {
+			return false;
+		}
+		int i = 1;
+		while (i < text.length()) {
+			char c = text.charAt(i);
+			if (c == '\\') {
+				if (i + 1 >= text.length()) {
+					return false;
+				}
+				if (text.charAt(i + 1) == '\n') {
+					return false;
+				}
+				i += 2;
+				continue;
+			}
+			if (c == '"') {
+				return i == text.length() - 1;
+			}
+			if (c == '\n') {
+				return false;
+			}
+			i++;
+		}
+		return false;
+	}
+
+	private static int skipConfigComment(String config, int from) {
+		int i = from;
+		while (i < config.length() && config.charAt(i) != '\n') {
+			i++;
+		}
+		return i;
+	}
+
+	private static int skipConfigLine(String config, int from) {
+		int i = from;
+		while (i < config.length() && config.charAt(i) != '\n' && config.charAt(i) != '\r') {
+			i++;
+		}
+		return i;
+	}
+
+	private static int indexOfConfigWhitespace(String text) {
+		for (int i = 0; i < text.length(); i++) {
+			if (Character.isWhitespace(text.charAt(i))) {
+				return i;
+			}
+		}
+		return -1;
 	}
 
 	private static boolean hasOwnMarker(Path marker, String expectedContent) throws IOException {
@@ -1602,9 +2090,11 @@ public final class CheckpointStore {
 	private void excludeSessionLock() {
 		Path exclude = worldDir.resolve(".git").resolve("info").resolve("exclude");
 		try {
-			String current = Files.exists(exclude, LinkOption.NOFOLLOW_LINKS)
-					? Files.readString(exclude, StandardCharsets.UTF_8)
-					: "";
+			String current = "";
+			if (Files.exists(exclude, LinkOption.NOFOLLOW_LINKS)) {
+				String existing = readBoundedString(exclude, MAX_CONFIG_BYTES);
+				current = existing == null ? "" : existing;
+			}
 			if (current.lines().anyMatch("session.lock"::equals)) {
 				return;
 			}

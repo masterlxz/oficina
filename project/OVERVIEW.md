@@ -1,6 +1,6 @@
 # Oficina — visão geral
 
-> Última atualização: 2027-01-02 (Sessão 54: P-07 teste de caracterização da sanitização de `GIT_*` herdado no `CheckpointStore`)
+> Última atualização: 2027-01-02 (Sessão 55: P-10/P-23 suporte real a repo Git SHA-256 no `checkpoint` e `PendingRestore` com hash 40/64 (PR #683))
 
 **Status: pack inicial (26.4.1 + Fabric, perfil `padrao`) publicado no GitHub Pages; governança
 (ruleset `protect-main`, `guard`, `sha_pinning_required`) ativa; mod próprio `checkpoint`

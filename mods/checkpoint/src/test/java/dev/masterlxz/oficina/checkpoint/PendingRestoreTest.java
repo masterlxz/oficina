@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 class PendingRestoreTest {
 	private static final String HASH = "0123456789abcdef0123456789abcdef01234567";
+	private static final String HASH64 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 	@TempDir
 	Path root;
@@ -106,6 +107,20 @@ class PendingRestoreTest {
 	}
 
 	@Test
+	void sha256HashRoundTripsVersionTwoAndLegacyVersionOne() throws Exception {
+		Path file = PendingRestore.path(root);
+
+		PendingRestore.write(file, PendingRestore.restore(HASH64));
+		assertEquals("version=2\naction=restore\nhash=" + HASH64 + "\n",
+				Files.readString(file, java.nio.charset.StandardCharsets.UTF_8));
+		assertEquals(Optional.of(PendingRestore.restore(HASH64)), PendingRestore.read(file));
+		assertFalse(Files.exists(file.resolveSibling(file.getFileName() + ".tmp")));
+
+		Files.writeString(file, "version=1\nhash=" + HASH64 + "\n");
+		assertEquals(Optional.of(PendingRestore.restore(HASH64)), PendingRestore.read(file));
+	}
+
+	@Test
 	void writeRejectsInvalidHashes() throws Exception {
 		Path file = PendingRestore.path(root);
 		List<String> invalid = List.of(
@@ -113,6 +128,12 @@ class PendingRestoreTest {
 				"abc",
 				"0123456789abcdef0123456789abcdef0123456",
 				"0123456789abcdef0123456789abcdef012345678",
+				"0".repeat(42),
+				"0".repeat(48),
+				"0".repeat(62),
+				"0".repeat(63),
+				"0".repeat(65),
+				HASH64.toUpperCase(),
 				"HASH".repeat(10),
 				"g123456789abcdef0123456789abcdef01234567",
 				"0123456789abcdef0123456789abcdef0123456\n");
@@ -131,6 +152,9 @@ class PendingRestoreTest {
 				"version=2\nhash=" + HASH + "\n",
 				"version=1\nhash=abc\n",
 				"version=1\nhash=" + HASH + "\nextra=1\n",
+				"version=1\nhash=" + "0".repeat(41) + "\n",
+				"version=1\nhash=" + "0".repeat(42) + "\n",
+				"version=2\naction=restore\nhash=" + "0".repeat(63) + "\n",
 				"version=1\nhash=" + HASH.toUpperCase() + "\n",
 				"version=2\naction=restore\nhash=" + HASH.toUpperCase() + "\n",
 				"version=2\naction=restore\ntimeline=t1\n",
