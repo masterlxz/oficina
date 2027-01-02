@@ -1208,7 +1208,32 @@ class CheckpointStoreTest {
 	}
 
 	@Test
+	void legacyWorldWithoutPrivateIndexSavesDirectly() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String base = store.saveCheckpoint("Base").orElseThrow();
+		Path metaDir = worldDir.resolve(".git").resolve("checkpoint-meta");
+		Files.deleteIfExists(metaDir.resolve("index"));
+		Files.delete(metaDir);
+		Path legacyIndex = worldDir.resolve(".git").resolve("index");
+		git("read-tree", base);
+		byte[] legacyBytes = Files.readAllBytes(legacyIndex);
+		assertFalse(Files.exists(privateIndexFile()));
+		assertFalse(Files.exists(metaDir));
+
+		write(worldDir.resolve("level.dat"), "saved from legacy");
+		String hash = store.saveCheckpoint("From legacy").orElseThrow();
+
+		assertEquals(40, hash.length());
+		assertEquals("saved from legacy", git("show", "HEAD:level.dat").strip());
+		assertEquals("From legacy", store.listCheckpoints().get(0).message());
+		assertTrue(Files.isRegularFile(privateIndexFile()));
+		assertArrayEquals(legacyBytes, Files.readAllBytes(legacyIndex));
+	}
+
+	@Test
 	void indexFilePreparationOnlyCoversIndexCommands() {
+		// Tabela espelha os comandos passados a run/runAllowFailure em CheckpointStore.
 		List<String> prepared = List.of("add", "commit", "read-tree", "diff", "clean");
 		List<String> notPrepared = List.of("log", "rev-parse", "gc", "update-ref", "init", "rev-list",
 				"for-each-ref");

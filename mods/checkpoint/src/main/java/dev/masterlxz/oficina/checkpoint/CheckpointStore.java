@@ -1777,7 +1777,7 @@ public final class CheckpointStore {
 	 * Kills the git process and its known descendants, best effort. The kill loop has its own
 	 * 5 s cap for re-enumerating descendants; the wait phase shares a single 5 s deadline
 	 * between the process and each descendant. Returns whether the process and every known
-	 * descendant were observed dead, so the caller only removes .git/index.lock when safe.
+	 * descendant were observed dead, so the caller only removes checkpoint-meta/index.lock when safe.
 	 */
 	private static boolean killProcessTree(Process process) throws InterruptedException {
 		long killDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
