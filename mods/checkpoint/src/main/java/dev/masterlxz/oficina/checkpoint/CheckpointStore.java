@@ -69,6 +69,7 @@ public final class CheckpointStore {
 	private static final String TIMELINE_META_FILE = "timelines";
 	private static final String NAME_META_FILE = "names";
 	private static final String SCREENSHOTS_DIR_NAME = "screenshots";
+	private static final String CHECKPOINT_INDEX_FILE = "index";
 	private static final Pattern COMMIT_HASH_PATTERN = Pattern.compile("[0-9a-f]{40}|[0-9a-f]{64}");
 	private static final byte[] PNG_SIGNATURE = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
 	private static final int MAX_TIMELINE_META_BYTES = 1_048_576;
@@ -1438,6 +1439,12 @@ public final class CheckpointStore {
 			}
 			readTimelineMetadata(dotGit);
 			readNameMetadata(dotGit);
+			Path metaDir = dotGit.resolve(META_DIR_NAME);
+			if (Files.exists(metaDir, LinkOption.NOFOLLOW_LINKS)) {
+				requireCommonDir(metaDir);
+				requireOptionalCommonFile(metaDir.resolve(CHECKPOINT_INDEX_FILE));
+				requireOptionalCommonFile(metaDir.resolve(CHECKPOINT_INDEX_FILE + ".lock"));
+			}
 			requireOptionalCommonFile(dotGit.resolve("index"));
 			requireOptionalCommonFile(dotGit.resolve("packed-refs"));
 			requireOptionalCommonFile(dotGit.resolve("info").resolve("exclude"));
@@ -1660,7 +1667,10 @@ public final class CheckpointStore {
 		addConfig(command, "core.protectHFS", "true");
 		command.addAll(List.of(args));
 		boolean mayOwnIndexLock = commandUsesIndexLock(args);
-		Path indexLock = dotGit.resolve("index.lock");
+		Path indexLock = dotGit.resolve(META_DIR_NAME).resolve(CHECKPOINT_INDEX_FILE + ".lock");
+		if (Files.isDirectory(dotGit, LinkOption.NOFOLLOW_LINKS) && commandUsesIndexFile(args)) {
+			ensureCheckpointMetaDirectory(dotGit);
+		}
 		boolean hadIndexLock = Files.exists(indexLock, LinkOption.NOFOLLOW_LINKS);
 		try {
 			ProcessBuilder builder = new ProcessBuilder(command);
@@ -1676,6 +1686,9 @@ public final class CheckpointStore {
 			builder.environment().put("GIT_CONFIG_NOSYSTEM", "1");
 			// Keep read-only git commands from taking optional index locks.
 			builder.environment().put("GIT_OPTIONAL_LOCKS", "0");
+			if (Files.isDirectory(dotGit, LinkOption.NOFOLLOW_LINKS)) {
+				builder.environment().put("GIT_INDEX_FILE", checkpointIndexFile(dotGit).toString());
+			}
 			builder.environment().put("GIT_CONFIG_GLOBAL", EMPTY_CONFIG_FILE.toString());
 			Process process = builder.start();
 			process.getOutputStream().close();
@@ -1691,7 +1704,7 @@ public final class CheckpointStore {
 					removeIndexLockLeftByTimeout(indexLock);
 				}
 				throw new GitException("Git took too long to respond and was interrupted. "
-						+ "Close the game; if a .git/index.lock file is left in the world folder, delete it and try again.");
+						+ "Close the game; if a .git/checkpoint-meta/index.lock file is left in the world folder, delete it and try again.");
 			}
 			stdoutReader.join(5_000);
 			stderrReader.join(5_000);
@@ -1715,6 +1728,36 @@ public final class CheckpointStore {
 			case "add", "commit", "read-tree" -> true;
 			default -> false;
 		};
+	}
+
+	private static boolean commandUsesIndexFile(String... args) {
+		if (args.length == 0) {
+			return false;
+		}
+		return switch (args[0]) {
+			case "add", "commit", "read-tree", "diff" -> true;
+			default -> false;
+		};
+	}
+
+	private static Path checkpointIndexFile(Path dotGit) {
+		return dotGit.resolve(META_DIR_NAME).resolve(CHECKPOINT_INDEX_FILE);
+	}
+
+	private static void ensureCheckpointMetaDirectory(Path dotGit) {
+		Path meta = dotGit.resolve(META_DIR_NAME);
+		if (Files.exists(meta, LinkOption.NOFOLLOW_LINKS)) {
+			if (Files.isSymbolicLink(meta) || !Files.isDirectory(meta, LinkOption.NOFOLLOW_LINKS)) {
+				throw new IllegalArgumentException(
+						"The checkpoint timeline metadata folder is not a normal directory; the checkpoint mod does not touch it.");
+			}
+			return;
+		}
+		try {
+			Files.createDirectory(meta);
+		} catch (IOException e) {
+			throw new GitException("Could not prepare the world's Git repository: " + e.getMessage(), e);
+		}
 	}
 
 	/**
@@ -1763,7 +1806,7 @@ public final class CheckpointStore {
 				Files.deleteIfExists(indexLock);
 			}
 		} catch (IOException | RuntimeException e) {
-			LOGGER.warn("Could not remove .git/index.lock left by the timed-out git process", e);
+			LOGGER.warn("Could not remove checkpoint-meta/index.lock left by the timed-out git process", e);
 		}
 	}
 
