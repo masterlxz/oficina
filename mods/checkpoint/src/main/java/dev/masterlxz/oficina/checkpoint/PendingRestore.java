@@ -58,7 +58,7 @@ public record PendingRestore(Action action, String target) {
 	private static final String TEMP_SUFFIX = ".tmp";
 	private static final int MAX_FILE_BYTES = 256;
 	// Total create attempts, including the initial one.
-	private static final int MAX_DIRECTORY_CREATE_ATTEMPTS = 3;
+	private static final int MAX_DIRECTORY_CREATE_ATTEMPTS = 2;
 	// Package-private seam for tests (the JUnit suite runs sequentially); production uses Files::move.
 	static MoveOperation writeMove = Files::move;
 	// Package-private seam for tests (the JUnit suite runs sequentially); production uses Files::createDirectory.
