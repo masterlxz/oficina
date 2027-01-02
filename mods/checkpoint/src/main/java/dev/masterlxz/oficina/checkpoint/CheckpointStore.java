@@ -86,9 +86,8 @@ public final class CheckpointStore {
 	private static final int MAX_CONFIG_BYTES = 65_536;
 	private static final int MAX_REF_BYTES = 256;
 	private static final int MAX_PACKED_REFS_BYTES = 65_536;
-	private static final int MAX_DIRECTORY_ENTRIES = 4096;
 
-	static String canonicalConfig(boolean sha256) {
+	private static String canonicalConfig(boolean sha256) {
 		List<String> lines = new ArrayList<>();
 		if (sha256) {
 			lines.add("[extensions]");
@@ -1448,7 +1447,7 @@ public final class CheckpointStore {
 			requireCommonDir(dotGit.resolve("info"));
 			requireCommonFile(dotGit.resolve("config"));
 			requireCommonFile(dotGit.resolve("HEAD"));
-			if (!MAIN_HEAD.equals(Files.readString(dotGit.resolve("HEAD"), StandardCharsets.UTF_8))) {
+			if (!MAIN_HEAD.equals(readBoundedString(dotGit.resolve("HEAD"), MAX_REF_BYTES))) {
 				throw new IllegalArgumentException(
 						"The world's Git repository HEAD is not on the Main timeline; the checkpoint mod does not touch it.");
 			}
@@ -1519,64 +1518,71 @@ public final class CheckpointStore {
 		}
 		Path timelines = dotGit.resolve("refs").resolve("checkpoint").resolve("timelines");
 		if (Files.isDirectory(timelines, LinkOption.NOFOLLOW_LINKS)) {
-			for (String name : sortedDirectoryNames(timelines)) {
-				if (!TIMELINE_ID_PATTERN.matcher(name).matches()) {
-					continue;
+			String bestName = null;
+			Boolean bestFormat = null;
+			try (DirectoryStream<Path> refs = Files.newDirectoryStream(timelines)) {
+				for (Path ref : refs) {
+					String name = ref.getFileName().toString();
+					if (!TIMELINE_ID_PATTERN.matcher(name).matches()
+							|| !Files.isRegularFile(ref, LinkOption.NOFOLLOW_LINKS)) {
+						continue;
+					}
+					String value = readBoundedString(ref, MAX_REF_BYTES);
+					Boolean format = value == null ? null : hashFormatFromRef(value);
+					if (format != null && (bestName == null || name.compareTo(bestName) < 0)) {
+						bestName = name;
+						bestFormat = format;
+					}
 				}
-				Path ref = timelines.resolve(name);
-				if (!Files.isRegularFile(ref, LinkOption.NOFOLLOW_LINKS)) {
-					continue;
-				}
-				String value = readBoundedString(ref, MAX_REF_BYTES);
-				Boolean format = value == null ? null : hashFormatFromRef(value);
-				if (format != null) {
-					return format;
-				}
+			}
+			if (bestFormat != null) {
+				return bestFormat;
 			}
 		}
 		Path objects = dotGit.resolve("objects");
-		for (String name : sortedDirectoryNames(objects)) {
-			Path entry = objects.resolve(name);
-			if (name.equals("pack") && Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
-				for (String fileName : sortedDirectoryNames(entry)) {
-					Path file = entry.resolve(fileName);
-					if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-						continue;
-					}
-					Boolean format = hashFormatFromPackName(fileName);
-					if (format != null) {
-						return format;
-					}
-				}
-			} else if (name.length() == 2 && isLowerHex(name)
-					&& Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
-				for (String fileName : sortedDirectoryNames(entry)) {
-					Path file = entry.resolve(fileName);
-					if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-						continue;
-					}
-					Boolean format = hashFormatFromRef(name + fileName);
-					if (format != null) {
-						return format;
-					}
-				}
-			}
-		}
-		return null;
-	}
-
-	private static List<String> sortedDirectoryNames(Path directory) throws IOException {
-		List<String> names = new ArrayList<>();
-		try (DirectoryStream<Path> entries = Files.newDirectoryStream(directory)) {
+		String bestPackName = null;
+		Boolean bestPackFormat = null;
+		String bestLooseName = null;
+		Boolean bestLooseFormat = null;
+		try (DirectoryStream<Path> entries = Files.newDirectoryStream(objects)) {
 			for (Path entry : entries) {
-				names.add(entry.getFileName().toString());
-				if (names.size() >= MAX_DIRECTORY_ENTRIES) {
-					break;
+				String name = entry.getFileName().toString();
+				if (name.equals("pack") && Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
+					try (DirectoryStream<Path> files = Files.newDirectoryStream(entry)) {
+						for (Path file : files) {
+							if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+								continue;
+							}
+							String fileName = file.getFileName().toString();
+							Boolean format = hashFormatFromPackName(fileName);
+							if (format != null && (bestPackName == null || fileName.compareTo(bestPackName) < 0)) {
+								bestPackName = fileName;
+								bestPackFormat = format;
+							}
+						}
+					}
+				} else if (name.length() == 2 && isLowerHex(name)
+						&& Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
+					try (DirectoryStream<Path> files = Files.newDirectoryStream(entry)) {
+						for (Path file : files) {
+							if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+								continue;
+							}
+							String fullName = name + file.getFileName().toString();
+							Boolean format = hashFormatFromRef(fullName);
+							if (format != null && (bestLooseName == null || fullName.compareTo(bestLooseName) < 0)) {
+								bestLooseName = fullName;
+								bestLooseFormat = format;
+							}
+						}
+					}
 				}
 			}
 		}
-		names.sort(String::compareTo);
-		return names;
+		if (bestPackFormat != null) {
+			return bestPackFormat;
+		}
+		return bestLooseFormat;
 	}
 
 	private static Boolean hashFormatFromPackName(String fileName) {
@@ -1626,7 +1632,7 @@ public final class CheckpointStore {
 	// (empty repo right after git init). Existing history decides the format first.
 	static String declaredObjectFormat(String config) {
 		int length = config.length();
-		int i = 0;
+		int i = config.startsWith("\uFEFF") ? 1 : 0;
 		String section = null;
 		String objectFormat = null;
 		while (i < length) {
@@ -1644,7 +1650,14 @@ public final class CheckpointStore {
 				boolean quoted = false;
 				while (end < length) {
 					char h = config.charAt(end);
-					if (h == '\\' && end + 1 < length) {
+					if (h == '\\') {
+						if (end + 1 >= length) {
+							return null;
+						}
+						char escaped = config.charAt(end + 1);
+						if (escaped == '\n' || escaped == '\r') {
+							return null;
+						}
 						end += 2;
 						continue;
 					}
@@ -1656,14 +1669,23 @@ public final class CheckpointStore {
 					end++;
 				}
 				if (end >= length) {
-					return objectFormat;
+					return null;
 				}
 				String header = config.substring(i + 1, end);
 				if (header.isBlank() || !header.equals(header.strip())
 						|| header.indexOf('\n') >= 0 || header.indexOf('\r') >= 0) {
-					section = null;
+					return null;
+				}
+				int headerSpace = indexOfConfigWhitespace(header);
+				if (headerSpace < 0) {
+					section = header;
 				} else {
-					section = indexOfConfigWhitespace(header) < 0 ? header : null;
+					String subsection = header.substring(headerSpace).stripLeading();
+					if (!subsection.startsWith("\"") || !subsection.endsWith("\"")
+							|| subsection.length() < 2 || isEscapedQuoteAtEnd(subsection)) {
+						return null;
+					}
+					section = null;
 				}
 				i = end + 1;
 				continue;
@@ -1673,6 +1695,9 @@ public final class CheckpointStore {
 				i++;
 			}
 			String key = config.substring(keyStart, i);
+			if (key.isEmpty()) {
+				return null;
+			}
 			while (i < length && (config.charAt(i) == ' ' || config.charAt(i) == '\t')) {
 				i++;
 			}
@@ -1691,15 +1716,12 @@ public final class CheckpointStore {
 			StringBuilder value = new StringBuilder();
 			int significant = 0;
 			boolean inQuote = false;
-			boolean valid = true;
 			while (i < length) {
 				char v = config.charAt(i);
 				if (inQuote) {
 					if (v == '\\') {
 						if (i + 1 >= length) {
-							valid = false;
-							i++;
-							break;
+							return null;
 						}
 						char escaped = config.charAt(i + 1);
 						if (escaped == '\n') {
@@ -1707,7 +1729,10 @@ public final class CheckpointStore {
 							continue;
 						}
 						if (escaped == '\r') {
-							i += i + 2 < length && config.charAt(i + 2) == '\n' ? 3 : 2;
+							if (i + 2 >= length || config.charAt(i + 2) != '\n') {
+								return null;
+							}
+							i += 3;
 							continue;
 						}
 						switch (escaped) {
@@ -1716,7 +1741,9 @@ public final class CheckpointStore {
 							case 'b' -> value.append('\b');
 							case '"' -> value.append('"');
 							case '\\' -> value.append('\\');
-							default -> valid = false;
+							default -> {
+								return null;
+							}
 						}
 						significant = value.length();
 						i += 2;
@@ -1748,12 +1775,13 @@ public final class CheckpointStore {
 						continue;
 					}
 					if (escaped == '\r') {
-						i += i + 2 < length && config.charAt(i + 2) == '\n' ? 3 : 2;
+						if (i + 2 >= length || config.charAt(i + 2) != '\n') {
+							return null;
+						}
+						i += 3;
 						continue;
 					}
-					valid = false;
-					i += 2;
-					continue;
+					return null;
 				}
 				if (v == '#' || v == ';') {
 					i = skipConfigComment(config, i);
@@ -1769,13 +1797,24 @@ public final class CheckpointStore {
 				}
 				i++;
 			}
+			if (inQuote) {
+				return null;
+			}
 			String parsed = value.substring(0, significant);
 			if (section != null && section.equalsIgnoreCase("extensions")
 					&& key.equalsIgnoreCase("objectformat")) {
-				objectFormat = inQuote || !valid ? null : parsed;
+				objectFormat = parsed;
 			}
 		}
 		return objectFormat;
+	}
+
+	private static boolean isEscapedQuoteAtEnd(String subsection) {
+		int backslashes = 0;
+		for (int i = subsection.length() - 2; i >= 0 && subsection.charAt(i) == '\\'; i--) {
+			backslashes++;
+		}
+		return backslashes % 2 == 1;
 	}
 
 	private static int skipConfigComment(String config, int from) {
@@ -1933,9 +1972,14 @@ public final class CheckpointStore {
 	private void excludeSessionLock() {
 		Path exclude = worldDir.resolve(".git").resolve("info").resolve("exclude");
 		try {
-			String current = Files.exists(exclude, LinkOption.NOFOLLOW_LINKS)
-					? Files.readString(exclude, StandardCharsets.UTF_8)
-					: "";
+			String current = "";
+			if (Files.exists(exclude, LinkOption.NOFOLLOW_LINKS)) {
+				String existing = readBoundedString(exclude, MAX_CONFIG_BYTES);
+				if (existing == null) {
+					return;
+				}
+				current = existing;
+			}
 			if (current.lines().anyMatch("session.lock"::equals)) {
 				return;
 			}
