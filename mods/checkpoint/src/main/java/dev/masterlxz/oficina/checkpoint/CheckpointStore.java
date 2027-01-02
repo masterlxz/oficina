@@ -460,7 +460,7 @@ public final class CheckpointStore {
 				return;
 			}
 			try {
-				createDirectory.create(path);
+				Files.createDirectory(path);
 				return;
 			} catch (FileAlreadyExistsException e) {
 				// Validate an existing winner now; otherwise retry if it vanished before revalidation.
