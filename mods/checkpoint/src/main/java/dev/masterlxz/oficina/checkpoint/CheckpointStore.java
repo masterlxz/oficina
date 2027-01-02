@@ -35,7 +35,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.zip.CRC32;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -106,10 +108,16 @@ public final class CheckpointStore {
 
 	private final Path worldDir;
 	private final ReentrantLock lock;
+	private final long gitTimeoutSeconds;
 
 	public CheckpointStore(Path worldDir) {
+		this(worldDir, GIT_TIMEOUT_SECONDS);
+	}
+
+	CheckpointStore(Path worldDir, long gitTimeoutSeconds) {
 		this.worldDir = worldDir.toAbsolutePath().normalize();
 		this.lock = WORLD_LOCKS.computeIfAbsent(this.worldDir, ignored -> new ReentrantLock());
+		this.gitTimeoutSeconds = gitTimeoutSeconds;
 	}
 
 	static boolean isValidTimelineId(String id) {
@@ -1651,6 +1659,9 @@ public final class CheckpointStore {
 		addConfig(command, "core.protectNTFS", "true");
 		addConfig(command, "core.protectHFS", "true");
 		command.addAll(List.of(args));
+		boolean mayOwnIndexLock = commandUsesIndexLock(args);
+		Path indexLock = dotGit.resolve("index.lock");
+		boolean hadIndexLock = Files.exists(indexLock, LinkOption.NOFOLLOW_LINKS);
 		try {
 			ProcessBuilder builder = new ProcessBuilder(command);
 			builder.directory(worldDir.toFile());
@@ -1663,6 +1674,8 @@ public final class CheckpointStore {
 			builder.environment().put("GIT_TERMINAL_PROMPT", "0");
 			builder.environment().put("GIT_ATTR_NOSYSTEM", "1");
 			builder.environment().put("GIT_CONFIG_NOSYSTEM", "1");
+			// Keep read-only git commands from taking optional index locks.
+			builder.environment().put("GIT_OPTIONAL_LOCKS", "0");
 			builder.environment().put("GIT_CONFIG_GLOBAL", EMPTY_CONFIG_FILE.toString());
 			Process process = builder.start();
 			process.getOutputStream().close();
@@ -1672,9 +1685,11 @@ public final class CheckpointStore {
 			Thread stdoutReader = Thread.ofVirtual().start(() -> copy(process.getInputStream(), stdout));
 			Thread stderrReader = Thread.ofVirtual().start(() -> copy(process.getErrorStream(), stderr));
 
-			if (!process.waitFor(GIT_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-				process.destroyForcibly();
-				process.waitFor(5, TimeUnit.SECONDS);
+			if (!process.waitFor(gitTimeoutSeconds, TimeUnit.SECONDS)) {
+				boolean allDead = killProcessTree(process);
+				if (allDead && mayOwnIndexLock && !hadIndexLock) {
+					removeIndexLockLeftByTimeout(indexLock);
+				}
 				throw new GitException("Git took too long to respond and was interrupted. "
 						+ "Close the game; if a .git/index.lock file is left in the world folder, delete it and try again.");
 			}
@@ -1689,6 +1704,66 @@ public final class CheckpointStore {
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
 			throw new GitException("Interrupted while running git.", e);
+		}
+	}
+
+	static boolean commandUsesIndexLock(String... args) {
+		if (args.length == 0) {
+			return false;
+		}
+		return switch (args[0]) {
+			case "add", "commit", "read-tree" -> true;
+			default -> false;
+		};
+	}
+
+	/**
+	 * Kills the git process and its known descendants, best effort. The kill loop has its own
+	 * 5 s cap for re-enumerating descendants; the wait phase shares a single 5 s deadline
+	 * between the process and each descendant. Returns whether the process and every known
+	 * descendant were observed dead, so the caller only removes .git/index.lock when safe.
+	 */
+	private static boolean killProcessTree(Process process) throws InterruptedException {
+		long killDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+		List<ProcessHandle> descendants = new ArrayList<>(process.descendants().toList());
+		process.destroyForcibly();
+		Set<ProcessHandle> seen = new HashSet<>();
+		for (int i = 0; i < descendants.size(); i++) {
+			ProcessHandle descendant = descendants.get(i);
+			if (!seen.add(descendant)) {
+				continue;
+			}
+			if (System.nanoTime() < killDeadline) {
+				descendants.addAll(descendant.descendants().toList());
+			}
+			descendant.destroyForcibly();
+		}
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+		// The waitFor result is ignored on purpose; isAlive() below decides allDead.
+		process.waitFor(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+		boolean allDead = !process.isAlive();
+		for (ProcessHandle descendant : seen) {
+			long remaining = deadline - System.nanoTime();
+			if (remaining > 0) {
+				try {
+					descendant.onExit().get(remaining, TimeUnit.NANOSECONDS);
+				} catch (ExecutionException | TimeoutException ignored) {
+				}
+			}
+			if (descendant.isAlive()) {
+				allDead = false;
+			}
+		}
+		return allDead;
+	}
+
+	private static void removeIndexLockLeftByTimeout(Path indexLock) {
+		try {
+			if (Files.isRegularFile(indexLock, LinkOption.NOFOLLOW_LINKS)) {
+				Files.deleteIfExists(indexLock);
+			}
+		} catch (IOException | RuntimeException e) {
+			LOGGER.warn("Could not remove .git/index.lock left by the timed-out git process", e);
 		}
 	}
 

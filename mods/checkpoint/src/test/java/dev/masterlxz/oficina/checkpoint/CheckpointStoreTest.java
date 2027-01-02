@@ -775,6 +775,82 @@ class CheckpointStoreTest {
 		}
 	}
 
+	private static void killChildPid(Path... childPidFiles) {
+		for (Path childPidFile : childPidFiles) {
+			try {
+				if (Files.exists(childPidFile)) {
+					long pid = Long.parseLong(Files.readString(childPidFile).strip());
+					ProcessHandle.of(pid).ifPresent(ProcessHandle::destroyForcibly);
+				}
+			} catch (IOException | RuntimeException ignored) {
+			}
+		}
+	}
+
+	private String runWithHangingGit(String runnerMode, String hangOn, String lockMode, Path lockTarget,
+			Path childPidFile, Path grandchildPidFile) throws Exception {
+		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "fake git shell is POSIX only");
+		assumeTrue(Files.isExecutable(Path.of("/bin/bash")), "/bin/bash needed for fake git");
+		String realGit = realGitExecutable();
+		assumeFalse(realGit.isEmpty(), "git not found");
+		assumeTrue(Files.isExecutable(Path.of(realGit)), "git is not executable: " + realGit);
+		Path fakeDir = Files.createDirectories(root.resolve("fake-hang-bin-" + System.nanoTime()));
+		Path fakeGit = fakeDir.resolve("git");
+		String script = "#!/bin/bash\n"
+				+ "{\n"
+				+ "  for a in \"$@\"; do printf '%s\\t' \"$a\"; done\n"
+				+ "  printf '\\n'\n"
+				+ "} >> \"$FAKE_GIT_LOG\"\n"
+				+ "args=(\"$@\")\n"
+				+ "i=0\n"
+				+ "while [ \"$i\" -lt \"${#args[@]}\" ]; do\n"
+				+ "  if [ \"${args[$i]}\" = \"-c\" ]; then i=$((i+2)); else break; fi\n"
+				+ "done\n"
+				+ "cmd=\"${args[$i]:-}\"\n"
+				+ "if [ \"$cmd\" = \"$FAKE_GIT_HANG_ON\" ]; then\n"
+				+ "  mkdir -p .git\n"
+				+ "  if [ \"$FAKE_GIT_LOCK_MODE\" = \"new\" ]; then\n"
+				+ "    printf 'own lock\\n' > .git/index.lock\n"
+				+ "  elif [ \"$FAKE_GIT_LOCK_MODE\" = \"symlink\" ]; then\n"
+				+ "    ln -sf \"$FAKE_GIT_LOCK_TARGET\" .git/index.lock\n"
+				+ "  fi\n"
+				+ "  bash -c 'sleep 300 >/dev/null 2>&1 & echo $! > \"$FAKE_GIT_GRANDCHILD_PID\"; wait $!' >/dev/null 2>&1 &\n"
+				+ "  echo $! > \"$FAKE_GIT_CHILD_PID\"\n"
+				+ "  wait\n"
+				+ "fi\n"
+				+ "exec \"" + realGit + "\" \"$@\"\n";
+		Files.writeString(fakeGit, script, StandardCharsets.UTF_8);
+		Files.setPosixFilePermissions(fakeGit, PosixFilePermissions.fromString("rwxr-xr-x"));
+		String javaBinary = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+		Path outputFile = root.resolve("timeout-runner-output-" + System.nanoTime() + ".txt");
+		List<String> command = List.of(javaBinary, "-cp", System.getProperty("java.class.path"),
+				TimeoutRunner.class.getName(), worldDir.toString(), runnerMode);
+		ProcessBuilder builder = new ProcessBuilder(command);
+		builder.redirectErrorStream(true);
+		builder.redirectOutput(outputFile.toFile());
+		String oldPath = builder.environment().getOrDefault("PATH", "");
+		builder.environment().put("PATH", fakeDir + java.io.File.pathSeparator + oldPath);
+		builder.environment().put("FAKE_GIT_LOG", root.resolve("git-log-timeout.txt").toString());
+		builder.environment().put("FAKE_GIT_HANG_ON", hangOn);
+		builder.environment().put("FAKE_GIT_LOCK_MODE", lockMode);
+		builder.environment().put("FAKE_GIT_LOCK_TARGET", lockTarget == null ? "" : lockTarget.toString());
+		builder.environment().put("FAKE_GIT_CHILD_PID", childPidFile.toString());
+		builder.environment().put("FAKE_GIT_GRANDCHILD_PID", grandchildPidFile.toString());
+		builder.environment().put("REAL_GIT", realGit);
+		Process child = builder.start();
+		try {
+			boolean finished = child.waitFor(30, java.util.concurrent.TimeUnit.SECONDS);
+			String output = Files.exists(outputFile) ? Files.readString(outputFile, StandardCharsets.UTF_8) : "";
+			assertTrue(finished, "timeout runner did not finish; output=" + output);
+			return output;
+		} finally {
+			if (child.isAlive()) {
+				child.destroyForcibly();
+				child.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+			}
+		}
+	}
+
 	private static String realGitExecutable() throws Exception {
 		Path outputFile = Files.createTempFile("checkpoint-git-lookup-", ".txt");
 		try {
@@ -815,6 +891,25 @@ class CheckpointStoreTest {
 					}
 					case "delete" -> System.out.println("REMOVED=" + store.deleteCheckpoint(args[2]));
 					default -> throw new IllegalArgumentException("unknown mode: " + args[0]);
+				}
+				System.out.flush();
+			} catch (Throwable t) {
+				System.out.println("ERR " + t.getClass().getSimpleName() + ": "
+						+ String.valueOf(t.getMessage()).replace('\n', ' '));
+				System.out.flush();
+				System.exit(1);
+			}
+		}
+	}
+
+	public static final class TimeoutRunner {
+		public static void main(String[] args) {
+			try {
+				CheckpointStore store = new CheckpointStore(Path.of(args[0]), 2);
+				switch (args[1]) {
+					case "save" -> System.out.println("OK " + store.saveCheckpoint("Base").orElse(""));
+					case "list" -> System.out.println("OK " + store.listCheckpoints().size());
+					default -> throw new IllegalArgumentException("unknown mode: " + args[1]);
 				}
 				System.out.flush();
 			} catch (Throwable t) {
@@ -937,6 +1032,113 @@ class CheckpointStoreTest {
 		assertTrue(output.lines().anyMatch(line -> line.equals("REMOVED=1")), output);
 		assertEquals(1, commandsNamed(readGitLog(logFile), "gc").size());
 		assertEquals(List.of("Base"), store.listCheckpoints().stream().map(Checkpoint::message).toList());
+	}
+
+	@Test
+	void timeoutKillsGitTreeAndRemovesIndexLockCreatedByTheTimedOutCommand() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+		Path lock = worldDir.resolve(".git").resolve("index.lock");
+		Path childPid = root.resolve("timeout-child-new.pid");
+		Path grandchildPid = root.resolve("timeout-grandchild-new.pid");
+		try {
+			String output = runWithHangingGit("save", "add", "new", null, childPid, grandchildPid);
+			assertTrue(output.contains("ERR GitException: Git took too long to respond and was interrupted. "
+					+ "Close the game; if a .git/index.lock file is left in the world folder, delete it and try again."), output);
+			assertFalse(Files.exists(lock, java.nio.file.LinkOption.NOFOLLOW_LINKS),
+					"own index.lock should be removed after timeout");
+			assertTrue(Files.exists(childPid) && Files.exists(grandchildPid), "fake git did not record its child pids");
+			for (Path pidFile : List.of(childPid, grandchildPid)) {
+				long pid = Long.parseLong(Files.readString(pidFile).strip());
+				assertFalse(ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false),
+						"git descendant process should be dead after timeout: " + pid);
+			}
+		} finally {
+			killChildPid(childPid, grandchildPid);
+		}
+	}
+
+	@Test
+	void timeoutKeepsPreexistingIndexLock() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+		Path lock = worldDir.resolve(".git").resolve("index.lock");
+		Files.writeString(lock, "preexisting lock\n", StandardCharsets.UTF_8);
+		Path childPid = root.resolve("timeout-child-keep.pid");
+		Path grandchildPid = root.resolve("timeout-grandchild-keep.pid");
+		try {
+			String output = runWithHangingGit("save", "add", "keep", null, childPid, grandchildPid);
+			assertTrue(output.contains("ERR GitException: Git took too long to respond and was interrupted. "
+					+ "Close the game; if a .git/index.lock file is left in the world folder, delete it and try again."), output);
+			assertEquals("preexisting lock\n", Files.readString(lock, StandardCharsets.UTF_8));
+		} finally {
+			killChildPid(childPid, grandchildPid);
+		}
+	}
+
+	@Test
+	void timeoutDoesNotDeleteSymlinkIndexLock() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+		Path target = root.resolve("lock-target.txt");
+		Files.writeString(target, "do not delete\n", StandardCharsets.UTF_8);
+		Path lock = worldDir.resolve(".git").resolve("index.lock");
+		Path childPid = root.resolve("timeout-child-symlink.pid");
+		Path grandchildPid = root.resolve("timeout-grandchild-symlink.pid");
+		try {
+			String output = runWithHangingGit("save", "add", "symlink", target, childPid, grandchildPid);
+			assertTrue(output.contains("ERR GitException: Git took too long to respond and was interrupted. "
+					+ "Close the game; if a .git/index.lock file is left in the world folder, delete it and try again."), output);
+			assertTrue(Files.isSymbolicLink(lock), "symlink index.lock should be left untouched");
+			assertEquals("do not delete\n", Files.readString(target, StandardCharsets.UTF_8));
+		} finally {
+			killChildPid(childPid, grandchildPid);
+			Files.deleteIfExists(lock);
+		}
+	}
+
+	@Test
+	void timeoutOnReadOnlyCommandKeepsIndexLock() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+		Path lock = worldDir.resolve(".git").resolve("index.lock");
+		Path childPid = root.resolve("timeout-child-list.pid");
+		Path grandchildPid = root.resolve("timeout-grandchild-list.pid");
+		try {
+			String output = runWithHangingGit("list", "log", "new", null, childPid, grandchildPid);
+			assertTrue(output.contains("ERR GitException: Git took too long to respond and was interrupted. "
+					+ "Close the game; if a .git/index.lock file is left in the world folder, delete it and try again."), output);
+			assertTrue(Files.isRegularFile(lock), "read-only command must not remove .git/index.lock");
+			assertEquals("own lock\n", Files.readString(lock, StandardCharsets.UTF_8));
+		} finally {
+			killChildPid(childPid, grandchildPid);
+		}
+	}
+
+	@Test
+	void indexLockOwnershipOnlyCoversIndexCommands() {
+		List<String> owned = List.of("add", "commit", "read-tree");
+		List<String> notOwned = List.of("log", "rev-parse", "diff", "clean", "gc", "update-ref", "init", "rev-list",
+				"for-each-ref");
+		List<String> wrong = new ArrayList<>();
+		for (String command : owned) {
+			if (!CheckpointStore.commandUsesIndexLock(command)) {
+				wrong.add("should own: " + command);
+			}
+		}
+		for (String command : notOwned) {
+			if (CheckpointStore.commandUsesIndexLock(command)) {
+				wrong.add("should not own: " + command);
+			}
+		}
+		if (CheckpointStore.commandUsesIndexLock()) {
+			wrong.add("empty args should not own");
+		}
+		assertTrue(wrong.isEmpty(), wrong.toString());
 	}
 
 	@Test
