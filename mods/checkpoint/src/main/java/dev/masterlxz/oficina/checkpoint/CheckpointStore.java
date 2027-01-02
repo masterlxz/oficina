@@ -35,7 +35,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.zip.CRC32;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -1657,6 +1659,8 @@ public final class CheckpointStore {
 		addConfig(command, "core.protectNTFS", "true");
 		addConfig(command, "core.protectHFS", "true");
 		command.addAll(List.of(args));
+		Path indexLock = dotGit.resolve("index.lock");
+		boolean hadIndexLock = Files.exists(indexLock, LinkOption.NOFOLLOW_LINKS);
 		try {
 			ProcessBuilder builder = new ProcessBuilder(command);
 			builder.directory(worldDir.toFile());
@@ -1679,8 +1683,10 @@ public final class CheckpointStore {
 			Thread stderrReader = Thread.ofVirtual().start(() -> copy(process.getErrorStream(), stderr));
 
 			if (!process.waitFor(gitTimeoutSeconds, TimeUnit.SECONDS)) {
-				process.destroyForcibly();
-				process.waitFor(5, TimeUnit.SECONDS);
+				killProcessTree(process);
+				if (!process.isAlive() && !hadIndexLock) {
+					removeIndexLockLeftByTimeout(indexLock);
+				}
 				throw new GitException("Git took too long to respond and was interrupted. "
 						+ "Close the game; if a .git/index.lock file is left in the world folder, delete it and try again.");
 			}
@@ -1695,6 +1701,31 @@ public final class CheckpointStore {
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
 			throw new GitException("Interrupted while running git.", e);
+		}
+	}
+
+	private static void killProcessTree(Process process) throws InterruptedException {
+		List<ProcessHandle> descendants = process.descendants().toList();
+		process.destroyForcibly();
+		for (ProcessHandle descendant : descendants) {
+			descendant.destroyForcibly();
+		}
+		process.waitFor(5, TimeUnit.SECONDS);
+		for (ProcessHandle descendant : descendants) {
+			try {
+				descendant.onExit().get(5, TimeUnit.SECONDS);
+			} catch (ExecutionException | TimeoutException ignored) {
+			}
+		}
+	}
+
+	private static void removeIndexLockLeftByTimeout(Path indexLock) {
+		try {
+			if (Files.isRegularFile(indexLock, LinkOption.NOFOLLOW_LINKS)) {
+				Files.deleteIfExists(indexLock);
+			}
+		} catch (IOException | RuntimeException e) {
+			LOGGER.warn("Could not remove .git/index.lock left by the timed-out git process", e);
 		}
 	}
 
