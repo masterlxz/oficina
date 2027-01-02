@@ -439,32 +439,47 @@ public final class CheckpointStore {
 		}
 	}
 
+	private static void requireNormalDirectory(Path path, String message) {
+		if (Files.isSymbolicLink(path) || !Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
+			throw new IllegalArgumentException(message);
+		}
+	}
+
+	private static void requireNormalDirectoryIfExists(Path path, String message) {
+		if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+			requireNormalDirectory(path, message);
+		}
+	}
+
+	private static void ensureNormalDirectory(Path path, String message) throws IOException {
+		if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+			requireNormalDirectory(path, message);
+			return;
+		}
+		try {
+			createDirectory.create(path);
+		} catch (FileAlreadyExistsException e) {
+			requireNormalDirectory(path, message);
+		}
+	}
+
 	private static Path screenshotsDir(Path dotGit, boolean create) {
 		Path meta = dotGit.resolve(META_DIR_NAME);
-		if (Files.exists(meta, LinkOption.NOFOLLOW_LINKS)) {
-			if (Files.isSymbolicLink(meta) || !Files.isDirectory(meta, LinkOption.NOFOLLOW_LINKS)) {
-				throw new IllegalArgumentException(
-						"The checkpoint timeline metadata folder is not a normal directory; the checkpoint mod does not touch it.");
-			}
-		} else if (create) {
-			try {
-				Files.createDirectory(meta);
-			} catch (IOException e) {
-				throw new GitException("Could not prepare the checkpoint screenshot folder: " + e.getMessage(), e);
-			}
-		}
 		Path dir = meta.resolve(SCREENSHOTS_DIR_NAME);
-		if (Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
-			if (Files.isSymbolicLink(dir) || !Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
-				throw new IllegalArgumentException(
-						"The checkpoint screenshots folder is not a normal directory; the checkpoint mod does not touch it.");
-			}
-		} else if (create) {
-			try {
-				Files.createDirectory(dir);
-			} catch (IOException e) {
-				throw new GitException("Could not prepare the checkpoint screenshot folder: " + e.getMessage(), e);
-			}
+		String metaMessage = "The checkpoint timeline metadata folder is not a normal directory;"
+				+ " the checkpoint mod does not touch it.";
+		String screenshotsMessage = "The checkpoint screenshots folder is not a normal directory;"
+				+ " the checkpoint mod does not touch it.";
+		if (!create) {
+			requireNormalDirectoryIfExists(meta, metaMessage);
+			requireNormalDirectoryIfExists(dir, screenshotsMessage);
+			return dir;
+		}
+		try {
+			ensureNormalDirectory(meta, metaMessage);
+			ensureNormalDirectory(dir, screenshotsMessage);
+		} catch (IOException e) {
+			throw new GitException("Could not prepare the checkpoint screenshot folder: " + e.getMessage(), e);
 		}
 		return dir;
 	}
@@ -1177,14 +1192,8 @@ public final class CheckpointStore {
 	private static void writeTimelineMetadata(Path dotGit, Map<String, String> metadata) {
 		try {
 			Path dir = dotGit.resolve(META_DIR_NAME);
-			if (Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
-				if (Files.isSymbolicLink(dir) || !Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
-					throw new IllegalArgumentException(
-							"The checkpoint timeline metadata folder is not a normal directory; the checkpoint mod does not touch it.");
-				}
-			} else {
-				Files.createDirectory(dir);
-			}
+			ensureNormalDirectory(dir,
+					"The checkpoint timeline metadata folder is not a normal directory; the checkpoint mod does not touch it.");
 			Path file = dir.resolve(TIMELINE_META_FILE);
 			if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)
 					&& (Files.isSymbolicLink(file) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))) {
@@ -1296,14 +1305,8 @@ public final class CheckpointStore {
 	private static void writeNameMetadata(Path dotGit, Map<String, String> metadata) {
 		try {
 			Path dir = dotGit.resolve(META_DIR_NAME);
-			if (Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
-				if (Files.isSymbolicLink(dir) || !Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
-					throw new IllegalArgumentException(
-							"The checkpoint name metadata folder is not a normal directory; the checkpoint mod does not touch it.");
-				}
-			} else {
-				Files.createDirectory(dir);
-			}
+			ensureNormalDirectory(dir,
+					"The checkpoint name metadata folder is not a normal directory; the checkpoint mod does not touch it.");
 			Path file = dir.resolve(NAME_META_FILE);
 			if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)
 					&& (Files.isSymbolicLink(file) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))) {
@@ -2251,20 +2254,9 @@ public final class CheckpointStore {
 
 	private static void ensureCheckpointMetaDirectory(Path dotGit) {
 		Path meta = dotGit.resolve(META_DIR_NAME);
-		if (Files.exists(meta, LinkOption.NOFOLLOW_LINKS)) {
-			if (Files.isSymbolicLink(meta) || !Files.isDirectory(meta, LinkOption.NOFOLLOW_LINKS)) {
-				throw new IllegalArgumentException(
-						"The checkpoint timeline metadata folder is not a normal directory; the checkpoint mod does not touch it.");
-			}
-			return;
-		}
 		try {
-			Files.createDirectory(meta);
-		} catch (FileAlreadyExistsException e) {
-			if (Files.isSymbolicLink(meta) || !Files.isDirectory(meta, LinkOption.NOFOLLOW_LINKS)) {
-				throw new IllegalArgumentException(
-						"The checkpoint timeline metadata folder is not a normal directory; the checkpoint mod does not touch it.");
-			}
+			ensureNormalDirectory(meta,
+					"The checkpoint timeline metadata folder is not a normal directory; the checkpoint mod does not touch it.");
 		} catch (IOException e) {
 			throw new GitException("Could not prepare the world's Git repository: " + e.getMessage(), e);
 		}
