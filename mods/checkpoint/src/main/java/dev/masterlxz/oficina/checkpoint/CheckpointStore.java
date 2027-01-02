@@ -1697,7 +1697,6 @@ public final class CheckpointStore {
 			if (Files.isDirectory(dotGit, LinkOption.NOFOLLOW_LINKS)) {
 				builder.environment().put("GIT_INDEX_FILE", checkpointIndexFile(dotGit).toString());
 			}
-			builder.environment().put("GIT_CONFIG_GLOBAL", EMPTY_CONFIG_FILE.toString());
 			Process process = builder.start();
 			process.getOutputStream().close();
 
