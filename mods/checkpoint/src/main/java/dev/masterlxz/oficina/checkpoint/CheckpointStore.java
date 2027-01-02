@@ -1686,7 +1686,7 @@ public final class CheckpointStore {
 
 			if (!process.waitFor(gitTimeoutSeconds, TimeUnit.SECONDS)) {
 				boolean allDead = killProcessTree(process);
-				if (allDead && mayOwnIndexLock && !hadIndexLock) {
+				if (allDead && !hadIndexLock) {
 					removeIndexLockLeftByTimeout(indexLock);
 				}
 				throw new GitException("Git took too long to respond and was interrupted. "
