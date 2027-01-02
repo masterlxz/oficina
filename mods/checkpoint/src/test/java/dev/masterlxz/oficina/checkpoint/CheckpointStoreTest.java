@@ -16,8 +16,11 @@ import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.zip.CRC32;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -951,6 +954,27 @@ class CheckpointStoreTest {
 		}
 	}
 
+	public static final class InheritedEnvRunner {
+		public static void main(String[] args) {
+			try {
+				System.out.println("CHILD_GIT_DIR=" + System.getenv("GIT_DIR"));
+				System.out.println("CHILD_GIT_SENTINEL=" + System.getenv("FAKE_GIT_SENTINEL"));
+				CheckpointStore store = new CheckpointStore(Path.of(args[0]));
+				String hash = store.saveCheckpoint("Base").orElseThrow();
+				System.out.println("HASH=" + hash);
+				List<Checkpoint> checkpoints = store.listCheckpoints();
+				System.out.println("COUNT=" + checkpoints.size());
+				System.out.println("MESSAGE=" + checkpoints.get(0).message());
+				System.out.flush();
+			} catch (Throwable t) {
+				System.out.println("ERR " + t.getClass().getSimpleName() + ": "
+						+ String.valueOf(t.getMessage()).replace('\n', ' '));
+				System.out.flush();
+				System.exit(1);
+			}
+		}
+	}
+
 	@Test
 	void saveCheckpointRunsAutoGcInForegroundAfterCommit() throws Exception {
 		writeWorldFiles();
@@ -1229,6 +1253,152 @@ class CheckpointStoreTest {
 		assertEquals("From legacy", store.listCheckpoints().get(0).message());
 		assertTrue(Files.isRegularFile(privateIndexFile()));
 		assertArrayEquals(legacyBytes, Files.readAllBytes(legacyIndex));
+	}
+
+	@Test
+	void inheritedGitEnvironmentIsSanitizedBeforeRunningGit() throws Exception {
+		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "fake git shell is POSIX only");
+		assumeTrue(Files.isExecutable(Path.of("/bin/bash")), "/bin/bash needed for fake git");
+		String realGit = realGitExecutable();
+		assumeFalse(realGit.isEmpty(), "git not found");
+		assumeTrue(Files.isExecutable(Path.of(realGit)), "git is not executable: " + realGit);
+		writeWorldFiles();
+		Path fakeDir = Files.createDirectories(root.resolve("fake-env-bin-" + System.nanoTime()));
+		Path fakeGit = fakeDir.resolve("git");
+		Path envLog = root.resolve("fake-git-env-" + System.nanoTime() + ".log");
+		String script = "#!/bin/bash\n"
+				+ "{\n"
+				+ "  args=(\"$@\")\n"
+				+ "  i=0\n"
+				+ "  while [ \"$i\" -lt \"${#args[@]}\" ]; do\n"
+				+ "    if [ \"${args[$i]}\" = \"-c\" ]; then i=$((i+2)); else break; fi\n"
+				+ "  done\n"
+				+ "  echo \"CMD=${args[$i]:-}\"\n"
+				+ "  env | LC_ALL=C sort\n"
+				+ "} >> \"$FAKE_GIT_ENV_LOG\"\n"
+				+ "exec \"" + realGit + "\" \"$@\"\n";
+		Files.writeString(fakeGit, script, StandardCharsets.UTF_8);
+		Files.setPosixFilePermissions(fakeGit, PosixFilePermissions.fromString("rwxr-xr-x"));
+		String javaBinary = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+		Path outputFile = root.resolve("inherited-env-output-" + System.nanoTime() + ".txt");
+		ProcessBuilder builder = new ProcessBuilder(javaBinary, "-cp", System.getProperty("java.class.path"),
+				InheritedEnvRunner.class.getName(), worldDir.toString());
+		builder.redirectErrorStream(true);
+		builder.redirectOutput(outputFile.toFile());
+		for (String name : new ArrayList<>(builder.environment().keySet())) {
+			if (name.startsWith("GIT_")) {
+				builder.environment().remove(name);
+			}
+		}
+		List<String> inherited = List.of(
+				"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+				"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_NAMESPACE",
+				"GIT_CEILING_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM",
+				"GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_NOSYSTEM", "GIT_TEMPLATE_DIR",
+				"GIT_EXTERNAL_DIFF", "GIT_ATTR_SOURCE", "GIT_PAGER", "GIT_EDITOR",
+				"GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0");
+		String decoy = "decoy-inherited-";
+		for (String name : inherited) {
+			builder.environment().put(name, decoy + name);
+		}
+		String oldPath = builder.environment().getOrDefault("PATH", "");
+		builder.environment().put("PATH", fakeDir + java.io.File.pathSeparator + oldPath);
+		builder.environment().put("FAKE_GIT_ENV_LOG", envLog.toString());
+		builder.environment().put("FAKE_GIT_SENTINEL", "keep-me");
+		Process child = builder.start();
+		try {
+			boolean finished = child.waitFor(60, java.util.concurrent.TimeUnit.SECONDS);
+			String output = Files.exists(outputFile) ? Files.readString(outputFile, StandardCharsets.UTF_8) : "";
+			assertTrue(finished, "env runner timed out; output=" + output);
+			assertEquals(0, child.exitValue(), "env runner failed: " + output);
+			assertTrue(output.contains("CHILD_GIT_DIR=" + decoy + "GIT_DIR"), output);
+			assertTrue(output.contains("CHILD_GIT_SENTINEL=keep-me"), output);
+			String hash = output.lines().filter(line -> line.startsWith("HASH="))
+					.map(line -> line.substring("HASH=".length()).strip()).findFirst().orElse("");
+			assertEquals(40, hash.length(), output);
+			assertTrue(output.contains("COUNT=1"), output);
+			assertTrue(output.contains("MESSAGE=Base"), output);
+
+			List<String> commands = new ArrayList<>();
+			List<List<String>> environments = new ArrayList<>();
+			List<String> current = null;
+			for (String line : Files.readAllLines(envLog, StandardCharsets.UTF_8)) {
+				if (line.startsWith("CMD=")) {
+					commands.add(line.substring("CMD=".length()));
+					current = new ArrayList<>();
+					environments.add(current);
+				} else if (current != null) {
+					current.add(line);
+				}
+			}
+			assertTrue(commands.contains("init"), "init should run: " + commands);
+			assertTrue(commands.contains("add"), "add should run: " + commands);
+			assertTrue(commands.contains("diff"), "diff should run: " + commands);
+			assertTrue(commands.contains("commit"), "commit should run: " + commands);
+			assertTrue(commands.contains("rev-parse"), "rev-parse should run: " + commands);
+			assertTrue(commands.contains("gc"), "gc should run: " + commands);
+			Set<String> allowedGitVariables = Set.of(
+					"GIT_INDEX_FILE", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GIT_ATTR_NOSYSTEM",
+					"GIT_TERMINAL_PROMPT", "GIT_OPTIONAL_LOCKS");
+			String privateIndex = privateIndexFile().toString();
+			List<String> failures = new ArrayList<>();
+			for (int i = 0; i < commands.size(); i++) {
+				String command = commands.get(i);
+				List<String> env = environments.get(i);
+				Map<String, String> values = new HashMap<>();
+				for (String line : env) {
+					int eq = line.indexOf('=');
+					if (eq > 0) {
+						values.put(line.substring(0, eq), line.substring(eq + 1));
+					}
+				}
+				if (!"keep-me".equals(values.get("FAKE_GIT_SENTINEL"))) {
+					failures.add(command + ": sentinel missing from logged environment");
+				}
+				for (String line : env) {
+					if (line.contains(decoy)) {
+						failures.add(command + ": inherited value leaked: " + line);
+					}
+					if (line.startsWith("GIT_")) {
+						String name = line.substring(0, line.indexOf('='));
+						if (!allowedGitVariables.contains(name)) {
+							failures.add(command + ": unexpected variable " + name);
+						}
+					}
+				}
+				if (!"1".equals(values.get("GIT_CONFIG_NOSYSTEM"))) {
+					failures.add(command + ": GIT_CONFIG_NOSYSTEM=" + values.get("GIT_CONFIG_NOSYSTEM"));
+				}
+				if (!"1".equals(values.get("GIT_ATTR_NOSYSTEM"))) {
+					failures.add(command + ": GIT_ATTR_NOSYSTEM=" + values.get("GIT_ATTR_NOSYSTEM"));
+				}
+				if (!"0".equals(values.get("GIT_TERMINAL_PROMPT"))) {
+					failures.add(command + ": GIT_TERMINAL_PROMPT=" + values.get("GIT_TERMINAL_PROMPT"));
+				}
+				if (!"0".equals(values.get("GIT_OPTIONAL_LOCKS"))) {
+					failures.add(command + ": GIT_OPTIONAL_LOCKS=" + values.get("GIT_OPTIONAL_LOCKS"));
+				}
+				String globalConfig = values.get("GIT_CONFIG_GLOBAL");
+				if (globalConfig == null || globalConfig.isBlank()) {
+					failures.add(command + ": GIT_CONFIG_GLOBAL=" + globalConfig);
+				}
+				if ("init".equals(command)) {
+					if (values.containsKey("GIT_INDEX_FILE")) {
+						failures.add("init: GIT_INDEX_FILE should not be set before .git exists: "
+								+ values.get("GIT_INDEX_FILE"));
+					}
+				} else if (!privateIndex.equals(values.get("GIT_INDEX_FILE"))) {
+					failures.add(command + ": GIT_INDEX_FILE=" + values.get("GIT_INDEX_FILE")
+							+ " expected " + privateIndex);
+				}
+			}
+			assertTrue(failures.isEmpty(), failures.toString());
+		} finally {
+			if (child.isAlive()) {
+				child.destroyForcibly();
+				child.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+			}
+		}
 	}
 
 	@Test
