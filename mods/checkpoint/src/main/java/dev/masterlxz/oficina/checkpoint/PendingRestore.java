@@ -186,8 +186,6 @@ public record PendingRestore(Action action, String target) {
 				// Retry if the winner vanished before revalidation; otherwise validate it on the next check.
 			}
 		}
-		if (isUnsafeDirectory(directory)) {
-			throw new IllegalArgumentException("The pending action folder is not a normal directory.");
 		}
 	}
 
