@@ -1661,7 +1661,7 @@ public final class CheckpointStore {
 		command.addAll(List.of(args));
 		boolean mayOwnIndexLock = commandUsesIndexLock(args);
 		Path indexLock = dotGit.resolve("index.lock");
-		boolean hadIndexLock = mayOwnIndexLock && Files.exists(indexLock, LinkOption.NOFOLLOW_LINKS);
+		boolean hadIndexLock = Files.exists(indexLock, LinkOption.NOFOLLOW_LINKS);
 		try {
 			ProcessBuilder builder = new ProcessBuilder(command);
 			builder.directory(worldDir.toFile());
@@ -1674,6 +1674,7 @@ public final class CheckpointStore {
 			builder.environment().put("GIT_TERMINAL_PROMPT", "0");
 			builder.environment().put("GIT_ATTR_NOSYSTEM", "1");
 			builder.environment().put("GIT_CONFIG_NOSYSTEM", "1");
+			builder.environment().put("GIT_OPTIONAL_LOCKS", "0");
 			builder.environment().put("GIT_CONFIG_GLOBAL", EMPTY_CONFIG_FILE.toString());
 			Process process = builder.start();
 			process.getOutputStream().close();
@@ -1705,7 +1706,7 @@ public final class CheckpointStore {
 		}
 	}
 
-	private static boolean commandUsesIndexLock(String... args) {
+	static boolean commandUsesIndexLock(String... args) {
 		if (args.length == 0) {
 			return false;
 		}
@@ -1716,7 +1717,7 @@ public final class CheckpointStore {
 	}
 
 	private static boolean killProcessTree(Process process) throws InterruptedException {
-		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+		long killDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
 		List<ProcessHandle> descendants = new ArrayList<>(process.descendants().toList());
 		process.destroyForcibly();
 		Set<ProcessHandle> seen = new HashSet<>();
@@ -1725,12 +1726,13 @@ public final class CheckpointStore {
 			if (!seen.add(descendant)) {
 				continue;
 			}
-			if (System.nanoTime() < deadline) {
+			if (System.nanoTime() < killDeadline) {
 				descendants.addAll(descendant.descendants().toList());
 			}
 			descendant.destroyForcibly();
 		}
-		process.waitFor(5, TimeUnit.SECONDS);
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+		process.waitFor(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
 		boolean allDead = !process.isAlive();
 		for (ProcessHandle descendant : seen) {
 			long remaining = deadline - System.nanoTime();

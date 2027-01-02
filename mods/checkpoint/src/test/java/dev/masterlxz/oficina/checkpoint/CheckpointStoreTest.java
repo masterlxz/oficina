@@ -1106,17 +1106,40 @@ class CheckpointStoreTest {
 		CheckpointStore store = new CheckpointStore(worldDir);
 		assertTrue(store.saveCheckpoint("Base").isPresent());
 		Path lock = worldDir.resolve(".git").resolve("index.lock");
+		Files.writeString(lock, "external lock\n", StandardCharsets.UTF_8);
 		Path childPid = root.resolve("timeout-child-list.pid");
 		Path grandchildPid = root.resolve("timeout-grandchild-list.pid");
 		try {
-			String output = runWithHangingGit("list", "log", "new", null, childPid, grandchildPid);
+			String output = runWithHangingGit("list", "log", "keep", null, childPid, grandchildPid);
 			assertTrue(output.contains("ERR GitException: Git took too long to respond and was interrupted. "
 					+ "Close the game; if a .git/index.lock file is left in the world folder, delete it and try again."), output);
 			assertTrue(Files.isRegularFile(lock), "read-only command must not remove .git/index.lock");
-			assertEquals("own lock\n", Files.readString(lock, StandardCharsets.UTF_8));
+			assertEquals("external lock\n", Files.readString(lock, StandardCharsets.UTF_8));
 		} finally {
 			killChildPid(childPid, grandchildPid);
 		}
+	}
+
+	@Test
+	void indexLockOwnershipOnlyCoversIndexCommands() {
+		List<String> owned = List.of("add", "commit", "read-tree");
+		List<String> notOwned = List.of("log", "rev-parse", "diff", "clean", "gc", "update-ref", "init", "rev-list",
+				"for-each-ref");
+		List<String> wrong = new ArrayList<>();
+		for (String command : owned) {
+			if (!CheckpointStore.commandUsesIndexLock(command)) {
+				wrong.add("should own: " + command);
+			}
+		}
+		for (String command : notOwned) {
+			if (CheckpointStore.commandUsesIndexLock(command)) {
+				wrong.add("should not own: " + command);
+			}
+		}
+		if (CheckpointStore.commandUsesIndexLock()) {
+			wrong.add("empty args should not own");
+		}
+		assertTrue(wrong.isEmpty(), wrong.toString());
 	}
 
 	@Test
