@@ -2814,6 +2814,7 @@ class CheckpointStoreTest {
 		CheckpointStore store = new CheckpointStore(worldDir);
 		String hash = store.saveCheckpoint("Base").orElseThrow();
 		deleteCheckpointMeta(worldDir);
+		byte[] png = pngBytes("race");
 		List<Path> attempts = new ArrayList<>();
 		CheckpointStore.DirectoryCreator original = CheckpointStore.createDirectory;
 		CheckpointStore.createDirectory = dir -> {
@@ -2821,7 +2822,6 @@ class CheckpointStoreTest {
 			Files.createDirectory(dir);
 			throw new FileAlreadyExistsException(dir.toString());
 		};
-		byte[] png = pngBytes("race");
 		try {
 			store.saveScreenshot(hash, png);
 		} finally {
@@ -2901,6 +2901,7 @@ class CheckpointStoreTest {
 			CheckpointStore.createDirectory = symlinkRacingCreator(saveTarget);
 			expectIllegalArgumentMessage(() -> saveStore.saveCheckpoint("Later"), META_NOT_NORMAL_MESSAGE,
 					"save meta", failures);
+			assertEmptyDirectory(saveTarget, "save meta", failures);
 			CheckpointStore.createDirectory = original;
 
 			Path restoreWorld = root.resolve("race-symlink-restore").resolve("world");
@@ -2914,6 +2915,7 @@ class CheckpointStoreTest {
 			CheckpointStore.createDirectory = symlinkRacingCreator(restoreTarget);
 			expectIllegalArgumentMessage(() -> restoreStore.restoreCheckpoint("Base"), META_NOT_NORMAL_MESSAGE,
 					"restore meta", failures);
+			assertEmptyDirectory(restoreTarget, "restore meta", failures);
 			CheckpointStore.createDirectory = original;
 
 			Path editWorld = root.resolve("race-symlink-edit").resolve("world");
@@ -2925,6 +2927,7 @@ class CheckpointStoreTest {
 			CheckpointStore.createDirectory = symlinkRacingCreator(editTarget);
 			expectIllegalArgumentMessage(() -> editStore.editCheckpointName(editHash, "Portal"),
 					NAMES_NOT_NORMAL_MESSAGE, "edit meta", failures);
+			assertEmptyDirectory(editTarget, "edit meta", failures);
 			CheckpointStore.createDirectory = original;
 
 			Path screenshotWorld = root.resolve("race-symlink-screenshot").resolve("world");
@@ -2935,6 +2938,7 @@ class CheckpointStoreTest {
 			CheckpointStore.createDirectory = symlinkRacingCreator(screenshotTarget);
 			expectIllegalArgumentMessage(() -> screenshotStore.saveScreenshot(screenshotHash, pngBytes("x")),
 					SCREENSHOTS_NOT_NORMAL_MESSAGE, "screenshots dir", failures);
+			assertEmptyDirectory(screenshotTarget, "screenshots dir", failures);
 		} finally {
 			CheckpointStore.createDirectory = original;
 		}
@@ -2959,7 +2963,9 @@ class CheckpointStoreTest {
 		} finally {
 			CheckpointStore.createDirectory = original;
 		}
-		assertFalse(Files.exists(worldDir.resolve(".git").resolve("checkpoint-meta").resolve("screenshots")));
+		Path meta = worldDir.resolve(".git").resolve("checkpoint-meta");
+		assertTrue(Files.isRegularFile(meta));
+		assertFalse(Files.exists(meta.resolve("screenshots")));
 	}
 
 	private static CheckpointStore.DirectoryCreator symlinkRacingCreator(Path target) {
@@ -2992,6 +2998,16 @@ class CheckpointStoreTest {
 			}
 		} catch (Exception e) {
 			failures.add(caseName + ": unexpected exception: " + e);
+		}
+	}
+
+	private static void assertEmptyDirectory(Path directory, String caseName, List<String> failures) {
+		try (var entries = Files.list(directory)) {
+			if (entries.findAny().isPresent()) {
+				failures.add(caseName + ": outside target was modified");
+			}
+		} catch (IOException e) {
+			failures.add(caseName + ": could not inspect outside target: " + e);
 		}
 	}
 
