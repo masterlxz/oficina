@@ -1442,8 +1442,8 @@ public final class CheckpointStore {
 			readNameMetadata(dotGit);
 			Path metaDir = dotGit.resolve(META_DIR_NAME);
 			if (Files.exists(metaDir, LinkOption.NOFOLLOW_LINKS)) {
-				requireOptionalCommonFile(metaDir.resolve(CHECKPOINT_INDEX_FILE));
-				requireOptionalCommonFile(metaDir.resolve(CHECKPOINT_INDEX_FILE + ".lock"));
+				requireCheckpointMetaFile(metaDir.resolve(CHECKPOINT_INDEX_FILE));
+				requireCheckpointMetaFile(metaDir.resolve(CHECKPOINT_INDEX_FILE + ".lock"));
 			}
 			requireOptionalCommonFile(dotGit.resolve("index"));
 			requireOptionalCommonFile(dotGit.resolve("packed-refs"));
@@ -1524,6 +1524,14 @@ public final class CheckpointStore {
 	private static void requireOptionalCommonFile(Path path) {
 		if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
 			requireCommonFile(path);
+		}
+	}
+
+	private static void requireCheckpointMetaFile(Path path) {
+		if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)
+				&& (Files.isSymbolicLink(path) || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))) {
+			throw new IllegalArgumentException("The file " + META_DIR_NAME + "/" + path.getFileName()
+					+ " in the world's .git is not a normal file; the checkpoint mod does not touch it.");
 		}
 	}
 
