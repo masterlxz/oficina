@@ -81,23 +81,33 @@ public final class CheckpointStore {
 	// the store runs `git gc --auto` explicitly under its lock. [gc] autoDetach=false keeps that
 	// explicit gc in the foreground on every git version (the command passes no `--no-detach`;
 	// that option only exists since 2.47).
-	private static final String CANONICAL_CONFIG = String.join("\n",
-			"[core]",
-			"\trepositoryformatversion = 0",
-			"\tfilemode = false",
-			"\tbare = false",
-			"\tlogallrefupdates = true",
-			"\tautocrlf = false",
-			"[user]",
-			"\tname = " + IDENTITY_NAME,
-			"\temail = " + IDENTITY_EMAIL,
-			"[commit]",
-			"\tgpgsign = false",
-			"[maintenance]",
-			"\tauto = false",
-			"[gc]",
-			"\tautoDetach = false",
-			"");
+	private static final String CANONICAL_CONFIG = canonicalConfig(false);
+	private static final String CANONICAL_CONFIG_SHA256 = canonicalConfig(true);
+
+	private static String canonicalConfig(boolean sha256) {
+		List<String> lines = new ArrayList<>();
+		if (sha256) {
+			lines.add("[extensions]");
+			lines.add("\tobjectformat = sha256");
+		}
+		lines.add("[core]");
+		lines.add("\trepositoryformatversion = " + (sha256 ? 1 : 0));
+		lines.add("\tfilemode = false");
+		lines.add("\tbare = false");
+		lines.add("\tlogallrefupdates = true");
+		lines.add("\tautocrlf = false");
+		lines.add("[user]");
+		lines.add("\tname = " + IDENTITY_NAME);
+		lines.add("\temail = " + IDENTITY_EMAIL);
+		lines.add("[commit]");
+		lines.add("\tgpgsign = false");
+		lines.add("[maintenance]");
+		lines.add("\tauto = false");
+		lines.add("[gc]");
+		lines.add("\tautoDetach = false");
+		lines.add("");
+		return String.join("\n", lines);
+	}
 	private static final Logger LOGGER = LoggerFactory.getLogger(CheckpointStore.class);
 	private static final ConcurrentHashMap<Path, ReentrantLock> WORLD_LOCKS = new ConcurrentHashMap<>();
 	private static final Path EMPTY_CONFIG_FILE = createEmptyConfigFile();
@@ -1461,8 +1471,10 @@ public final class CheckpointStore {
 			validateEmptyOptionalDir(dotGit, LEGACY_HOOKS_DIR_NAME);
 			Path config = dotGit.resolve("config");
 			String currentConfig = Files.readString(config, StandardCharsets.UTF_8);
-			if (!CANONICAL_CONFIG.equals(currentConfig)) {
-				Files.writeString(config, CANONICAL_CONFIG, StandardCharsets.UTF_8,
+			String canonicalConfig = declaresSha256ObjectFormat(currentConfig)
+					? CANONICAL_CONFIG_SHA256 : CANONICAL_CONFIG;
+			if (!canonicalConfig.equals(currentConfig)) {
+				Files.writeString(config, canonicalConfig, StandardCharsets.UTF_8,
 						StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
 						StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
 			}
@@ -1470,6 +1482,33 @@ public final class CheckpointStore {
 		} catch (IOException e) {
 			throw new GitException("Could not validate the world's Git repository: " + e.getMessage(), e);
 		}
+	}
+
+	private static boolean declaresSha256ObjectFormat(String config) {
+		if (config.startsWith("\uFEFF")) {
+			config = config.substring(1);
+		}
+		String section = "";
+		Boolean declared = null;
+		for (String rawLine : config.split("\n", -1)) {
+			String line = rawLine.strip();
+			if (line.startsWith("[") && line.endsWith("]")) {
+				section = line.substring(1, line.length() - 1).strip();
+				continue;
+			}
+			if (!"extensions".equalsIgnoreCase(section)) {
+				continue;
+			}
+			int eq = line.indexOf('=');
+			if (eq < 0) {
+				continue;
+			}
+			String key = line.substring(0, eq).strip();
+			if ("objectformat".equalsIgnoreCase(key)) {
+				declared = "sha256".equalsIgnoreCase(line.substring(eq + 1).strip());
+			}
+		}
+		return Boolean.TRUE.equals(declared);
 	}
 
 	private static boolean hasOwnMarker(Path marker, String expectedContent) throws IOException {
