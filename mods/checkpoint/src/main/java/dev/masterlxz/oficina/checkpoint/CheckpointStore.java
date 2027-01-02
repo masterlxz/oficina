@@ -1743,7 +1743,7 @@ public final class CheckpointStore {
 			return false;
 		}
 		return switch (args[0]) {
-			case "add", "commit", "read-tree", "diff", "clean" -> true;
+			case "add", "commit", "read-tree", "diff" -> true;
 			default -> false;
 		};
 	}
