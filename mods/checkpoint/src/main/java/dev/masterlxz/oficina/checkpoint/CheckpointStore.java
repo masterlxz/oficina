@@ -464,7 +464,7 @@ public final class CheckpointStore {
 				return;
 			} catch (FileAlreadyExistsException e) {
 				// Validate an existing winner now; otherwise retry if it vanished before revalidation.
-				if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+				if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
 					requireNormalDirectory(path, message);
 					return;
 				}
