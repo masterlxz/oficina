@@ -1491,6 +1491,9 @@ public final class CheckpointStore {
 		}
 	}
 
+	// Evidence picks the smallest valid name per source; source priority is fixed
+	// (main -> packed-refs -> timelines -> pack -> loose), so a corrupt mixed repo
+	// resolves deterministically instead of depending on directory order.
 	static Boolean objectFormatFromRepository(Path dotGit) throws IOException {
 		Path mainRef = dotGit.resolve("refs").resolve("heads").resolve("main");
 		if (Files.isRegularFile(mainRef, LinkOption.NOFOLLOW_LINKS)) {
@@ -1517,15 +1520,17 @@ public final class CheckpointStore {
 				}
 			}
 		}
-		int[] scanBudget = {MAX_SCAN_ENTRIES};
+		int[] timelineBudget = {MAX_SCAN_ENTRIES};
 		Path timelines = dotGit.resolve("refs").resolve("checkpoint").resolve("timelines");
 		if (Files.isDirectory(timelines, LinkOption.NOFOLLOW_LINKS)) {
 			String bestName = null;
 			Boolean bestFormat = null;
+			boolean withinBudget = true;
 			try (DirectoryStream<Path> refs = Files.newDirectoryStream(timelines)) {
 				for (Path ref : refs) {
-					if (!spendScanEntry(scanBudget)) {
-						return null;
+					if (!spendScanEntry(timelineBudget)) {
+						withinBudget = false;
+						break;
 					}
 					String name = ref.getFileName().toString();
 					if (!TIMELINE_ID_PATTERN.matcher(name).matches()
@@ -1540,26 +1545,28 @@ public final class CheckpointStore {
 					}
 				}
 			}
-			if (bestFormat != null) {
+			if (withinBudget && bestFormat != null) {
 				return bestFormat;
 			}
 		}
 		Path objects = dotGit.resolve("objects");
+		int[] packBudget = {MAX_SCAN_ENTRIES};
+		int[] looseBudget = {MAX_SCAN_ENTRIES};
 		String bestPackName = null;
 		Boolean bestPackFormat = null;
+		boolean packWithinBudget = true;
 		String bestLooseName = null;
 		Boolean bestLooseFormat = null;
+		boolean looseWithinBudget = true;
 		try (DirectoryStream<Path> entries = Files.newDirectoryStream(objects)) {
 			for (Path entry : entries) {
-				if (!spendScanEntry(scanBudget)) {
-					return null;
-				}
 				String name = entry.getFileName().toString();
 				if (name.equals("pack") && Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
 					try (DirectoryStream<Path> files = Files.newDirectoryStream(entry)) {
 						for (Path file : files) {
-							if (!spendScanEntry(scanBudget)) {
-								return null;
+							if (!spendScanEntry(packBudget)) {
+								packWithinBudget = false;
+								break;
 							}
 							if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
 								continue;
@@ -1574,10 +1581,14 @@ public final class CheckpointStore {
 					}
 				} else if (name.length() == 2 && isLowerHex(name)
 						&& Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
+					if (!looseWithinBudget) {
+						continue;
+					}
 					try (DirectoryStream<Path> files = Files.newDirectoryStream(entry)) {
 						for (Path file : files) {
-							if (!spendScanEntry(scanBudget)) {
-								return null;
+							if (!spendScanEntry(looseBudget)) {
+								looseWithinBudget = false;
+								break;
 							}
 							if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
 								continue;
@@ -1593,10 +1604,10 @@ public final class CheckpointStore {
 				}
 			}
 		}
-		if (bestPackFormat != null) {
+		if (packWithinBudget && bestPackFormat != null) {
 			return bestPackFormat;
 		}
-		return bestLooseFormat;
+		return looseWithinBudget ? bestLooseFormat : null;
 	}
 
 	private static boolean spendScanEntry(int[] budget) {
@@ -1676,8 +1687,7 @@ public final class CheckpointStore {
 						if (end + 1 >= length) {
 							return null;
 						}
-						char escaped = config.charAt(end + 1);
-						if (escaped == '\n' || escaped == '\r') {
+						if (config.charAt(end + 1) == '\n') {
 							return null;
 						}
 						end += 2;
@@ -1695,7 +1705,7 @@ public final class CheckpointStore {
 				}
 				String header = config.substring(i + 1, end);
 				if (header.isBlank() || !header.equals(header.strip())
-						|| header.indexOf('\n') >= 0 || header.indexOf('\r') >= 0) {
+						|| header.indexOf('\n') >= 0) {
 					return null;
 				}
 				int headerSpace = indexOfConfigWhitespace(header);
@@ -1778,7 +1788,7 @@ public final class CheckpointStore {
 						i++;
 						continue;
 					}
-					if (v == '\n' || v == '\r') {
+					if (v == '\n') {
 						return null;
 					}
 					value.append(v);
@@ -1814,8 +1824,15 @@ public final class CheckpointStore {
 					i = skipConfigComment(config, i);
 					break;
 				}
-				if (v == '\r' || v == '\n') {
+				if (v == '\n') {
 					i++;
+					break;
+				}
+				if (v == '\r' && (i + 1 >= length || config.charAt(i + 1) == '\n')) {
+					i++;
+					if (i < length) {
+						i++;
+					}
 					break;
 				}
 				value.append(v);
@@ -1840,7 +1857,11 @@ public final class CheckpointStore {
 		if (key.isEmpty()) {
 			return false;
 		}
-		for (int i = 0; i < key.length(); i++) {
+		char first = key.charAt(0);
+		if (!((first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z'))) {
+			return false;
+		}
+		for (int i = 1; i < key.length(); i++) {
 			char c = key.charAt(i);
 			boolean letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
 			boolean digit = c >= '0' && c <= '9';
@@ -1877,9 +1898,7 @@ public final class CheckpointStore {
 				if (i + 1 >= text.length()) {
 					return false;
 				}
-				char escaped = text.charAt(i + 1);
-				if (escaped != 'n' && escaped != 't' && escaped != 'b'
-						&& escaped != '"' && escaped != '\\') {
+				if (text.charAt(i + 1) == '\n') {
 					return false;
 				}
 				i += 2;
@@ -1888,7 +1907,7 @@ public final class CheckpointStore {
 			if (c == '"') {
 				return i == text.length() - 1;
 			}
-			if (c == '\n' || c == '\r') {
+			if (c == '\n') {
 				return false;
 			}
 			i++;

@@ -1665,6 +1665,20 @@ class CheckpointStoreTest {
 						"[extensions];c\r[extensions]\robjectformat = sha256\r", null},
 				{"raw-newline-in-quoted-value",
 						"[user]\nname = \"x\ny\"\n[extensions]\nobjectformat = sha256", null},
+				{"raw-cr-in-quoted-value",
+						"[user]\nname = \"x\ry\"\n[extensions]\nobjectformat = sha256", "sha256"},
+				{"subsection-unknown-escape",
+						"[user \"a\\qb\"]\n[extensions]\nobjectformat = sha256", "sha256"},
+				{"subsection-raw-cr",
+						"[user \"a\rb\"]\n[extensions]\nobjectformat = sha256", "sha256"},
+				{"subsection-backslash-cr",
+						"[user \"a\\\rb\"]\n[extensions]\nobjectformat = sha256", "sha256"},
+				{"invalid-key-digit",
+						"[extensions]\n1key = x\nobjectformat = sha256", null},
+				{"invalid-key-dash",
+						"[extensions]\n- = x\nobjectformat = sha256", null},
+				{"cr-inside-value",
+						"[extensions]\nobjectformat = sha256\r6\n", "sha256\r6"},
 				{"extra-bracket-after-header",
 						"[user]]\n[extensions]\nobjectformat = sha256", null},
 				{"double-bom-line",
@@ -1765,10 +1779,14 @@ class CheckpointStoreTest {
 		dotGit = evidenceSkeleton("evidence-scan-cap");
 		Path capTimelines = dotGit.resolve("refs").resolve("checkpoint").resolve("timelines");
 		write(capTimelines.resolve("t1"), "e".repeat(64) + "\n");
-		for (int i = 2; i <= 4097; i++) {
+		for (int i = 2; i <= 4096; i++) {
 			Files.createFile(capTimelines.resolve("t" + i));
 		}
+		assertEquals(Boolean.TRUE, CheckpointStore.objectFormatFromRepository(dotGit));
+		Files.createFile(capTimelines.resolve("t4097"));
 		assertNull(CheckpointStore.objectFormatFromRepository(dotGit));
+		write(dotGit.resolve("objects").resolve("ab").resolve("c".repeat(62)), "");
+		assertEquals(Boolean.TRUE, CheckpointStore.objectFormatFromRepository(dotGit));
 	}
 
 	@Test
@@ -1817,6 +1835,11 @@ class CheckpointStoreTest {
 		write(worldDir.resolve("level.dat"), "second");
 		assertTrue(store.saveCheckpoint("Later").isPresent());
 		assertEquals("session.lock\n", read(exclude));
+
+		Files.writeString(exclude, "*.tmp\n", StandardCharsets.UTF_8);
+		write(worldDir.resolve("level.dat"), "third");
+		assertTrue(store.saveCheckpoint("Third").isPresent());
+		assertEquals("*.tmp\nsession.lock\n", read(exclude));
 	}
 
 	@Test
