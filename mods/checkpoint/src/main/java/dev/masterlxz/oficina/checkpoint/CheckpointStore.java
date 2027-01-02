@@ -476,8 +476,14 @@ public final class CheckpointStore {
 			return dir;
 		}
 		try {
-			ensureNormalDirectory(meta, metaMessage);
-			ensureNormalDirectory(dir, screenshotsMessage);
+			requireNormalDirectoryIfExists(meta, metaMessage);
+			if (!Files.exists(meta, LinkOption.NOFOLLOW_LINKS)) {
+				Files.createDirectory(meta);
+			}
+			requireNormalDirectoryIfExists(dir, screenshotsMessage);
+			if (!Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
+				Files.createDirectory(dir);
+			}
 		} catch (IOException e) {
 			throw new GitException("Could not prepare the checkpoint screenshot folder: " + e.getMessage(), e);
 		}
