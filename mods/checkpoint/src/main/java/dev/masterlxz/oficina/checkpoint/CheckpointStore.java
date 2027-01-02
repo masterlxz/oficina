@@ -457,7 +457,7 @@ public final class CheckpointStore {
 			return;
 		}
 		try {
-			createDirectory.create(path);
+			Files.createDirectory(path);
 		} catch (FileAlreadyExistsException e) {
 			requireNormalDirectory(path, message);
 		}
