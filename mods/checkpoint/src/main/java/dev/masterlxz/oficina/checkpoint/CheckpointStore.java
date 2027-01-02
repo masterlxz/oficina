@@ -1712,7 +1712,7 @@ public final class CheckpointStore {
 					removeIndexLockLeftByTimeout(indexLock);
 				}
 				throw new GitException("Git took too long to respond and was interrupted. "
-						+ "Close the game; if a .git/checkpoint-meta/index.lock file is left in the world folder, delete it and try again.");
+						+ "Close the game; if a .git/index.lock file is left in the world folder, delete it and try again.");
 			}
 			stdoutReader.join(5_000);
 			stderrReader.join(5_000);
