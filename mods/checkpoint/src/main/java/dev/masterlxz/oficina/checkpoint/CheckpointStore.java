@@ -2075,9 +2075,6 @@ public final class CheckpointStore {
 			String message = "The world's .git/" + HOOKS_DIR_NAME
 					+ " is not an empty directory of the checkpoint mod; the checkpoint mod does not touch it.";
 			ensureNormalDirectory(hooks, message);
-			if (!directoryIsEmpty(hooks)) {
-				throw new IllegalArgumentException(message);
-			}
 		} catch (IOException e) {
 			throw new GitException("Could not prepare the world repository's internal files: " + e.getMessage(), e);
 		}
