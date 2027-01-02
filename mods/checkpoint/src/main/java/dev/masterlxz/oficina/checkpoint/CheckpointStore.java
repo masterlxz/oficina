@@ -1480,7 +1480,7 @@ public final class CheckpointStore {
 			boolean sha256 = repositoryFormat != null
 					? repositoryFormat
 					: (currentConfig != null && "sha256".equals(declaredObjectFormat(currentConfig)));
-			String canonicalConfig = sha256 ? CANONICAL_CONFIG_SHA256 : CANONICAL_CONFIG;
+			String canonicalConfig = CANONICAL_CONFIG;
 			if (!canonicalConfig.equals(currentConfig)) {
 				Files.writeString(config, canonicalConfig, StandardCharsets.UTF_8,
 						StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
