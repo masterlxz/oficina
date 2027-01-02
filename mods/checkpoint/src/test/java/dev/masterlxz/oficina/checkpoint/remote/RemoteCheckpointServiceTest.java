@@ -1336,6 +1336,11 @@ class RemoteCheckpointServiceTest {
 		ProcessBuilder builder = new ProcessBuilder(command);
 		builder.directory(dir.toFile());
 		builder.redirectErrorStream(true);
+		for (String name : new ArrayList<>(builder.environment().keySet())) {
+			if (name.startsWith("GIT_")) {
+				builder.environment().remove(name);
+			}
+		}
 		Process process = builder.start();
 		String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
 		int exit = process.waitFor();
