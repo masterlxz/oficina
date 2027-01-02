@@ -59,6 +59,8 @@ public record PendingRestore(Action action, String target) {
 	private static final int MAX_FILE_BYTES = 256;
 	// Package-private seam for tests (the JUnit suite runs sequentially); production uses Files::move.
 	static MoveOperation writeMove = Files::move;
+	// Package-private seam for tests (the JUnit suite runs sequentially); production uses Files::createDirectory.
+	static DirectoryCreator createDirectory = Files::createDirectory;
 
 	public PendingRestore {
 		if (action == null) {
@@ -131,6 +133,11 @@ public record PendingRestore(Action action, String target) {
 	@FunctionalInterface
 	interface MoveOperation {
 		void move(Path source, Path target, CopyOption... options) throws IOException;
+	}
+
+	@FunctionalInterface
+	interface DirectoryCreator {
+		void create(Path directory) throws IOException;
 	}
 
 	private static String serialize(PendingRestore pending) {

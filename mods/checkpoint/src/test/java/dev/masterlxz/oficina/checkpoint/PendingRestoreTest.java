@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.CopyOption;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -246,6 +247,67 @@ class PendingRestoreTest {
 		assertEquals(expected, assertThrows(IllegalArgumentException.class,
 				() -> PendingRestore.delete(file)).getMessage());
 		assertTrue(Files.exists(realCheckpoint.resolve("pending-restore.txt")));
+	}
+
+	@Test
+	void writeRetriesWhenConcurrentlyCreatedConfigDirectoryDisappearsBeforeRevalidation() throws Exception {
+		Path file = PendingRestore.path(root);
+		Path config = root.resolve("config");
+		Path checkpoint = config.resolve("checkpoint");
+		List<Path> attempts = new ArrayList<>();
+		PendingRestore.DirectoryCreator original = PendingRestore.createDirectory;
+		PendingRestore.createDirectory = dir -> {
+			if (!dir.equals(config)) {
+				Files.createDirectory(dir);
+				return;
+			}
+			attempts.add(dir);
+			if (attempts.size() == 1) {
+				Files.createDirectory(dir);
+				Files.delete(dir);
+				throw new FileAlreadyExistsException(dir.toString());
+			}
+			Files.createDirectory(dir);
+		};
+		try {
+			PendingRestore.write(file, HASH);
+		} finally {
+			PendingRestore.createDirectory = original;
+		}
+
+		assertEquals(List.of(config, config), attempts);
+		assertTrue(Files.isDirectory(checkpoint));
+		assertEquals(Optional.of(PendingRestore.restore(HASH)), PendingRestore.read(file));
+		assertFalse(Files.exists(file.resolveSibling(file.getFileName() + ".tmp")));
+	}
+
+	@Test
+	void writeStopsRetryingWhenConcurrentlyCreatedConfigDirectoryKeepsDisappearing() throws Exception {
+		Path file = PendingRestore.path(root);
+		Path config = root.resolve("config");
+		List<Path> attempts = new ArrayList<>();
+		PendingRestore.DirectoryCreator original = PendingRestore.createDirectory;
+		PendingRestore.createDirectory = dir -> {
+			if (!dir.equals(config)) {
+				Files.createDirectory(dir);
+				return;
+			}
+			attempts.add(dir);
+			Files.createDirectory(dir);
+			Files.delete(dir);
+			throw new java.nio.file.FileAlreadyExistsException(dir.toString());
+		};
+		try {
+			IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+					() -> PendingRestore.write(file, HASH));
+			assertEquals("The pending action folder is not a normal directory.", error.getMessage());
+		} finally {
+			PendingRestore.createDirectory = original;
+		}
+
+		assertEquals(List.of(config, config, config), attempts);
+		assertFalse(Files.exists(config));
+		assertFalse(Files.exists(file));
 	}
 
 	@Test
