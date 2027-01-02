@@ -1511,7 +1511,7 @@ public final class CheckpointStore {
 		}
 		Path timelines = dotGit.resolve("refs").resolve("checkpoint").resolve("timelines");
 		if (Files.isDirectory(timelines, LinkOption.NOFOLLOW_LINKS)) {
-			try (var refs = Files.list(timelines)) {
+			try (DirectoryStream<Path> refs = Files.newDirectoryStream(timelines)) {
 				for (Path ref : refs) {
 					if (!Files.isRegularFile(ref, LinkOption.NOFOLLOW_LINKS)) {
 						continue;
@@ -1524,11 +1524,11 @@ public final class CheckpointStore {
 			}
 		}
 		Path objects = dotGit.resolve("objects");
-		try (var entries = Files.list(objects)) {
+		try (DirectoryStream<Path> entries = Files.newDirectoryStream(objects)) {
 			for (Path entry : entries) {
 				String name = entry.getFileName().toString();
 				if (name.equals("pack") && Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
-					try (var files = Files.list(entry)) {
+					try (DirectoryStream<Path> files = Files.newDirectoryStream(entry)) {
 						for (Path file : files) {
 							String fileName = file.getFileName().toString();
 							if (!fileName.startsWith("pack-")) {
@@ -1546,7 +1546,7 @@ public final class CheckpointStore {
 					}
 				} else if (name.length() == 2 && isLowerHex(name)
 						&& Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
-					try (var files = Files.list(entry)) {
+					try (DirectoryStream<Path> files = Files.newDirectoryStream(entry)) {
 						for (Path file : files) {
 							if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
 								continue;
