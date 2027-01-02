@@ -180,7 +180,7 @@ public record PendingRestore(Action action, String target) {
 				return;
 			}
 			try {
-				createDirectory.create(directory);
+				Files.createDirectory(directory);
 				return;
 			} catch (FileAlreadyExistsException e) {
 				// Retry if the winner vanished before revalidation; otherwise validate it on the next check.
