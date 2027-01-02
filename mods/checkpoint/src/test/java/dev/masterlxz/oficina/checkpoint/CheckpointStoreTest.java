@@ -1811,7 +1811,7 @@ class CheckpointStoreTest {
 		assertEquals(Boolean.TRUE, CheckpointStore.objectFormatFromRepository(dotGit));
 
 		dotGit = evidenceSkeleton("evidence-loose-cap");
-		Path looseDir = dotGit.resolve("objects").resolve("ab");
+		Path looseDir = Files.createDirectories(dotGit.resolve("objects").resolve("ab"));
 		for (int i = 0; i < 4096; i++) {
 			Files.createFile(looseDir.resolve(String.format("%062x", i)));
 		}
