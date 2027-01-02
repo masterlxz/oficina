@@ -1659,8 +1659,9 @@ public final class CheckpointStore {
 		addConfig(command, "core.protectNTFS", "true");
 		addConfig(command, "core.protectHFS", "true");
 		command.addAll(List.of(args));
+		boolean mayOwnIndexLock = commandUsesIndexLock(args);
 		Path indexLock = dotGit.resolve("index.lock");
-		boolean hadIndexLock = Files.exists(indexLock, LinkOption.NOFOLLOW_LINKS);
+		boolean hadIndexLock = mayOwnIndexLock && Files.exists(indexLock, LinkOption.NOFOLLOW_LINKS);
 		try {
 			ProcessBuilder builder = new ProcessBuilder(command);
 			builder.directory(worldDir.toFile());
@@ -1683,8 +1684,8 @@ public final class CheckpointStore {
 			Thread stderrReader = Thread.ofVirtual().start(() -> copy(process.getErrorStream(), stderr));
 
 			if (!process.waitFor(gitTimeoutSeconds, TimeUnit.SECONDS)) {
-				killProcessTree(process);
-				if (!process.isAlive() && !hadIndexLock) {
+				boolean allDead = killProcessTree(process);
+				if (allDead && mayOwnIndexLock && !hadIndexLock) {
 					removeIndexLockLeftByTimeout(indexLock);
 				}
 				throw new GitException("Git took too long to respond and was interrupted. "
@@ -1704,19 +1705,46 @@ public final class CheckpointStore {
 		}
 	}
 
-	private static void killProcessTree(Process process) throws InterruptedException {
-		List<ProcessHandle> descendants = process.descendants().toList();
+	private static boolean commandUsesIndexLock(String... args) {
+		if (args.length == 0) {
+			return false;
+		}
+		return switch (args[0]) {
+			case "add", "commit", "read-tree" -> true;
+			default -> false;
+		};
+	}
+
+	private static boolean killProcessTree(Process process) throws InterruptedException {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+		List<ProcessHandle> descendants = new ArrayList<>(process.descendants().toList());
 		process.destroyForcibly();
-		for (ProcessHandle descendant : descendants) {
+		Set<ProcessHandle> seen = new HashSet<>();
+		for (int i = 0; i < descendants.size(); i++) {
+			ProcessHandle descendant = descendants.get(i);
+			if (!seen.add(descendant)) {
+				continue;
+			}
+			if (System.nanoTime() < deadline) {
+				descendants.addAll(descendant.descendants().toList());
+			}
 			descendant.destroyForcibly();
 		}
 		process.waitFor(5, TimeUnit.SECONDS);
-		for (ProcessHandle descendant : descendants) {
-			try {
-				descendant.onExit().get(5, TimeUnit.SECONDS);
-			} catch (ExecutionException | TimeoutException ignored) {
+		boolean allDead = !process.isAlive();
+		for (ProcessHandle descendant : seen) {
+			long remaining = deadline - System.nanoTime();
+			if (remaining > 0) {
+				try {
+					descendant.onExit().get(remaining, TimeUnit.NANOSECONDS);
+				} catch (ExecutionException | TimeoutException ignored) {
+				}
+			}
+			if (descendant.isAlive()) {
+				allDead = false;
 			}
 		}
+		return allDead;
 	}
 
 	private static void removeIndexLockLeftByTimeout(Path indexLock) {

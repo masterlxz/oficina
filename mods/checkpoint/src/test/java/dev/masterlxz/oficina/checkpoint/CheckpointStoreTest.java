@@ -775,17 +775,20 @@ class CheckpointStoreTest {
 		}
 	}
 
-	private static void killChildPid(Path childPidFile) {
-		try {
-			if (Files.exists(childPidFile)) {
-				long pid = Long.parseLong(Files.readString(childPidFile).strip());
-				ProcessHandle.of(pid).ifPresent(ProcessHandle::destroyForcibly);
+	private static void killChildPid(Path... childPidFiles) {
+		for (Path childPidFile : childPidFiles) {
+			try {
+				if (Files.exists(childPidFile)) {
+					long pid = Long.parseLong(Files.readString(childPidFile).strip());
+					ProcessHandle.of(pid).ifPresent(ProcessHandle::destroyForcibly);
+				}
+			} catch (IOException | RuntimeException ignored) {
 			}
-		} catch (IOException | RuntimeException ignored) {
 		}
 	}
 
-	private String runWithHangingGit(String lockMode, Path lockTarget, Path childPidFile) throws Exception {
+	private String runWithHangingGit(String runnerMode, String hangOn, String lockMode, Path lockTarget,
+			Path childPidFile, Path grandchildPidFile) throws Exception {
 		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "fake git shell is POSIX only");
 		assumeTrue(Files.isExecutable(Path.of("/bin/bash")), "/bin/bash needed for fake git");
 		String realGit = realGitExecutable();
@@ -811,9 +814,9 @@ class CheckpointStoreTest {
 				+ "  elif [ \"$FAKE_GIT_LOCK_MODE\" = \"symlink\" ]; then\n"
 				+ "    ln -sf \"$FAKE_GIT_LOCK_TARGET\" .git/index.lock\n"
 				+ "  fi\n"
-				+ "  sleep 300 >/dev/null 2>&1 &\n"
+				+ "  bash -c 'sleep 300 >/dev/null 2>&1 & echo $! > \"$FAKE_GIT_GRANDCHILD_PID\"; wait $!' >/dev/null 2>&1 &\n"
 				+ "  echo $! > \"$FAKE_GIT_CHILD_PID\"\n"
-				+ "  wait $!\n"
+				+ "  wait\n"
 				+ "fi\n"
 				+ "exec \"" + realGit + "\" \"$@\"\n";
 		Files.writeString(fakeGit, script, StandardCharsets.UTF_8);
@@ -821,17 +824,18 @@ class CheckpointStoreTest {
 		String javaBinary = Path.of(System.getProperty("java.home"), "bin", "java").toString();
 		Path outputFile = root.resolve("timeout-runner-output-" + System.nanoTime() + ".txt");
 		List<String> command = List.of(javaBinary, "-cp", System.getProperty("java.class.path"),
-				TimeoutRunner.class.getName(), worldDir.toString());
+				TimeoutRunner.class.getName(), worldDir.toString(), runnerMode);
 		ProcessBuilder builder = new ProcessBuilder(command);
 		builder.redirectErrorStream(true);
 		builder.redirectOutput(outputFile.toFile());
 		String oldPath = builder.environment().getOrDefault("PATH", "");
 		builder.environment().put("PATH", fakeDir + java.io.File.pathSeparator + oldPath);
 		builder.environment().put("FAKE_GIT_LOG", root.resolve("git-log-timeout.txt").toString());
-		builder.environment().put("FAKE_GIT_HANG_ON", "add");
+		builder.environment().put("FAKE_GIT_HANG_ON", hangOn);
 		builder.environment().put("FAKE_GIT_LOCK_MODE", lockMode);
 		builder.environment().put("FAKE_GIT_LOCK_TARGET", lockTarget == null ? "" : lockTarget.toString());
 		builder.environment().put("FAKE_GIT_CHILD_PID", childPidFile.toString());
+		builder.environment().put("FAKE_GIT_GRANDCHILD_PID", grandchildPidFile.toString());
 		builder.environment().put("REAL_GIT", realGit);
 		Process child = builder.start();
 		try {
@@ -901,8 +905,12 @@ class CheckpointStoreTest {
 	public static final class TimeoutRunner {
 		public static void main(String[] args) {
 			try {
-				CheckpointStore store = new CheckpointStore(Path.of(args[0]), 1);
-				System.out.println("OK " + store.saveCheckpoint("Base").orElse(""));
+				CheckpointStore store = new CheckpointStore(Path.of(args[0]), 2);
+				switch (args[1]) {
+					case "save" -> System.out.println("OK " + store.saveCheckpoint("Base").orElse(""));
+					case "list" -> System.out.println("OK " + store.listCheckpoints().size());
+					default -> throw new IllegalArgumentException("unknown mode: " + args[1]);
+				}
 				System.out.flush();
 			} catch (Throwable t) {
 				System.out.println("ERR " + t.getClass().getSimpleName() + ": "
@@ -1033,18 +1041,21 @@ class CheckpointStoreTest {
 		assertTrue(store.saveCheckpoint("Base").isPresent());
 		Path lock = worldDir.resolve(".git").resolve("index.lock");
 		Path childPid = root.resolve("timeout-child-new.pid");
+		Path grandchildPid = root.resolve("timeout-grandchild-new.pid");
 		try {
-			String output = runWithHangingGit("new", null, childPid);
+			String output = runWithHangingGit("save", "add", "new", null, childPid, grandchildPid);
 			assertTrue(output.contains("ERR GitException: Git took too long to respond and was interrupted. "
 					+ "Close the game; if a .git/index.lock file is left in the world folder, delete it and try again."), output);
 			assertFalse(Files.exists(lock, java.nio.file.LinkOption.NOFOLLOW_LINKS),
 					"own index.lock should be removed after timeout");
-			assertTrue(Files.exists(childPid), "fake git did not record its child pid");
-			long pid = Long.parseLong(Files.readString(childPid).strip());
-			assertFalse(ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false),
-					"git descendant process should be dead after timeout");
+			assertTrue(Files.exists(childPid) && Files.exists(grandchildPid), "fake git did not record its child pids");
+			for (Path pidFile : List.of(childPid, grandchildPid)) {
+				long pid = Long.parseLong(Files.readString(pidFile).strip());
+				assertFalse(ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false),
+						"git descendant process should be dead after timeout: " + pid);
+			}
 		} finally {
-			killChildPid(childPid);
+			killChildPid(childPid, grandchildPid);
 		}
 	}
 
@@ -1056,13 +1067,14 @@ class CheckpointStoreTest {
 		Path lock = worldDir.resolve(".git").resolve("index.lock");
 		Files.writeString(lock, "preexisting lock\n", StandardCharsets.UTF_8);
 		Path childPid = root.resolve("timeout-child-keep.pid");
+		Path grandchildPid = root.resolve("timeout-grandchild-keep.pid");
 		try {
-			String output = runWithHangingGit("keep", null, childPid);
+			String output = runWithHangingGit("save", "add", "keep", null, childPid, grandchildPid);
 			assertTrue(output.contains("ERR GitException: Git took too long to respond and was interrupted. "
 					+ "Close the game; if a .git/index.lock file is left in the world folder, delete it and try again."), output);
 			assertEquals("preexisting lock\n", Files.readString(lock, StandardCharsets.UTF_8));
 		} finally {
-			killChildPid(childPid);
+			killChildPid(childPid, grandchildPid);
 		}
 	}
 
@@ -1075,15 +1087,35 @@ class CheckpointStoreTest {
 		Files.writeString(target, "do not delete\n", StandardCharsets.UTF_8);
 		Path lock = worldDir.resolve(".git").resolve("index.lock");
 		Path childPid = root.resolve("timeout-child-symlink.pid");
+		Path grandchildPid = root.resolve("timeout-grandchild-symlink.pid");
 		try {
-			String output = runWithHangingGit("symlink", target, childPid);
+			String output = runWithHangingGit("save", "add", "symlink", target, childPid, grandchildPid);
 			assertTrue(output.contains("ERR GitException: Git took too long to respond and was interrupted. "
 					+ "Close the game; if a .git/index.lock file is left in the world folder, delete it and try again."), output);
 			assertTrue(Files.isSymbolicLink(lock), "symlink index.lock should be left untouched");
 			assertEquals("do not delete\n", Files.readString(target, StandardCharsets.UTF_8));
 		} finally {
-			killChildPid(childPid);
+			killChildPid(childPid, grandchildPid);
 			Files.deleteIfExists(lock);
+		}
+	}
+
+	@Test
+	void timeoutOnReadOnlyCommandKeepsIndexLock() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+		Path lock = worldDir.resolve(".git").resolve("index.lock");
+		Path childPid = root.resolve("timeout-child-list.pid");
+		Path grandchildPid = root.resolve("timeout-grandchild-list.pid");
+		try {
+			String output = runWithHangingGit("list", "log", "new", null, childPid, grandchildPid);
+			assertTrue(output.contains("ERR GitException: Git took too long to respond and was interrupted. "
+					+ "Close the game; if a .git/index.lock file is left in the world folder, delete it and try again."), output);
+			assertTrue(Files.isRegularFile(lock), "read-only command must not remove .git/index.lock");
+			assertEquals("own lock\n", Files.readString(lock, StandardCharsets.UTF_8));
+		} finally {
+			killChildPid(childPid, grandchildPid);
 		}
 	}
 
