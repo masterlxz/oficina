@@ -295,7 +295,7 @@ class PendingRestoreTest {
 			attempts.add(dir);
 			Files.createDirectory(dir);
 			Files.delete(dir);
-			throw new java.nio.file.FileAlreadyExistsException(dir.toString());
+			throw new FileAlreadyExistsException(dir.toString());
 		};
 		try {
 			IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
@@ -307,6 +307,107 @@ class PendingRestoreTest {
 
 		assertEquals(List.of(config, config, config), attempts);
 		assertFalse(Files.exists(config));
+		assertFalse(Files.exists(file));
+	}
+
+	@Test
+	void writeReusesDirectoryThatWinsOnLastAttempt() throws Exception {
+		Path file = PendingRestore.path(root);
+		Path config = root.resolve("config");
+		Path checkpoint = config.resolve("checkpoint");
+		List<Path> attempts = new ArrayList<>();
+		PendingRestore.DirectoryCreator original = PendingRestore.createDirectory;
+		PendingRestore.createDirectory = dir -> {
+			if (!dir.equals(config)) {
+				Files.createDirectory(dir);
+				return;
+			}
+			attempts.add(dir);
+			Files.createDirectory(dir);
+			if (attempts.size() < 3) {
+				Files.delete(dir);
+			}
+			throw new FileAlreadyExistsException(dir.toString());
+		};
+		try {
+			PendingRestore.write(file, HASH);
+		} finally {
+			PendingRestore.createDirectory = original;
+		}
+
+		assertEquals(List.of(config, config, config), attempts);
+		assertTrue(Files.isDirectory(checkpoint));
+		assertEquals(Optional.of(PendingRestore.restore(HASH)), PendingRestore.read(file));
+		assertFalse(Files.exists(file.resolveSibling(file.getFileName() + ".tmp")));
+	}
+
+	@Test
+	void writeRejectsSymlinkWinnerThatAppearsOnLastAttempt() throws Exception {
+		assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"), "symlink test is POSIX only");
+		Path file = PendingRestore.path(root);
+		Path config = root.resolve("config");
+		Path outside = Files.createDirectories(root.resolve("outside"));
+		List<Path> attempts = new ArrayList<>();
+		PendingRestore.DirectoryCreator original = PendingRestore.createDirectory;
+		PendingRestore.createDirectory = dir -> {
+			if (!dir.equals(config)) {
+				Files.createDirectory(dir);
+				return;
+			}
+			attempts.add(dir);
+			if (attempts.size() < 3) {
+				Files.createDirectory(dir);
+				Files.delete(dir);
+			} else {
+				Files.createSymbolicLink(dir, outside);
+			}
+			throw new FileAlreadyExistsException(dir.toString());
+		};
+		try {
+			IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+					() -> PendingRestore.write(file, HASH));
+			assertEquals("The pending action folder is not a normal directory.", error.getMessage());
+		} finally {
+			PendingRestore.createDirectory = original;
+		}
+
+		assertEquals(List.of(config, config, config), attempts);
+		assertTrue(Files.isSymbolicLink(config));
+		assertFalse(Files.exists(file));
+		assertFalse(Files.exists(outside.resolve("checkpoint")));
+	}
+
+	@Test
+	void writeRejectsFileWinnerThatAppearsOnLastAttempt() throws Exception {
+		Path file = PendingRestore.path(root);
+		Path config = root.resolve("config");
+		List<Path> attempts = new ArrayList<>();
+		PendingRestore.DirectoryCreator original = PendingRestore.createDirectory;
+		PendingRestore.createDirectory = dir -> {
+			if (!dir.equals(config)) {
+				Files.createDirectory(dir);
+				return;
+			}
+			attempts.add(dir);
+			if (attempts.size() < 3) {
+				Files.createDirectory(dir);
+				Files.delete(dir);
+			} else {
+				Files.writeString(dir, "not a directory");
+			}
+			throw new FileAlreadyExistsException(dir.toString());
+		};
+		try {
+			IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+					() -> PendingRestore.write(file, HASH));
+			assertEquals("The pending action folder is not a normal directory.", error.getMessage());
+		} finally {
+			PendingRestore.createDirectory = original;
+		}
+
+		assertEquals(List.of(config, config, config), attempts);
+		assertTrue(Files.isRegularFile(config, LinkOption.NOFOLLOW_LINKS));
+		assertEquals("not a directory", Files.readString(config));
 		assertFalse(Files.exists(file));
 	}
 
