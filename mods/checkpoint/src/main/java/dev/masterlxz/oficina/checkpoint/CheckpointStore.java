@@ -1691,7 +1691,6 @@ public final class CheckpointStore {
 			}
 			builder.environment().put("GIT_TERMINAL_PROMPT", "0");
 			builder.environment().put("GIT_ATTR_NOSYSTEM", "1");
-			builder.environment().put("GIT_CONFIG_NOSYSTEM", "1");
 			// Keep read-only git commands from taking optional index locks.
 			builder.environment().put("GIT_OPTIONAL_LOCKS", "0");
 			if (Files.isDirectory(dotGit, LinkOption.NOFOLLOW_LINKS)) {
