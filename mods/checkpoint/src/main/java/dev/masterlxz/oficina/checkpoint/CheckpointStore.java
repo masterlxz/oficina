@@ -88,6 +88,7 @@ public final class CheckpointStore {
 	private static final int MAX_PACKED_REFS_BYTES = 65_536;
 	private static final int MAX_SCAN_ENTRIES = 4096;
 	private static final int MAX_OBJECT_ROOT_ENTRIES = 512;
+	private static final int MAX_DIRECTORY_CREATE_ATTEMPTS = 3;
 
 	private static String canonicalConfig(boolean sha256) {
 		List<String> lines = new ArrayList<>();
@@ -452,15 +453,22 @@ public final class CheckpointStore {
 	}
 
 	private static void ensureNormalDirectory(Path path, String message) throws IOException {
-		if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
-			requireNormalDirectory(path, message);
-			return;
+		for (int attempt = 0; attempt < MAX_DIRECTORY_CREATE_ATTEMPTS; attempt++) {
+			if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+				requireNormalDirectory(path, message);
+				return;
+			}
+			try {
+				createDirectory.create(path);
+				return;
+			} catch (FileAlreadyExistsException e) {
+				if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+					requireNormalDirectory(path, message);
+					return;
+				}
+			}
 		}
-		try {
-			createDirectory.create(path);
-		} catch (FileAlreadyExistsException e) {
-			requireNormalDirectory(path, message);
-		}
+		requireNormalDirectory(path, message);
 	}
 
 	private static Path screenshotsDir(Path dotGit, boolean create) {
