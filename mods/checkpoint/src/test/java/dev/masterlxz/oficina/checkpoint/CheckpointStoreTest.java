@@ -377,7 +377,7 @@ class CheckpointStoreTest {
 		write(worldDir.resolve(".git").resolve("checkpoint-hooks").resolve("pre-commit"), "#!/bin/sh\nexit 1\n");
 		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
 				() -> store.saveCheckpoint("Attempt"));
-		assertTrue(error.getMessage().contains("checkpoint-hooks"));
+		assertEquals(HOOKS_NOT_EMPTY_MESSAGE, error.getMessage());
 	}
 
 	@Test
@@ -410,6 +410,7 @@ class CheckpointStoreTest {
 	@Test
 	void concurrentSymlinkHooksDirectoryIsRejected() throws Exception {
 		writeWorldFiles();
+		// outside precisa ficar vazio: se tiver arquivo, a recusa vem de directoryIsEmpty, não do tipo symlink.
 		Path outside = Files.createDirectories(root.resolve("outside-hooks"));
 		CheckpointStore.DirectoryCreator original = CheckpointStore.createDirectory;
 		CheckpointStore.createDirectory = dir -> {
