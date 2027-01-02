@@ -2901,6 +2901,7 @@ class CheckpointStoreTest {
 			CheckpointStore.createDirectory = symlinkRacingCreator(saveTarget);
 			expectIllegalArgumentMessage(() -> saveStore.saveCheckpoint("Later"), META_NOT_NORMAL_MESSAGE,
 					"save meta", failures);
+			CheckpointStore.createDirectory = original;
 
 			Path restoreWorld = root.resolve("race-symlink-restore").resolve("world");
 			writeWorldFiles(restoreWorld);
@@ -2913,6 +2914,7 @@ class CheckpointStoreTest {
 			CheckpointStore.createDirectory = symlinkRacingCreator(restoreTarget);
 			expectIllegalArgumentMessage(() -> restoreStore.restoreCheckpoint("Base"), META_NOT_NORMAL_MESSAGE,
 					"restore meta", failures);
+			CheckpointStore.createDirectory = original;
 
 			Path editWorld = root.resolve("race-symlink-edit").resolve("world");
 			writeWorldFiles(editWorld);
@@ -2923,6 +2925,7 @@ class CheckpointStoreTest {
 			CheckpointStore.createDirectory = symlinkRacingCreator(editTarget);
 			expectIllegalArgumentMessage(() -> editStore.editCheckpointName(editHash, "Portal"),
 					NAMES_NOT_NORMAL_MESSAGE, "edit meta", failures);
+			CheckpointStore.createDirectory = original;
 
 			Path screenshotWorld = root.resolve("race-symlink-screenshot").resolve("world");
 			writeWorldFiles(screenshotWorld);
