@@ -1684,8 +1684,7 @@ public final class CheckpointStore {
 			ProcessBuilder builder = new ProcessBuilder(command);
 			builder.directory(worldDir.toFile());
 			for (String name : List.copyOf(builder.environment().keySet())) {
-				if (GIT_ENV_TO_CLEAR.contains(name)
-						|| name.startsWith("GIT_CONFIG_KEY_") || name.startsWith("GIT_CONFIG_VALUE_")) {
+				if (GIT_ENV_TO_CLEAR.contains(name) && name.startsWith("__never__")) {
 					builder.environment().remove(name);
 				}
 			}
