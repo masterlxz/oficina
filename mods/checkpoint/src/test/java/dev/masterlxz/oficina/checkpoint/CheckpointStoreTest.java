@@ -2881,6 +2881,67 @@ class CheckpointStoreTest {
 	}
 
 	@Test
+	void saveCheckpointRetriesWhenConcurrentlyCreatedMetaDirectoryDisappearsBeforeRevalidation() throws Exception {
+		writeWorldFiles();
+		Path meta = worldDir.resolve(".git").resolve("checkpoint-meta");
+		List<Path> attempts = new ArrayList<>();
+		CheckpointStore.DirectoryCreator original = CheckpointStore.createDirectory;
+		CheckpointStore.createDirectory = dir -> {
+			if (!dir.equals(meta)) {
+				Files.createDirectory(dir);
+				return;
+			}
+			attempts.add(dir);
+			if (attempts.size() == 1) {
+				Files.createDirectory(dir);
+				Files.delete(dir);
+				throw new FileAlreadyExistsException(dir.toString());
+			}
+			Files.createDirectory(dir);
+		};
+		String hash;
+		try {
+			hash = new CheckpointStore(worldDir).saveCheckpoint("Base").orElseThrow();
+		} finally {
+			CheckpointStore.createDirectory = original;
+		}
+
+		assertEquals(40, hash.length());
+		assertEquals(List.of(meta, meta), attempts);
+		assertTrue(Files.isDirectory(meta));
+		assertEquals(List.of("Base"),
+				new CheckpointStore(worldDir).listCheckpoints().stream().map(Checkpoint::message).toList());
+	}
+
+	@Test
+	void saveCheckpointStopsRetryingWhenConcurrentlyCreatedMetaDirectoryKeepsDisappearing() throws Exception {
+		writeWorldFiles();
+		Path meta = worldDir.resolve(".git").resolve("checkpoint-meta");
+		List<Path> attempts = new ArrayList<>();
+		CheckpointStore.DirectoryCreator original = CheckpointStore.createDirectory;
+		CheckpointStore.createDirectory = dir -> {
+			if (!dir.equals(meta)) {
+				Files.createDirectory(dir);
+				return;
+			}
+			attempts.add(dir);
+			Files.createDirectory(dir);
+			Files.delete(dir);
+			throw new FileAlreadyExistsException(dir.toString());
+		};
+		try {
+			IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+					() -> new CheckpointStore(worldDir).saveCheckpoint("Base"));
+			assertEquals(META_NOT_NORMAL_MESSAGE, error.getMessage());
+		} finally {
+			CheckpointStore.createDirectory = original;
+		}
+
+		assertEquals(List.of(meta, meta, meta), attempts);
+		assertFalse(Files.exists(meta));
+	}
+
+	@Test
 	void saveScreenshotReusesConcurrentlyCreatedMetaAndScreenshotsDirectories() throws Exception {
 		writeWorldFiles();
 		CheckpointStore store = new CheckpointStore(worldDir);
