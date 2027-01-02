@@ -1751,7 +1751,7 @@ public final class CheckpointStore {
 
 	private static void removeIndexLockLeftByTimeout(Path indexLock) {
 		try {
-			if (Files.isRegularFile(indexLock, LinkOption.NOFOLLOW_LINKS)) {
+			if (Files.isRegularFile(indexLock)) {
 				Files.deleteIfExists(indexLock);
 			}
 		} catch (IOException | RuntimeException e) {
