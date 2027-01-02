@@ -89,7 +89,7 @@ public final class CheckpointStore {
 	private static final int MAX_SCAN_ENTRIES = 4096;
 	private static final int MAX_OBJECT_ROOT_ENTRIES = 512;
 	// Total create attempts, including the initial one.
-	private static final int MAX_DIRECTORY_CREATE_ATTEMPTS = 3;
+	private static final int MAX_DIRECTORY_CREATE_ATTEMPTS = 2;
 
 	private static String canonicalConfig(boolean sha256) {
 		List<String> lines = new ArrayList<>();
