@@ -102,7 +102,7 @@ public final class CheckpointStore {
 	private static final ConcurrentHashMap<Path, ReentrantLock> WORLD_LOCKS = new ConcurrentHashMap<>();
 	private static final Path EMPTY_CONFIG_FILE = createEmptyConfigFile();
 	private static final List<String> GIT_ENV_TO_CLEAR = List.of(
-			"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+			"GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
 			"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_NAMESPACE",
 			"GIT_CEILING_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM",
 			"GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_NOSYSTEM", "GIT_TEMPLATE_DIR",
