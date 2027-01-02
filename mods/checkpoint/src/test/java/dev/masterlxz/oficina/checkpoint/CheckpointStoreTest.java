@@ -60,7 +60,7 @@ class CheckpointStoreTest {
 		assertTrue(hash.isPresent());
 		assertEquals(40, hash.get().length());
 		assertTrue(Files.isDirectory(worldDir.resolve(".git")));
-		List<String> tracked = lines(git("ls-files"));
+		List<String> tracked = lines(git("ls-tree", "-r", "--name-only", "HEAD"));
 		assertTrue(tracked.contains("level.dat"));
 		assertTrue(tracked.contains("region/r.0.0.mca"));
 		assertFalse(tracked.contains("session.lock"));
@@ -225,7 +225,7 @@ class CheckpointStoreTest {
 
 		assertTrue(store.saveCheckpoint("With ignored").isPresent());
 
-		List<String> tracked = lines(git("ls-files"));
+		List<String> tracked = lines(git("ls-tree", "-r", "--name-only", "HEAD"));
 		assertTrue(tracked.contains("ignored.bin"));
 		assertTrue(tracked.contains(".gitignore"));
 		assertFalse(tracked.contains("session.lock"));
@@ -809,10 +809,12 @@ class CheckpointStoreTest {
 				+ "cmd=\"${args[$i]:-}\"\n"
 				+ "if [ \"$cmd\" = \"$FAKE_GIT_HANG_ON\" ]; then\n"
 				+ "  mkdir -p .git\n"
+				+ "  lock=\"${GIT_INDEX_FILE:-.git/index}.lock\"\n"
+				+ "  mkdir -p \"$(dirname \"$lock\")\"\n"
 				+ "  if [ \"$FAKE_GIT_LOCK_MODE\" = \"new\" ]; then\n"
-				+ "    printf 'own lock\\n' > .git/index.lock\n"
+				+ "    printf 'own lock\\n' > \"$lock\"\n"
 				+ "  elif [ \"$FAKE_GIT_LOCK_MODE\" = \"symlink\" ]; then\n"
-				+ "    ln -sf \"$FAKE_GIT_LOCK_TARGET\" .git/index.lock\n"
+				+ "    ln -sf \"$FAKE_GIT_LOCK_TARGET\" \"$lock\"\n"
 				+ "  fi\n"
 				+ "  bash -c 'sleep 300 >/dev/null 2>&1 & echo $! > \"$FAKE_GIT_GRANDCHILD_PID\"; wait $!' >/dev/null 2>&1 &\n"
 				+ "  echo $! > \"$FAKE_GIT_CHILD_PID\"\n"
@@ -1039,13 +1041,13 @@ class CheckpointStoreTest {
 		writeWorldFiles();
 		CheckpointStore store = new CheckpointStore(worldDir);
 		assertTrue(store.saveCheckpoint("Base").isPresent());
-		Path lock = worldDir.resolve(".git").resolve("index.lock");
+		Path lock = privateIndexLock();
 		Path childPid = root.resolve("timeout-child-new.pid");
 		Path grandchildPid = root.resolve("timeout-grandchild-new.pid");
 		try {
 			String output = runWithHangingGit("save", "add", "new", null, childPid, grandchildPid);
 			assertTrue(output.contains("ERR GitException: Git took too long to respond and was interrupted. "
-					+ "Close the game; if a .git/index.lock file is left in the world folder, delete it and try again."), output);
+					+ "Close the game; if a .git/checkpoint-meta/index.lock file is left in the world folder, delete it and try again."), output);
 			assertFalse(Files.exists(lock, java.nio.file.LinkOption.NOFOLLOW_LINKS),
 					"own index.lock should be removed after timeout");
 			assertTrue(Files.exists(childPid) && Files.exists(grandchildPid), "fake git did not record its child pids");
@@ -1064,14 +1066,15 @@ class CheckpointStoreTest {
 		writeWorldFiles();
 		CheckpointStore store = new CheckpointStore(worldDir);
 		assertTrue(store.saveCheckpoint("Base").isPresent());
-		Path lock = worldDir.resolve(".git").resolve("index.lock");
+		Path lock = privateIndexLock();
+		Files.createDirectories(lock.getParent());
 		Files.writeString(lock, "preexisting lock\n", StandardCharsets.UTF_8);
 		Path childPid = root.resolve("timeout-child-keep.pid");
 		Path grandchildPid = root.resolve("timeout-grandchild-keep.pid");
 		try {
 			String output = runWithHangingGit("save", "add", "keep", null, childPid, grandchildPid);
 			assertTrue(output.contains("ERR GitException: Git took too long to respond and was interrupted. "
-					+ "Close the game; if a .git/index.lock file is left in the world folder, delete it and try again."), output);
+					+ "Close the game; if a .git/checkpoint-meta/index.lock file is left in the world folder, delete it and try again."), output);
 			assertEquals("preexisting lock\n", Files.readString(lock, StandardCharsets.UTF_8));
 		} finally {
 			killChildPid(childPid, grandchildPid);
@@ -1085,13 +1088,13 @@ class CheckpointStoreTest {
 		assertTrue(store.saveCheckpoint("Base").isPresent());
 		Path target = root.resolve("lock-target.txt");
 		Files.writeString(target, "do not delete\n", StandardCharsets.UTF_8);
-		Path lock = worldDir.resolve(".git").resolve("index.lock");
+		Path lock = privateIndexLock();
 		Path childPid = root.resolve("timeout-child-symlink.pid");
 		Path grandchildPid = root.resolve("timeout-grandchild-symlink.pid");
 		try {
 			String output = runWithHangingGit("save", "add", "symlink", target, childPid, grandchildPid);
 			assertTrue(output.contains("ERR GitException: Git took too long to respond and was interrupted. "
-					+ "Close the game; if a .git/index.lock file is left in the world folder, delete it and try again."), output);
+					+ "Close the game; if a .git/checkpoint-meta/index.lock file is left in the world folder, delete it and try again."), output);
 			assertTrue(Files.isSymbolicLink(lock), "symlink index.lock should be left untouched");
 			assertEquals("do not delete\n", Files.readString(target, StandardCharsets.UTF_8));
 		} finally {
@@ -1105,17 +1108,206 @@ class CheckpointStoreTest {
 		writeWorldFiles();
 		CheckpointStore store = new CheckpointStore(worldDir);
 		assertTrue(store.saveCheckpoint("Base").isPresent());
-		Path lock = worldDir.resolve(".git").resolve("index.lock");
+		Path lock = privateIndexLock();
 		Path childPid = root.resolve("timeout-child-list.pid");
 		Path grandchildPid = root.resolve("timeout-grandchild-list.pid");
 		try {
 			String output = runWithHangingGit("list", "log", "new", null, childPid, grandchildPid);
 			assertTrue(output.contains("ERR GitException: Git took too long to respond and was interrupted. "
-					+ "Close the game; if a .git/index.lock file is left in the world folder, delete it and try again."), output);
-			assertTrue(Files.isRegularFile(lock), "read-only command must not remove .git/index.lock");
+					+ "Close the game; if a .git/checkpoint-meta/index.lock file is left in the world folder, delete it and try again."), output);
+			assertTrue(Files.isRegularFile(lock), "read-only command must not remove checkpoint-meta/index.lock");
 			assertEquals("own lock\n", Files.readString(lock, StandardCharsets.UTF_8));
 		} finally {
 			killChildPid(childPid, grandchildPid);
+		}
+	}
+
+	@Test
+	void timeoutLeavesExternalGitIndexLockUntouched() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+		Path externalLock = worldDir.resolve(".git").resolve("index.lock");
+		Files.writeString(externalLock, "external lock\n", StandardCharsets.UTF_8);
+		Path privateLock = privateIndexLock();
+		Path childPid = root.resolve("timeout-child-external.pid");
+		Path grandchildPid = root.resolve("timeout-grandchild-external.pid");
+		try {
+			String output = runWithHangingGit("save", "add", "new", null, childPid, grandchildPid);
+			assertTrue(output.contains("ERR GitException: Git took too long to respond and was interrupted. "
+					+ "Close the game; if a .git/checkpoint-meta/index.lock file is left in the world folder, delete it and try again."), output);
+			assertFalse(Files.exists(privateLock, java.nio.file.LinkOption.NOFOLLOW_LINKS),
+					"private index lock should be removed after timeout");
+			assertEquals("external lock\n", Files.readString(externalLock, StandardCharsets.UTF_8));
+		} finally {
+			killChildPid(childPid, grandchildPid);
+		}
+	}
+
+	@Test
+	void saveAndRestoreUsePrivateIndexAndLeaveExternalGitFilesUntouched() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String base = store.saveCheckpoint("Base").orElseThrow();
+		Path privateIndex = privateIndexFile();
+		Path legacyIndex = worldDir.resolve(".git").resolve("index");
+		assertTrue(Files.isRegularFile(privateIndex), "mod should use its own index file");
+		assertFalse(Files.exists(legacyIndex, java.nio.file.LinkOption.NOFOLLOW_LINKS),
+				"new world should not create .git/index");
+		write(worldDir.resolve("level.dat"), "later");
+		store.saveCheckpoint("Later").orElseThrow();
+		assertTrue(store.saveCheckpoint("No change").isEmpty());
+		RestoreResult restored = store.restoreCheckpoint(base);
+		assertEquals(base, restored.target().hash());
+		assertEquals("world", read(worldDir.resolve("level.dat")));
+
+		Files.writeString(legacyIndex, "external legacy index\n", StandardCharsets.UTF_8);
+		Path externalLock = worldDir.resolve(".git").resolve("index.lock");
+		Files.writeString(externalLock, "external lock\n", StandardCharsets.UTF_8);
+		write(worldDir.resolve("level.dat"), "after restore");
+		String third = store.saveCheckpoint("After restore").orElseThrow();
+		assertEquals(40, third.length());
+		RestoreResult back = store.restoreCheckpoint(base);
+		assertEquals(base, back.target().hash());
+		assertEquals("world", read(worldDir.resolve("level.dat")));
+		assertEquals("external legacy index\n", read(legacyIndex));
+		assertEquals("external lock\n", read(externalLock));
+	}
+
+	@Test
+	void legacyWorldWithoutPrivateIndexRestoresAndSaves() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String base = store.saveCheckpoint("Base").orElseThrow();
+		write(worldDir.resolve("level.dat"), "later");
+		String later = store.saveCheckpoint("Later").orElseThrow();
+		Path metaDir = worldDir.resolve(".git").resolve("checkpoint-meta");
+		Files.deleteIfExists(metaDir.resolve("index"));
+		Files.delete(metaDir);
+		Path legacyIndex = worldDir.resolve(".git").resolve("index");
+		git("read-tree", later);
+		byte[] legacyBytes = Files.readAllBytes(legacyIndex);
+		assertFalse(Files.exists(privateIndexFile()));
+		assertFalse(Files.exists(metaDir));
+
+		RestoreResult sameHead = store.restoreCheckpoint(later);
+		assertEquals(later, sameHead.target().hash());
+		assertEquals("later", read(worldDir.resolve("level.dat")));
+		assertTrue(Files.isRegularFile(privateIndexFile()));
+		assertArrayEquals(legacyBytes, Files.readAllBytes(legacyIndex));
+
+		RestoreResult older = store.restoreCheckpoint(base);
+		assertEquals(base, older.target().hash());
+		assertEquals("world", read(worldDir.resolve("level.dat")));
+		assertArrayEquals(legacyBytes, Files.readAllBytes(legacyIndex));
+
+		write(worldDir.resolve("level.dat"), "legacy save");
+		assertTrue(store.saveCheckpoint("After legacy").isPresent());
+		assertEquals("legacy save", read(worldDir.resolve("level.dat")));
+		assertArrayEquals(legacyBytes, Files.readAllBytes(legacyIndex));
+	}
+
+	@Test
+	void legacyWorldWithoutPrivateIndexSavesDirectly() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String base = store.saveCheckpoint("Base").orElseThrow();
+		Path metaDir = worldDir.resolve(".git").resolve("checkpoint-meta");
+		Files.deleteIfExists(metaDir.resolve("index"));
+		Files.delete(metaDir);
+		Path legacyIndex = worldDir.resolve(".git").resolve("index");
+		git("read-tree", base);
+		byte[] legacyBytes = Files.readAllBytes(legacyIndex);
+		assertFalse(Files.exists(privateIndexFile()));
+		assertFalse(Files.exists(metaDir));
+
+		write(worldDir.resolve("level.dat"), "saved from legacy");
+		String hash = store.saveCheckpoint("From legacy").orElseThrow();
+
+		assertEquals(40, hash.length());
+		assertEquals("saved from legacy", git("show", "HEAD:level.dat").strip());
+		assertEquals("From legacy", store.listCheckpoints().get(0).message());
+		assertTrue(Files.isRegularFile(privateIndexFile()));
+		assertArrayEquals(legacyBytes, Files.readAllBytes(legacyIndex));
+	}
+
+	@Test
+	void indexFilePreparationOnlyCoversIndexCommands() {
+		// Tabela espelha os comandos passados a run/runAllowFailure em CheckpointStore.
+		List<String> prepared = List.of("add", "commit", "read-tree", "diff", "clean");
+		List<String> notPrepared = List.of("log", "rev-parse", "gc", "update-ref", "init", "rev-list",
+				"for-each-ref");
+		List<String> wrong = new ArrayList<>();
+		for (String command : prepared) {
+			if (!CheckpointStore.commandUsesIndexFile(command)) {
+				wrong.add("should use index: " + command);
+			}
+		}
+		for (String command : notPrepared) {
+			if (CheckpointStore.commandUsesIndexFile(command)) {
+				wrong.add("should not use index: " + command);
+			}
+		}
+		if (CheckpointStore.commandUsesIndexFile()) {
+			wrong.add("empty args should not use index");
+		}
+		assertTrue(wrong.isEmpty(), wrong.toString());
+	}
+
+	@Test
+	void privateIndexMetadataRejectsNonNormalFiles() throws Exception {
+		List<String> failures = new ArrayList<>();
+
+		Path indexDirWorld = root.resolve("case-index-dir").resolve("world");
+		writeWorldFiles(indexDirWorld);
+		CheckpointStore indexDirStore = new CheckpointStore(indexDirWorld);
+		assertTrue(indexDirStore.saveCheckpoint("Base").isPresent());
+		Path indexDirMeta = indexDirWorld.resolve(".git").resolve("checkpoint-meta");
+		Files.createDirectories(indexDirMeta);
+		Files.deleteIfExists(indexDirMeta.resolve("index"));
+		Files.createDirectory(indexDirMeta.resolve("index"));
+		expectRejected(indexDirStore, "index directory",
+				"The file checkpoint-meta/index in the world's .git is not a normal file; the checkpoint mod does not touch it.",
+				failures);
+
+		Path lockDirWorld = root.resolve("case-lock-dir").resolve("world");
+		writeWorldFiles(lockDirWorld);
+		CheckpointStore lockDirStore = new CheckpointStore(lockDirWorld);
+		assertTrue(lockDirStore.saveCheckpoint("Base").isPresent());
+		Path lockDirMeta = lockDirWorld.resolve(".git").resolve("checkpoint-meta");
+		Files.createDirectories(lockDirMeta);
+		Path lockDirIndex = lockDirMeta.resolve("index");
+		Files.deleteIfExists(lockDirIndex);
+		Files.createDirectory(lockDirMeta.resolve("index.lock"));
+		expectRejected(lockDirStore, "index.lock directory",
+				"The file checkpoint-meta/index.lock in the world's .git is not a normal file; the checkpoint mod does not touch it.",
+				failures);
+
+		Path metaFileWorld = root.resolve("case-meta-file").resolve("world");
+		writeWorldFiles(metaFileWorld);
+		CheckpointStore metaFileStore = new CheckpointStore(metaFileWorld);
+		assertTrue(metaFileStore.saveCheckpoint("Base").isPresent());
+		Path metaFile = metaFileWorld.resolve(".git").resolve("checkpoint-meta");
+		Files.createDirectories(metaFile);
+		Files.deleteIfExists(metaFile.resolve("index"));
+		Files.delete(metaFile);
+		Files.writeString(metaFile, "not a directory\n", StandardCharsets.UTF_8);
+		expectRejected(metaFileStore, "meta file",
+				"The checkpoint timeline metadata folder is not a normal directory; the checkpoint mod does not touch it.",
+				failures);
+
+		assertTrue(failures.isEmpty(), failures.toString());
+	}
+
+	private static void expectRejected(CheckpointStore store, String caseName, String expectedMessage,
+			List<String> failures) {
+		try {
+			store.listCheckpoints();
+			failures.add(caseName + ": accepted");
+		} catch (IllegalArgumentException e) {
+			if (!expectedMessage.equals(e.getMessage())) {
+				failures.add(caseName + ": unexpected message: " + e.getMessage());
+			}
 		}
 	}
 
@@ -1157,7 +1349,7 @@ class CheckpointStoreTest {
 		assertArrayEquals(png, batch.screenshots().get(hash));
 		Path saved = screenshotFile(hash);
 		assertTrue(Files.isRegularFile(saved));
-		assertFalse(lines(git("ls-files")).stream().anyMatch(path -> path.contains("screenshot")));
+		assertFalse(lines(git("ls-tree", "-r", "--name-only", "HEAD")).stream().anyMatch(path -> path.contains("screenshot")));
 		assertTrue(store.saveCheckpoint("No change").isEmpty());
 		assertEquals(1, store.listCheckpoints().size());
 	}
@@ -1902,6 +2094,14 @@ class CheckpointStoreTest {
 		return worldDir.resolve(".git").resolve("checkpoint-meta").resolve("names");
 	}
 
+	private Path privateIndexFile() {
+		return worldDir.resolve(".git").resolve("checkpoint-meta").resolve("index");
+	}
+
+	private Path privateIndexLock() {
+		return worldDir.resolve(".git").resolve("checkpoint-meta").resolve("index.lock");
+	}
+
 	private Path screenshotFile(String hash) {
 		return worldDir.resolve(".git").resolve("checkpoint-meta").resolve("screenshots").resolve(hash + ".png");
 	}
@@ -1956,9 +2156,13 @@ class CheckpointStoreTest {
 	}
 
 	private void writeWorldFiles() throws IOException {
-		write(worldDir.resolve("level.dat"), "world");
-		write(worldDir.resolve("region").resolve("r.0.0.mca"), "region");
-		write(worldDir.resolve("session.lock"), "lock");
+		writeWorldFiles(worldDir);
+	}
+
+	private static void writeWorldFiles(Path dir) throws IOException {
+		write(dir.resolve("level.dat"), "world");
+		write(dir.resolve("region").resolve("r.0.0.mca"), "region");
+		write(dir.resolve("session.lock"), "lock");
 	}
 
 	@Test

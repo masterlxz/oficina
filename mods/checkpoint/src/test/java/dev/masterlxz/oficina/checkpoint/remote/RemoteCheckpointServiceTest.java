@@ -1059,6 +1059,9 @@ class RemoteCheckpointServiceTest {
 		write(worldDir.resolve("level.dat"), "a");
 		CheckpointStore store = new CheckpointStore(worldDir);
 		store.saveCheckpoint("Base").orElseThrow();
+		// O git cru do teste usa .git/index; o commit legado do cenário recebe a cópia do índice privado.
+		Files.copy(worldDir.resolve(".git").resolve("checkpoint-meta").resolve("index"),
+				worldDir.resolve(".git").resolve("index"));
 		git(worldDir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--amend", "--no-verify",
 				"-m", "\u00a7Legacy " + "A".repeat(210));
 		CheckpointStore legacy = new CheckpointStore(worldDir);
