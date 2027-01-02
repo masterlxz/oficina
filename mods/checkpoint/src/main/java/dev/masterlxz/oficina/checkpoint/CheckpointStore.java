@@ -1192,8 +1192,11 @@ public final class CheckpointStore {
 	private static void writeTimelineMetadata(Path dotGit, Map<String, String> metadata) {
 		try {
 			Path dir = dotGit.resolve(META_DIR_NAME);
-			ensureNormalDirectory(dir,
+			requireNormalDirectoryIfExists(dir,
 					"The checkpoint timeline metadata folder is not a normal directory; the checkpoint mod does not touch it.");
+			if (!Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
+				Files.createDirectory(dir);
+			}
 			Path file = dir.resolve(TIMELINE_META_FILE);
 			if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)
 					&& (Files.isSymbolicLink(file) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))) {
