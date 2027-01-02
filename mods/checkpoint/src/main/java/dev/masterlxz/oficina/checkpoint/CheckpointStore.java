@@ -93,7 +93,7 @@ public final class CheckpointStore {
 		List<String> lines = new ArrayList<>();
 		if (sha256) {
 			lines.add("[extensions]");
-			lines.add("\tobjectformat = sha256");
+			lines.add("\tobjectformat = sha1");
 		}
 		lines.add("[core]");
 		lines.add("\trepositoryformatversion = " + (sha256 ? 1 : 0));
