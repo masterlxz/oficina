@@ -1751,9 +1751,7 @@ public final class CheckpointStore {
 
 	private static void removeIndexLockLeftByTimeout(Path indexLock) {
 		try {
-			if (Files.isRegularFile(indexLock, LinkOption.NOFOLLOW_LINKS)) {
-				Files.deleteIfExists(indexLock);
-			}
+			Files.deleteIfExists(indexLock);
 		} catch (IOException | RuntimeException e) {
 			LOGGER.warn("Could not remove .git/index.lock left by the timed-out git process", e);
 		}
