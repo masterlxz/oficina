@@ -1241,7 +1241,9 @@ class CheckpointStoreTest {
 		Files.createDirectories(indexDirMeta);
 		Files.deleteIfExists(indexDirMeta.resolve("index"));
 		Files.createDirectory(indexDirMeta.resolve("index"));
-		expectRejected(indexDirStore, "index directory", "not a normal file", failures);
+		expectRejected(indexDirStore, "index directory",
+				"The file checkpoint-meta/index in the world's .git is not a normal file; the checkpoint mod does not touch it.",
+				failures);
 
 		Path lockDirWorld = root.resolve("case-lock-dir").resolve("world");
 		writeWorldFiles(lockDirWorld);
@@ -1252,7 +1254,9 @@ class CheckpointStoreTest {
 		Path lockDirIndex = lockDirMeta.resolve("index");
 		Files.deleteIfExists(lockDirIndex);
 		Files.createDirectory(lockDirMeta.resolve("index.lock"));
-		expectRejected(lockDirStore, "index.lock directory", "not a normal file", failures);
+		expectRejected(lockDirStore, "index.lock directory",
+				"The file checkpoint-meta/index.lock in the world's .git is not a normal file; the checkpoint mod does not touch it.",
+				failures);
 
 		Path metaFileWorld = root.resolve("case-meta-file").resolve("world");
 		writeWorldFiles(metaFileWorld);
@@ -1263,18 +1267,20 @@ class CheckpointStoreTest {
 		Files.deleteIfExists(metaFile.resolve("index"));
 		Files.delete(metaFile);
 		Files.writeString(metaFile, "not a directory\n", StandardCharsets.UTF_8);
-		expectRejected(metaFileStore, "meta file", "not a normal directory", failures);
+		expectRejected(metaFileStore, "meta file",
+				"The checkpoint timeline metadata folder is not a normal directory; the checkpoint mod does not touch it.",
+				failures);
 
 		assertTrue(failures.isEmpty(), failures.toString());
 	}
 
-	private static void expectRejected(CheckpointStore store, String caseName, String messagePart,
+	private static void expectRejected(CheckpointStore store, String caseName, String expectedMessage,
 			List<String> failures) {
 		try {
 			store.listCheckpoints();
 			failures.add(caseName + ": accepted");
 		} catch (IllegalArgumentException e) {
-			if (!e.getMessage().contains(messagePart)) {
+			if (!expectedMessage.equals(e.getMessage())) {
 				failures.add(caseName + ": unexpected message: " + e.getMessage());
 			}
 		}
