@@ -172,7 +172,7 @@ public record PendingRestore(Action action, String target) {
 	}
 
 	private static void ensureDirectory(Path directory) throws IOException {
-		for (int attempt = 0; attempt < MAX_DIRECTORY_CREATE_ATTEMPTS; attempt++) {
+		for (int attempt = 0; attempt <= MAX_DIRECTORY_CREATE_ATTEMPTS; attempt++) {
 			if (Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
 				if (isUnsafeDirectory(directory)) {
 					throw new IllegalArgumentException("The pending action folder is not a normal directory.");
