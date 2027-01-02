@@ -471,6 +471,7 @@ class CheckpointTimelineTest {
 
 		Files.delete(metaFile);
 		Path metaDir = metaFile.getParent();
+		Files.delete(metaDir.resolve("index"));
 		Files.delete(metaDir);
 		Path outsideDir = Files.createDirectories(root.resolve("outside-meta-dir"));
 		Files.createSymbolicLink(metaDir, outsideDir);

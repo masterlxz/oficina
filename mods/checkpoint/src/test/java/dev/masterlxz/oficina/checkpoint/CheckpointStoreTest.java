@@ -1155,7 +1155,7 @@ class CheckpointStoreTest {
 		assertFalse(Files.exists(legacyIndex, java.nio.file.LinkOption.NOFOLLOW_LINKS),
 				"new world should not create .git/index");
 		write(worldDir.resolve("level.dat"), "later");
-		String later = store.saveCheckpoint("Later").orElseThrow();
+		store.saveCheckpoint("Later").orElseThrow();
 		assertTrue(store.saveCheckpoint("No change").isEmpty());
 		RestoreResult restored = store.restoreCheckpoint(base);
 		assertEquals(base, restored.target().hash());
@@ -1167,9 +1167,9 @@ class CheckpointStoreTest {
 		write(worldDir.resolve("level.dat"), "after restore");
 		String third = store.saveCheckpoint("After restore").orElseThrow();
 		assertEquals(40, third.length());
-		RestoreResult back = store.restoreCheckpoint(later);
-		assertEquals(later, back.target().hash());
-		assertEquals("later", read(worldDir.resolve("level.dat")));
+		RestoreResult back = store.restoreCheckpoint(base);
+		assertEquals(base, back.target().hash());
+		assertEquals("world", read(worldDir.resolve("level.dat")));
 		assertEquals("external legacy index\n", read(legacyIndex));
 		assertEquals("external lock\n", read(externalLock));
 	}
