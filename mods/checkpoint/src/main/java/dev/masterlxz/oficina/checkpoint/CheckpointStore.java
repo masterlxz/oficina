@@ -1675,7 +1675,7 @@ public final class CheckpointStore {
 		addConfig(command, "core.protectHFS", "true");
 		command.addAll(List.of(args));
 		boolean mayOwnIndexLock = commandUsesIndexLock(args);
-		Path indexLock = dotGit.resolve(META_DIR_NAME).resolve(CHECKPOINT_INDEX_FILE + ".lock");
+		Path indexLock = dotGit.resolve("index.lock");
 		if (Files.isDirectory(dotGit, LinkOption.NOFOLLOW_LINKS) && commandUsesIndexFile(args)) {
 			ensureCheckpointMetaDirectory(dotGit);
 		}
