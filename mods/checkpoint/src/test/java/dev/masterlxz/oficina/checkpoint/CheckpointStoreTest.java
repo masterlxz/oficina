@@ -954,6 +954,25 @@ class CheckpointStoreTest {
 		}
 	}
 
+	public static final class Sha256InitRunner {
+		public static void main(String[] args) {
+			try {
+				CheckpointStore store = new CheckpointStore(Path.of(args[0]));
+				String hash = store.saveCheckpoint("Base").orElseThrow();
+				List<Checkpoint> checkpoints = store.listCheckpoints();
+				System.out.println("HASH=" + hash);
+				System.out.println("COUNT=" + checkpoints.size());
+				System.out.println("MESSAGE=" + checkpoints.get(0).message());
+				System.out.flush();
+			} catch (Throwable t) {
+				System.out.println("ERR " + t.getClass().getSimpleName() + ": "
+						+ String.valueOf(t.getMessage()).replace('\n', ' '));
+				System.out.flush();
+				System.exit(1);
+			}
+		}
+	}
+
 	public static final class InheritedEnvRunner {
 		public static void main(String[] args) {
 			try {
@@ -1420,6 +1439,121 @@ class CheckpointStoreTest {
 				child.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
 			}
 		}
+	}
+
+	@Test
+	void defaultHashEnvCreatesAndUsesSha256Repo() throws Exception {
+		writeWorldFiles();
+		String javaBinary = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+		Path outputFile = root.resolve("sha256-output-" + System.nanoTime() + ".txt");
+		ProcessBuilder builder = new ProcessBuilder(javaBinary, "-cp", System.getProperty("java.class.path"),
+				Sha256InitRunner.class.getName(), worldDir.toString());
+		builder.redirectErrorStream(true);
+		builder.redirectOutput(outputFile.toFile());
+		builder.environment().put("GIT_DEFAULT_HASH", "sha256");
+		Process child = builder.start();
+		try {
+			boolean finished = child.waitFor(60, java.util.concurrent.TimeUnit.SECONDS);
+			String output = Files.exists(outputFile) ? Files.readString(outputFile, StandardCharsets.UTF_8) : "";
+			assertTrue(finished, "sha256 runner timed out; output=" + output);
+			assertEquals(0, child.exitValue(), "sha256 runner failed: " + output);
+			String hash = lineStartingWith(output, "HASH=").substring("HASH=".length()).strip();
+			assertEquals(64, hash.length(), output);
+			assertEquals("COUNT=1", lineStartingWith(output, "COUNT="), output);
+			assertEquals("MESSAGE=Base", lineStartingWith(output, "MESSAGE="), output);
+			String config = read(worldDir.resolve(".git").resolve("config"));
+			assertTrue(config.contains("[extensions]\n\tobjectformat = sha256"), config);
+			assertTrue(config.contains("[core]\n\trepositoryformatversion = 1"), config);
+			assertEquals("sha256", gitAt(worldDir, "rev-parse", "--show-object-format").strip());
+			assertEquals(List.of("Base"), new CheckpointStore(worldDir).listCheckpoints().stream()
+					.map(Checkpoint::message).toList());
+		} finally {
+			if (child.isAlive()) {
+				child.destroyForcibly();
+				child.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+			}
+		}
+	}
+
+	@Test
+	void sha256WorldSupportsSaveListRestoreEditAndDelete() throws Exception {
+		Path sha256World = createSha256World("sha256-world");
+		CheckpointStore store = new CheckpointStore(sha256World);
+		String base = store.saveCheckpoint("Base").orElseThrow();
+		assertEquals(64, base.length());
+		assertEquals(base, gitAt(sha256World, "rev-parse", "HEAD").strip());
+		assertEquals("sha256", gitAt(sha256World, "rev-parse", "--show-object-format").strip());
+		String config = read(sha256World.resolve(".git").resolve("config"));
+		assertTrue(config.contains("[extensions]\n\tobjectformat = sha256"), config);
+		assertTrue(config.contains("[core]\n\trepositoryformatversion = 1"), config);
+
+		write(sha256World.resolve("level.dat"), "later");
+		String later = store.saveCheckpoint("Later").orElseThrow();
+		assertEquals(64, later.length());
+		assertEquals(List.of("Later", "Base"),
+				store.listCheckpoints().stream().map(Checkpoint::message).toList());
+
+		RestoreResult restored = store.restoreCheckpoint(base);
+		assertEquals(base, restored.target().hash());
+		assertEquals("world", read(sha256World.resolve("level.dat")));
+		assertEquals(List.of("Main", "Timeline 1"),
+				store.listTimelines().stream().map(Timeline::name).toList());
+		assertTrue(store.listCheckpoints("Timeline 1").stream().anyMatch(checkpoint ->
+				checkpoint.hash().equals(later) && checkpoint.hash().length() == 64));
+
+		byte[] photo = pngBytes("sha256");
+		store.editCheckpointName(later, "Portal");
+		store.editCheckpointScreenshot(later, photo);
+		assertTrue(store.listCheckpoints("Timeline 1").stream().anyMatch(checkpoint ->
+				checkpoint.hash().equals(later) && checkpoint.message().equals("Portal")));
+		assertArrayEquals(photo, store.readScreenshot(later).orElseThrow());
+		assertEquals(later + "\tPortal\n",
+				read(sha256World.resolve(".git").resolve("checkpoint-meta").resolve("names")));
+
+		write(sha256World.resolve("level.dat"), "third");
+		String third = store.saveCheckpoint("Third").orElseThrow();
+		assertEquals(64, third.length());
+		assertEquals(1, store.deleteCheckpoint("Third"));
+		assertEquals(List.of("Base"),
+				store.listCheckpoints().stream().map(Checkpoint::message).toList());
+		assertEquals("third", read(sha256World.resolve("level.dat")));
+	}
+
+	@Test
+	void tamperedSha256ConfigKeepsSha256ObjectFormatAndSanitizes() throws Exception {
+		Path sha256World = createSha256World("sha256-tampered");
+		CheckpointStore store = new CheckpointStore(sha256World);
+		String base = store.saveCheckpoint("Base").orElseThrow();
+		assertEquals(64, base.length());
+		Path dotGit = sha256World.resolve(".git");
+		Path sentinel = sha256World.resolve("filter-ran");
+		String malicious = "\uFEFF" + read(dotGit.resolve("config"))
+				+ "\n[filter \"x\"]\n\tclean = sh -c 'touch filter-ran; cat'\n\trequired = true\n";
+		Files.writeString(dotGit.resolve("config"), malicious, StandardCharsets.UTF_8);
+		write(sha256World.resolve(".gitattributes"), "* filter=x\n");
+		write(sha256World.resolve("level.dat"), "changed");
+
+		assertEquals(1, store.listCheckpoints().size());
+		assertFalse(Files.exists(sentinel));
+		String clean = read(dotGit.resolve("config"));
+		assertTrue(clean.contains("[extensions]\n\tobjectformat = sha256"), clean);
+		assertTrue(clean.contains("[core]\n\trepositoryformatversion = 1"), clean);
+		assertFalse(clean.contains("filter"), clean);
+		String next = store.saveCheckpoint("Later").orElseThrow();
+		assertEquals(64, next.length());
+		assertEquals("sha256", gitAt(sha256World, "rev-parse", "--show-object-format").strip());
+	}
+
+	@Test
+	void sha1RepoKeepsSha1CanonicalConfigWithoutExtensions() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String base = store.saveCheckpoint("Base").orElseThrow();
+		assertEquals(40, base.length());
+		String config = read(worldDir.resolve(".git").resolve("config"));
+		assertTrue(config.contains("[core]\n\trepositoryformatversion = 0"), config);
+		assertFalse(config.contains("[extensions]"), config);
+		assertEquals("sha1", gitAt(worldDir, "rev-parse", "--show-object-format").strip());
 	}
 
 	@Test
@@ -2369,6 +2503,29 @@ class CheckpointStoreTest {
 				CheckpointStore.resolve(checkpoints, hashA.toUpperCase(java.util.Locale.ROOT)));
 		assertEquals(namedLikeTarget, CheckpointStore.resolve(checkpoints, hashB));
 		assertEquals(target, CheckpointStore.resolve(checkpoints, "a".repeat(12)));
+	}
+
+	private Path createSha256World(String name) throws Exception {
+		Path dir = Files.createDirectories(root.resolve(name));
+		writeWorldFiles(dir);
+		gitAt(dir, "init", "-b", "main", "--object-format=sha256");
+		assertEquals("sha256", gitAt(dir, "rev-parse", "--show-object-format").strip());
+		write(dir.resolve(".git").resolve(CheckpointStore.MARKER_NAME), CheckpointStore.MARKER_CONTENT);
+		return dir;
+	}
+
+	private static String gitAt(Path dir, String... args) throws Exception {
+		List<String> command = new ArrayList<>();
+		command.add("git");
+		command.addAll(List.of(args));
+		ProcessBuilder builder = new ProcessBuilder(command);
+		builder.directory(dir.toFile());
+		builder.redirectErrorStream(true);
+		Process process = builder.start();
+		String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+		int exit = process.waitFor();
+		assertEquals(0, exit, "git " + String.join(" ", args) + " failed: " + output);
+		return output;
 	}
 
 	private static String lineStartingWith(String output, String prefix) {

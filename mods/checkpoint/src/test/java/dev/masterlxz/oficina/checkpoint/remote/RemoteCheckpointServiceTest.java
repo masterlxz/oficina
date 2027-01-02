@@ -240,6 +240,37 @@ class RemoteCheckpointServiceTest {
 	}
 
 	@Test
+	void opGoBackSchedulesAndAppliesPendingRestoreInSha256World() throws Exception {
+		Path sha256World = createSha256World();
+		CheckpointStore store = new CheckpointStore(sha256World);
+		String baseHash = store.saveCheckpoint("Base").orElseThrow();
+		assertEquals(64, baseHash.length());
+		write(sha256World.resolve("level.dat"), "later");
+		String laterHash = store.saveCheckpoint("Later").orElseThrow();
+		assertEquals(64, laterHash.length());
+		write(sha256World.resolve("level.dat"), "unsaved");
+
+		RemoteProtocol.Response response = RemoteProtocol.decodeResponse(RemoteCheckpointService.handleRequest(
+				RemoteProtocol.encodeRequest(RemoteProtocol.Kind.GO_BACK, baseHash),
+				true, true, sha256World, pendingFile, () -> {}));
+
+		assertTrue(response.ok());
+		assertNull(response.error());
+		assertEquals(RemoteProtocol.Kind.GO_BACK, response.kind());
+		assertEquals(Optional.of(PendingRestore.restore(baseHash)), PendingRestore.read(pendingFile));
+		assertEquals("unsaved", read(sha256World.resolve("level.dat")));
+
+		Optional<PendingRestoreApplier.Applied> applied = PendingRestoreApplier.apply(sha256World, pendingFile);
+		assertTrue(applied.isPresent());
+		assertEquals(PendingRestore.Action.RESTORE, applied.get().pending().action());
+		assertEquals("Base", applied.get().result().target().message());
+		assertEquals("base", read(sha256World.resolve("level.dat")));
+		assertFalse(Files.exists(pendingFile));
+		assertEquals(List.of("Base"), new CheckpointStore(sha256World).listCheckpoints().stream()
+				.map(Checkpoint::message).toList());
+	}
+
+	@Test
 	void opGoBackRejectsInvalidOrNonMainHashesWithoutWritingPending() throws Exception {
 		CheckpointStore store = new CheckpointStore(worldDir);
 		String baseHash = store.saveCheckpoint("Base").orElseThrow();
@@ -1277,6 +1308,17 @@ class RemoteCheckpointServiceTest {
 				true, true, worldDir, pendingFile, saveWorld);
 		assertNotNull(response);
 		return RemoteProtocol.decodeResponse(response);
+	}
+
+	private Path createSha256World() throws Exception {
+		Path dir = Files.createDirectories(root.resolve("sha256-world"));
+		write(dir.resolve("level.dat"), "base");
+		git(dir, "init", "-b", "main", "--object-format=sha256");
+		assertEquals("sha256", git(dir, "rev-parse", "--show-object-format").strip());
+		// Marcador do mod (CheckpointStore.MARKER_NAME/MARKER_CONTENT, package-private).
+		Files.writeString(dir.resolve(".git").resolve("checkpoint-oficina"), "oficina-checkpoint\n",
+				StandardCharsets.UTF_8);
+		return dir;
 	}
 
 	private static void createSideTimeline(Path worldDir) {
