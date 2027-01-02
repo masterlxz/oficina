@@ -77,6 +77,9 @@ class CheckpointStoreTest {
 			"The checkpoint screenshots folder is not a normal directory; the checkpoint mod does not touch it.";
 	private static final String NAMES_NOT_NORMAL_MESSAGE =
 			"The checkpoint name metadata folder is not a normal directory; the checkpoint mod does not touch it.";
+	private static final String HOOKS_NOT_EMPTY_MESSAGE =
+			"The world's .git/checkpoint-hooks is not an empty directory of the checkpoint mod;"
+					+ " the checkpoint mod does not touch it.";
 
 	@TempDir
 	Path root;
@@ -375,6 +378,74 @@ class CheckpointStoreTest {
 		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
 				() -> store.saveCheckpoint("Attempt"));
 		assertTrue(error.getMessage().contains("checkpoint-hooks"));
+	}
+
+	@Test
+	void saveCheckpointReusesConcurrentlyCreatedHooksDirectory() throws Exception {
+		writeWorldFiles();
+		Path hooks = worldDir.resolve(".git").resolve(CheckpointStore.HOOKS_DIR_NAME);
+		Path meta = worldDir.resolve(".git").resolve("checkpoint-meta");
+		List<Path> attempts = new ArrayList<>();
+		CheckpointStore.DirectoryCreator original = CheckpointStore.createDirectory;
+		CheckpointStore.createDirectory = dir -> {
+			attempts.add(dir);
+			Files.createDirectory(dir);
+			throw new FileAlreadyExistsException(dir.toString());
+		};
+		String hash;
+		try {
+			hash = new CheckpointStore(worldDir).saveCheckpoint("Base").orElseThrow();
+		} finally {
+			CheckpointStore.createDirectory = original;
+		}
+
+		assertEquals(40, hash.length());
+		assertEquals(List.of(hooks, meta), attempts);
+		assertTrue(Files.isDirectory(hooks));
+		try (var entries = Files.list(hooks)) {
+			assertFalse(entries.findAny().isPresent());
+		}
+	}
+
+	@Test
+	void concurrentSymlinkHooksDirectoryIsRejected() throws Exception {
+		writeWorldFiles();
+		Path outside = Files.createDirectories(root.resolve("outside-hooks"));
+		CheckpointStore.DirectoryCreator original = CheckpointStore.createDirectory;
+		CheckpointStore.createDirectory = dir -> {
+			Files.createSymbolicLink(dir, outside);
+			throw new FileAlreadyExistsException(dir.toString());
+		};
+		try {
+			IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+					() -> new CheckpointStore(worldDir).saveCheckpoint("Base"));
+			assertEquals(HOOKS_NOT_EMPTY_MESSAGE, error.getMessage());
+		} finally {
+			CheckpointStore.createDirectory = original;
+		}
+		try (var entries = Files.list(outside)) {
+			assertFalse(entries.findAny().isPresent());
+		}
+	}
+
+	@Test
+	void concurrentNonEmptyHooksDirectoryIsRejected() throws Exception {
+		writeWorldFiles();
+		Path hooks = worldDir.resolve(".git").resolve(CheckpointStore.HOOKS_DIR_NAME);
+		CheckpointStore.DirectoryCreator original = CheckpointStore.createDirectory;
+		CheckpointStore.createDirectory = dir -> {
+			Files.createDirectory(dir);
+			Files.writeString(dir.resolve("pre-commit"), "#!/bin/sh\nexit 1\n", StandardCharsets.UTF_8);
+			throw new FileAlreadyExistsException(dir.toString());
+		};
+		try {
+			IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+					() -> new CheckpointStore(worldDir).saveCheckpoint("Base"));
+			assertEquals(HOOKS_NOT_EMPTY_MESSAGE, error.getMessage());
+		} finally {
+			CheckpointStore.createDirectory = original;
+		}
+		assertTrue(Files.isRegularFile(hooks.resolve("pre-commit")));
 	}
 
 	@Test
