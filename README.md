@@ -251,10 +251,14 @@ dedicado/instalação manual. Requer `git` instalado no `PATH` do Minecraft.
   em nenhuma timeline e os temporários `.png.tmp` deixados por crash, mesmo de checkpoint vivo
   (o tamanho/medição do `.git` segue em P-07; o mod roda `git gc --auto` após Save/Delete, com os
   limiares padrão do git). O primeiro salvamento cria o
-  repositório; os seguintes são incrementais. O mod só usa um `.git` criado por ele (se a pasta
-  já tiver um `.git` de outra ferramenta ou for symlink, ele recusa e explica na tela); mundos
-  em pasta symlink também não aparecem na lista. Mundos já versionados pela versão anterior
-  (`versoes`) continuam abrindo: o marcador e a pasta de hooks antigos são aceitos.
+  repositório; os seguintes são incrementais. O mod usa um índice Git próprio em
+  `.git/checkpoint-meta/index` (`GIT_INDEX_FILE`), separado do `.git/index` legado (que fica
+  intocado); para inspecionar o mundo com `git` externo, use
+  `GIT_INDEX_FILE=.git/checkpoint-meta/index` ou o índice antigo estará defasado. O mod só usa um
+  `.git` criado por ele (se a pasta já tiver um `.git` de outra ferramenta ou for symlink, ele
+  recusa e explica na tela); mundos em pasta symlink também não aparecem na lista. Mundos já
+  versionados pela versão anterior (`versoes`) continuam abrindo: o marcador e a pasta de hooks
+  antigos são aceitos.
 
 Para gerar o jar localmente (precisa de Java 25 e Gradle 9.9, ou use o CI):
 `cd mods/checkpoint && gradle build` (o workflow `Pack` roda os testes com `gradle build`,

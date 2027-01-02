@@ -68,8 +68,8 @@ cada abertura; pedidos de mudança são feitos pelo chat e viram edições no re
 - Publicar recursos de terceiros no Modrinth (o `.mrpack` e os mods próprios são publicados via
   job `publish` do `Pack`; ver ADR 0010 e README).
 - Auto-restart do servidor e restore/troca ao vivo sem restart (Etapa 2; ADR 0004).
-- Pausa de saves automáticos via mixin, compactação/`git gc` e recuperação automática de
-  `.git/index.lock` antigo (decisões em P-07).
+- Pausa de saves automáticos via mixin, compactação/`git gc` e recuperação automática de lock
+  antigo de crash (o índice do mod é `.git/checkpoint-meta/index`, com lock próprio; decisões em P-07).
 - Verificação em CI de que o Minecraft inicia ou de que os mods não conflitam (depende de
   jogar no Prism; registrado como não verificado).
 
