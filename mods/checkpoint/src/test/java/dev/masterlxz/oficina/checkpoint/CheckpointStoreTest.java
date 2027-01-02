@@ -26,6 +26,7 @@ import java.util.zip.CRC32;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
@@ -1461,9 +1462,8 @@ class CheckpointStoreTest {
 			assertEquals(64, hash.length(), output);
 			assertEquals("COUNT=1", lineStartingWith(output, "COUNT="), output);
 			assertEquals("MESSAGE=Base", lineStartingWith(output, "MESSAGE="), output);
-			String config = read(worldDir.resolve(".git").resolve("config"));
-			assertTrue(config.contains("[extensions]\n\tobjectformat = sha256"), config);
-			assertTrue(config.contains("[core]\n\trepositoryformatversion = 1"), config);
+			assertEquals(CheckpointStore.canonicalConfig(true),
+					read(worldDir.resolve(".git").resolve("config")));
 			assertEquals("sha256", gitAt(worldDir, "rev-parse", "--show-object-format").strip());
 			assertEquals(List.of("Base"), new CheckpointStore(worldDir).listCheckpoints().stream()
 					.map(Checkpoint::message).toList());
@@ -1483,9 +1483,8 @@ class CheckpointStoreTest {
 		assertEquals(64, base.length());
 		assertEquals(base, gitAt(sha256World, "rev-parse", "HEAD").strip());
 		assertEquals("sha256", gitAt(sha256World, "rev-parse", "--show-object-format").strip());
-		String config = read(sha256World.resolve(".git").resolve("config"));
-		assertTrue(config.contains("[extensions]\n\tobjectformat = sha256"), config);
-		assertTrue(config.contains("[core]\n\trepositoryformatversion = 1"), config);
+		assertEquals(CheckpointStore.canonicalConfig(true),
+				read(sha256World.resolve(".git").resolve("config")));
 
 		write(sha256World.resolve("level.dat"), "later");
 		String later = store.saveCheckpoint("Later").orElseThrow();
@@ -1536,8 +1535,7 @@ class CheckpointStoreTest {
 		assertEquals(1, store.listCheckpoints().size());
 		assertFalse(Files.exists(sentinel));
 		String clean = read(dotGit.resolve("config"));
-		assertTrue(clean.contains("[extensions]\n\tobjectformat = sha256"), clean);
-		assertTrue(clean.contains("[core]\n\trepositoryformatversion = 1"), clean);
+		assertEquals(CheckpointStore.canonicalConfig(true), clean);
 		assertFalse(clean.contains("filter"), clean);
 		String next = store.saveCheckpoint("Later").orElseThrow();
 		assertEquals(64, next.length());
@@ -1554,9 +1552,7 @@ class CheckpointStoreTest {
 		Files.writeString(config, "[core]\n\trepositoryformatversion = 1\n", StandardCharsets.UTF_8);
 
 		assertEquals(List.of("Base"), store.listCheckpoints().stream().map(Checkpoint::message).toList());
-		String repaired = read(config);
-		assertTrue(repaired.contains("[extensions]\n\tobjectformat = sha256"), repaired);
-		assertTrue(repaired.contains("[core]\n\trepositoryformatversion = 1"), repaired);
+		assertEquals(CheckpointStore.canonicalConfig(true), read(config));
 		write(sha256World.resolve("level.dat"), "second");
 		String later = store.saveCheckpoint("Later").orElseThrow();
 		assertEquals(64, later.length());
@@ -1574,9 +1570,7 @@ class CheckpointStoreTest {
 				StandardCharsets.UTF_8);
 
 		assertEquals(List.of("Base"), store.listCheckpoints().stream().map(Checkpoint::message).toList());
-		String repaired = read(config);
-		assertFalse(repaired.contains("[extensions]"), repaired);
-		assertTrue(repaired.contains("[core]\n\trepositoryformatversion = 0"), repaired);
+		assertEquals(CheckpointStore.canonicalConfig(false), read(config));
 		write(worldDir.resolve("level.dat"), "second");
 		String later = store.saveCheckpoint("Later").orElseThrow();
 		assertEquals(40, later.length());
@@ -1589,13 +1583,19 @@ class CheckpointStoreTest {
 				{"canonical", "[extensions]\n\tobjectformat = sha256\n[core]\n\trepositoryformatversion = 1",
 						"sha256"},
 				{"bom", "\uFEFF[extensions]\n\tobjectformat = sha256\n[core]\n\trepositoryformatversion = 1",
-						"sha256"},
-				{"double-bom", "\uFEFF\uFEFF[extensions]\n\tobjectformat = sha256", "sha256"},
+						null},
+				{"double-bom", "\uFEFF\uFEFF[extensions]\n\tobjectformat = sha256", null},
 				{"quoted", "[extensions]\n\tobjectformat = \"sha256\"", "sha256"},
 				{"hash-comment", "[extensions]\n\tobjectformat = sha256 # comentario", "sha256"},
 				{"semicolon-comment", "[extensions]\n\tobjectformat = sha256 ; comentario", "sha256"},
 				{"section-comment", "[extensions] # comentario\n\tobjectformat = sha256", "sha256"},
+				{"section-key-same-line", "[extensions] objectformat = sha256", "sha256"},
+				{"section-key-no-space", "[extensions]objectformat = sha256", "sha256"},
 				{"continuation", "[extensions]\n\tobjectformat = sha\\\n256", "sha256"},
+				{"trailing-continuation-eof", "[extensions]\n\tobjectformat = sha256\\", "sha256"},
+				{"cr-only-lines", "[extensions]\robjectformat = sha256\r", "sha256"},
+				{"escaped-quote-in-previous-subsection",
+						"[user \"a\\\"b\"]\n[extensions]\n\tobjectformat = sha256", "sha256"},
 				{"duplicate-last-sha256",
 						"[extensions]\n\tobjectformat = sha1\n[extensions]\n\tobjectformat = sha256",
 						"sha256"},
@@ -1609,6 +1609,11 @@ class CheckpointStoreTest {
 				{"multiline-quoted-value",
 						"[user]\n\tname = \"x\n[extensions]\nobjectformat = sha256\n\"", null},
 				{"uppercase-value", "[extensions]\n\tobjectformat = SHA256", "SHA256"},
+				{"escaped-backslash-in-value", "[extensions]\n\tobjectformat = sha\\256", null},
+				{"escaped-backslash-in-quoted-value", "[extensions]\n\tobjectformat = \"sha\\256\"", null},
+				{"trailing-space-header", "[extensions ]\n\tobjectformat = sha256", null},
+				{"tab-header", "[extensions\t]\n\tobjectformat = sha256", null},
+				{"newline-header", "[extensions\n]\n\tobjectformat = sha256", null},
 				{"crlf", "[extensions]\r\n\tobjectformat = sha256\r\n", "sha256"},
 				{"case-insensitive-name", "[Extensions]\n\tObjectFormat = sha256", "sha256"},
 				{"spaces-around-equals", "[extensions]\n\tobjectformat   =   sha256   ", "sha256"},
@@ -1624,14 +1629,105 @@ class CheckpointStoreTest {
 	}
 
 	@Test
+	void repositoryObjectFormatEvidenceUsesEachSourceDeterministically() throws Exception {
+		Path dotGit = evidenceSkeleton("evidence-main-sha1");
+		write(dotGit.resolve("refs").resolve("heads").resolve("main"), "a".repeat(40) + "\n");
+		assertEquals(Boolean.FALSE, CheckpointStore.objectFormatFromRepository(dotGit));
+		write(dotGit.resolve("refs").resolve("heads").resolve("main"), "a".repeat(64) + "\n");
+		assertEquals(Boolean.TRUE, CheckpointStore.objectFormatFromRepository(dotGit));
+
+		dotGit = evidenceSkeleton("evidence-packed");
+		write(dotGit.resolve("packed-refs"),
+				"# pack-refs with: peeled fully-peeled sorted\n" + "b".repeat(64) + " refs/heads/main\n");
+		assertEquals(Boolean.TRUE, CheckpointStore.objectFormatFromRepository(dotGit));
+
+		dotGit = evidenceSkeleton("evidence-timeline");
+		Path timelines = dotGit.resolve("refs").resolve("checkpoint").resolve("timelines");
+		write(timelines.resolve("not-a-timeline"), "c".repeat(40) + "\n");
+		assertNull(CheckpointStore.objectFormatFromRepository(dotGit));
+		write(timelines.resolve("t1"), "c".repeat(64) + "\n");
+		assertEquals(Boolean.TRUE, CheckpointStore.objectFormatFromRepository(dotGit));
+		write(timelines.resolve("not-a-timeline"), "c".repeat(40) + "\n");
+		assertEquals(Boolean.TRUE, CheckpointStore.objectFormatFromRepository(dotGit));
+
+		dotGit = evidenceSkeleton("evidence-loose-object");
+		write(dotGit.resolve("objects").resolve("ab").resolve("c".repeat(62)), "");
+		assertEquals(Boolean.TRUE, CheckpointStore.objectFormatFromRepository(dotGit));
+
+		dotGit = evidenceSkeleton("evidence-pack");
+		write(dotGit.resolve("objects").resolve("pack").resolve("pack-" + "d".repeat(64) + ".pack"), "");
+		assertEquals(Boolean.TRUE, CheckpointStore.objectFormatFromRepository(dotGit));
+		dotGit = evidenceSkeleton("evidence-pack-temp");
+		write(dotGit.resolve("objects").resolve("pack").resolve("pack-" + "d".repeat(40) + ".tmp"), "");
+		assertNull(CheckpointStore.objectFormatFromRepository(dotGit));
+
+		dotGit = evidenceSkeleton("evidence-bounds");
+		write(dotGit.resolve("refs").resolve("heads").resolve("main"), "0".repeat(300));
+		write(dotGit.resolve("packed-refs"), "0".repeat(70_000));
+		assertNull(CheckpointStore.objectFormatFromRepository(dotGit));
+		write(dotGit.resolve("refs").resolve("heads").resolve("main"), "e".repeat(40) + "\n");
+		assertEquals(Boolean.FALSE, CheckpointStore.objectFormatFromRepository(dotGit));
+	}
+
+	@Test
+	void sha256WorldWithPackedRefsKeepsFormatWhenConfigMissingExtensions() throws Exception {
+		Path sha256World = createSha256World("sha256-packed-refs");
+		CheckpointStore store = new CheckpointStore(sha256World);
+		String base = store.saveCheckpoint("Base").orElseThrow();
+		assertEquals(64, base.length());
+		gitAt(sha256World, "pack-refs", "--all");
+		assertFalse(Files.exists(sha256World.resolve(".git").resolve("refs").resolve("heads").resolve("main")));
+		Path config = sha256World.resolve(".git").resolve("config");
+		Files.writeString(config, "[core]\n\trepositoryformatversion = 1\n", StandardCharsets.UTF_8);
+
+		assertEquals(List.of("Base"), store.listCheckpoints().stream().map(Checkpoint::message).toList());
+		assertEquals(CheckpointStore.canonicalConfig(true), read(config));
+		write(sha256World.resolve("level.dat"), "second");
+		assertEquals(64, store.saveCheckpoint("Later").orElseThrow().length());
+	}
+
+	@Test
+	void sha256WorldWithMainRefRemovedKeepsFormatFromObjects() throws Exception {
+		Path sha256World = createSha256World("sha256-no-main");
+		CheckpointStore store = new CheckpointStore(sha256World);
+		assertEquals(64, store.saveCheckpoint("Base").orElseThrow().length());
+		Files.delete(sha256World.resolve(".git").resolve("refs").resolve("heads").resolve("main"));
+		Path config = sha256World.resolve(".git").resolve("config");
+		Files.writeString(config, "[core]\n\trepositoryformatversion = 1\n", StandardCharsets.UTF_8);
+
+		assertTrue(store.listCheckpoints().isEmpty());
+		assertEquals(CheckpointStore.canonicalConfig(true), read(config));
+	}
+
+	@Test
+	void oversizedConfigIsRewrittenCanonical() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		assertTrue(store.saveCheckpoint("Base").isPresent());
+		Path config = worldDir.resolve(".git").resolve("config");
+		Files.writeString(config, "x".repeat(70_000), StandardCharsets.UTF_8);
+
+		assertEquals(List.of("Base"), store.listCheckpoints().stream().map(Checkpoint::message).toList());
+		assertEquals(CheckpointStore.canonicalConfig(false), read(config));
+	}
+
+	private Path evidenceSkeleton(String name) throws IOException {
+		Path dotGit = Files.createDirectories(root.resolve(name).resolve(".git"));
+		Files.createDirectories(dotGit.resolve("objects").resolve("info"));
+		Files.createDirectories(dotGit.resolve("objects").resolve("pack"));
+		Files.createDirectories(dotGit.resolve("refs").resolve("heads"));
+		Files.createDirectories(dotGit.resolve("refs").resolve("checkpoint").resolve("timelines"));
+		return dotGit;
+	}
+
+	@Test
 	void sha1RepoKeepsSha1CanonicalConfigWithoutExtensions() throws Exception {
 		writeWorldFiles();
 		CheckpointStore store = new CheckpointStore(worldDir);
 		String base = store.saveCheckpoint("Base").orElseThrow();
 		assertEquals(40, base.length());
 		String config = read(worldDir.resolve(".git").resolve("config"));
-		assertTrue(config.contains("[core]\n\trepositoryformatversion = 0"), config);
-		assertFalse(config.contains("[extensions]"), config);
+		assertEquals(CheckpointStore.canonicalConfig(false), config);
 		assertEquals("sha1", gitAt(worldDir, "rev-parse", "--show-object-format").strip());
 	}
 

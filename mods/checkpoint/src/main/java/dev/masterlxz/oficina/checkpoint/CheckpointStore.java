@@ -83,8 +83,12 @@ public final class CheckpointStore {
 	// that option only exists since 2.47).
 	private static final String CANONICAL_CONFIG = canonicalConfig(false);
 	private static final String CANONICAL_CONFIG_SHA256 = canonicalConfig(true);
+	private static final int MAX_CONFIG_BYTES = 65_536;
+	private static final int MAX_REF_BYTES = 256;
+	private static final int MAX_PACKED_REFS_BYTES = 65_536;
+	private static final int MAX_DIRECTORY_ENTRIES = 4096;
 
-	private static String canonicalConfig(boolean sha256) {
+	static String canonicalConfig(boolean sha256) {
 		List<String> lines = new ArrayList<>();
 		if (sha256) {
 			lines.add("[extensions]");
@@ -1470,11 +1474,11 @@ public final class CheckpointStore {
 			validateEmptyOptionalDir(dotGit, HOOKS_DIR_NAME);
 			validateEmptyOptionalDir(dotGit, LEGACY_HOOKS_DIR_NAME);
 			Path config = dotGit.resolve("config");
-			String currentConfig = Files.readString(config, StandardCharsets.UTF_8);
+			String currentConfig = readBoundedString(config, MAX_CONFIG_BYTES);
 			Boolean repositoryFormat = objectFormatFromRepository(dotGit);
 			boolean sha256 = repositoryFormat != null
 					? repositoryFormat
-					: "sha256".equals(declaredObjectFormat(currentConfig));
+					: (currentConfig != null && "sha256".equals(declaredObjectFormat(currentConfig)));
 			String canonicalConfig = sha256 ? CANONICAL_CONFIG_SHA256 : CANONICAL_CONFIG;
 			if (!canonicalConfig.equals(currentConfig)) {
 				Files.writeString(config, canonicalConfig, StandardCharsets.UTF_8,
@@ -1487,80 +1491,117 @@ public final class CheckpointStore {
 		}
 	}
 
-	private static Boolean objectFormatFromRepository(Path dotGit) throws IOException {
+	static Boolean objectFormatFromRepository(Path dotGit) throws IOException {
 		Path mainRef = dotGit.resolve("refs").resolve("heads").resolve("main");
 		if (Files.isRegularFile(mainRef, LinkOption.NOFOLLOW_LINKS)) {
-			Boolean format = hashFormatFromRef(Files.readString(mainRef, StandardCharsets.UTF_8));
+			String ref = readBoundedString(mainRef, MAX_REF_BYTES);
+			Boolean format = ref == null ? null : hashFormatFromRef(ref);
 			if (format != null) {
 				return format;
 			}
 		}
 		Path packedRefs = dotGit.resolve("packed-refs");
 		if (Files.isRegularFile(packedRefs, LinkOption.NOFOLLOW_LINKS)) {
-			for (String line : Files.readAllLines(packedRefs, StandardCharsets.UTF_8)) {
-				String trimmed = line.strip();
-				if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith("^")) {
-					continue;
-				}
-				int space = indexOfConfigWhitespace(trimmed);
-				Boolean format = hashFormatFromRef(space < 0 ? trimmed : trimmed.substring(0, space));
-				if (format != null) {
-					return format;
-				}
-			}
-		}
-		Path timelines = dotGit.resolve("refs").resolve("checkpoint").resolve("timelines");
-		if (Files.isDirectory(timelines, LinkOption.NOFOLLOW_LINKS)) {
-			try (DirectoryStream<Path> refs = Files.newDirectoryStream(timelines)) {
-				for (Path ref : refs) {
-					if (!Files.isRegularFile(ref, LinkOption.NOFOLLOW_LINKS)) {
+			String packed = readBoundedString(packedRefs, MAX_PACKED_REFS_BYTES);
+			if (packed != null) {
+				for (String line : packed.split("\n", -1)) {
+					String trimmed = line.strip();
+					if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith("^")) {
 						continue;
 					}
-					Boolean format = hashFormatFromRef(Files.readString(ref, StandardCharsets.UTF_8));
+					int space = indexOfConfigWhitespace(trimmed);
+					Boolean format = hashFormatFromRef(space < 0 ? trimmed : trimmed.substring(0, space));
 					if (format != null) {
 						return format;
 					}
 				}
 			}
 		}
+		Path timelines = dotGit.resolve("refs").resolve("checkpoint").resolve("timelines");
+		if (Files.isDirectory(timelines, LinkOption.NOFOLLOW_LINKS)) {
+			for (String name : sortedDirectoryNames(timelines)) {
+				if (!TIMELINE_ID_PATTERN.matcher(name).matches()) {
+					continue;
+				}
+				Path ref = timelines.resolve(name);
+				if (!Files.isRegularFile(ref, LinkOption.NOFOLLOW_LINKS)) {
+					continue;
+				}
+				String value = readBoundedString(ref, MAX_REF_BYTES);
+				Boolean format = value == null ? null : hashFormatFromRef(value);
+				if (format != null) {
+					return format;
+				}
+			}
+		}
 		Path objects = dotGit.resolve("objects");
-		try (DirectoryStream<Path> entries = Files.newDirectoryStream(objects)) {
-			for (Path entry : entries) {
-				String name = entry.getFileName().toString();
-				if (name.equals("pack") && Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
-					try (DirectoryStream<Path> files = Files.newDirectoryStream(entry)) {
-						for (Path file : files) {
-							String fileName = file.getFileName().toString();
-							if (!fileName.startsWith("pack-")) {
-								continue;
-							}
-							int dot = fileName.indexOf('.');
-							if (dot > "pack-".length()) {
-								Boolean format = hashFormatFromRef(
-										fileName.substring("pack-".length(), dot));
-								if (format != null) {
-									return format;
-								}
-							}
-						}
+		for (String name : sortedDirectoryNames(objects)) {
+			Path entry = objects.resolve(name);
+			if (name.equals("pack") && Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
+				for (String fileName : sortedDirectoryNames(entry)) {
+					Path file = entry.resolve(fileName);
+					if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+						continue;
 					}
-				} else if (name.length() == 2 && isLowerHex(name)
-						&& Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
-					try (DirectoryStream<Path> files = Files.newDirectoryStream(entry)) {
-						for (Path file : files) {
-							if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-								continue;
-							}
-							Boolean format = hashFormatFromRef(name + file.getFileName().toString());
-							if (format != null) {
-								return format;
-							}
-						}
+					Boolean format = hashFormatFromPackName(fileName);
+					if (format != null) {
+						return format;
+					}
+				}
+			} else if (name.length() == 2 && isLowerHex(name)
+					&& Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
+				for (String fileName : sortedDirectoryNames(entry)) {
+					Path file = entry.resolve(fileName);
+					if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+						continue;
+					}
+					Boolean format = hashFormatFromRef(name + fileName);
+					if (format != null) {
+						return format;
 					}
 				}
 			}
 		}
 		return null;
+	}
+
+	private static List<String> sortedDirectoryNames(Path directory) throws IOException {
+		List<String> names = new ArrayList<>();
+		try (DirectoryStream<Path> entries = Files.newDirectoryStream(directory)) {
+			for (Path entry : entries) {
+				names.add(entry.getFileName().toString());
+				if (names.size() >= MAX_DIRECTORY_ENTRIES) {
+					break;
+				}
+			}
+		}
+		names.sort(String::compareTo);
+		return names;
+	}
+
+	private static Boolean hashFormatFromPackName(String fileName) {
+		if (!fileName.startsWith("pack-")) {
+			return null;
+		}
+		int dot = fileName.indexOf('.');
+		if (dot <= "pack-".length()) {
+			return null;
+		}
+		String suffix = fileName.substring(dot);
+		if (!suffix.equals(".pack") && !suffix.equals(".idx") && !suffix.equals(".rev")) {
+			return null;
+		}
+		return hashFormatFromRef(fileName.substring("pack-".length(), dot));
+	}
+
+	private static String readBoundedString(Path file, int maxBytes) throws IOException {
+		try (InputStream in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+			byte[] bytes = in.readNBytes(maxBytes + 1);
+			if (bytes.length > maxBytes || in.read() != -1) {
+				return null;
+			}
+			return new String(bytes, StandardCharsets.UTF_8);
+		}
 	}
 
 	private static Boolean hashFormatFromRef(String value) {
@@ -1586,9 +1627,6 @@ public final class CheckpointStore {
 	static String declaredObjectFormat(String config) {
 		int length = config.length();
 		int i = 0;
-		while (i < length && config.charAt(i) == '\uFEFF') {
-			i++;
-		}
 		String section = null;
 		String objectFormat = null;
 		while (i < length) {
@@ -1606,6 +1644,10 @@ public final class CheckpointStore {
 				boolean quoted = false;
 				while (end < length) {
 					char h = config.charAt(end);
+					if (h == '\\' && end + 1 < length) {
+						end += 2;
+						continue;
+					}
 					if (h == '"') {
 						quoted = !quoted;
 					} else if (h == ']' && !quoted) {
@@ -1616,9 +1658,14 @@ public final class CheckpointStore {
 				if (end >= length) {
 					return objectFormat;
 				}
-				String header = config.substring(i + 1, end).strip();
-				section = indexOfConfigWhitespace(header) < 0 ? header : null;
-				i = skipConfigLine(config, end + 1);
+				String header = config.substring(i + 1, end);
+				if (header.isBlank() || !header.equals(header.strip())
+						|| header.indexOf('\n') >= 0 || header.indexOf('\r') >= 0) {
+					section = null;
+				} else {
+					section = indexOfConfigWhitespace(header) < 0 ? header : null;
+				}
+				i = end + 1;
 				continue;
 			}
 			int keyStart = i;
@@ -1634,8 +1681,7 @@ public final class CheckpointStore {
 						&& key.equalsIgnoreCase("objectformat")) {
 					objectFormat = "";
 				}
-				int nextLine = config.indexOf('\n', i);
-				i = nextLine < 0 ? length : nextLine + 1;
+				i = skipConfigLine(config, i);
 				continue;
 			}
 			i++;
@@ -1645,25 +1691,33 @@ public final class CheckpointStore {
 			StringBuilder value = new StringBuilder();
 			int significant = 0;
 			boolean inQuote = false;
+			boolean valid = true;
 			while (i < length) {
 				char v = config.charAt(i);
 				if (inQuote) {
-					if (v == '\\' && i + 1 < length) {
+					if (v == '\\') {
+						if (i + 1 >= length) {
+							valid = false;
+							i++;
+							break;
+						}
 						char escaped = config.charAt(i + 1);
 						if (escaped == '\n') {
 							i += 2;
 							continue;
 						}
-						if (escaped == '\r' && i + 2 < length && config.charAt(i + 2) == '\n') {
-							i += 3;
+						if (escaped == '\r') {
+							i += i + 2 < length && config.charAt(i + 2) == '\n' ? 3 : 2;
 							continue;
 						}
-						value.append(switch (escaped) {
-							case 'n' -> '\n';
-							case 't' -> '\t';
-							case 'b' -> '\b';
-							default -> escaped;
-						});
+						switch (escaped) {
+							case 'n' -> value.append('\n');
+							case 't' -> value.append('\t');
+							case 'b' -> value.append('\b');
+							case '"' -> value.append('"');
+							case '\\' -> value.append('\\');
+							default -> valid = false;
+						}
 						significant = value.length();
 						i += 2;
 						continue;
@@ -1683,18 +1737,21 @@ public final class CheckpointStore {
 					i++;
 					continue;
 				}
-				if (v == '\\' && i + 1 < length) {
+				if (v == '\\') {
+					if (i + 1 >= length) {
+						i++;
+						break;
+					}
 					char escaped = config.charAt(i + 1);
 					if (escaped == '\n') {
 						i += 2;
 						continue;
 					}
-					if (escaped == '\r' && i + 2 < length && config.charAt(i + 2) == '\n') {
-						i += 3;
+					if (escaped == '\r') {
+						i += i + 2 < length && config.charAt(i + 2) == '\n' ? 3 : 2;
 						continue;
 					}
-					value.append(escaped);
-					significant = value.length();
+					valid = false;
 					i += 2;
 					continue;
 				}
@@ -1715,7 +1772,7 @@ public final class CheckpointStore {
 			String parsed = value.substring(0, significant);
 			if (section != null && section.equalsIgnoreCase("extensions")
 					&& key.equalsIgnoreCase("objectformat")) {
-				objectFormat = inQuote ? null : parsed;
+				objectFormat = inQuote || !valid ? null : parsed;
 			}
 		}
 		return objectFormat;
@@ -1723,7 +1780,7 @@ public final class CheckpointStore {
 
 	private static int skipConfigComment(String config, int from) {
 		int i = from;
-		while (i < config.length() && config.charAt(i) != '\n') {
+		while (i < config.length() && config.charAt(i) != '\n' && config.charAt(i) != '\r') {
 			i++;
 		}
 		return i;
@@ -1731,10 +1788,10 @@ public final class CheckpointStore {
 
 	private static int skipConfigLine(String config, int from) {
 		int i = from;
-		while (i < config.length() && config.charAt(i) != '\n') {
+		while (i < config.length() && config.charAt(i) != '\n' && config.charAt(i) != '\r') {
 			i++;
 		}
-		return i < config.length() ? i + 1 : i;
+		return i;
 	}
 
 	private static int indexOfConfigWhitespace(String text) {
