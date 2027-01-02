@@ -1674,6 +1674,7 @@ public final class CheckpointStore {
 			builder.environment().put("GIT_TERMINAL_PROMPT", "0");
 			builder.environment().put("GIT_ATTR_NOSYSTEM", "1");
 			builder.environment().put("GIT_CONFIG_NOSYSTEM", "1");
+			// Keep read-only git commands from taking optional index locks.
 			builder.environment().put("GIT_OPTIONAL_LOCKS", "0");
 			builder.environment().put("GIT_CONFIG_GLOBAL", EMPTY_CONFIG_FILE.toString());
 			Process process = builder.start();
@@ -1716,6 +1717,12 @@ public final class CheckpointStore {
 		};
 	}
 
+	/**
+	 * Kills the git process and its known descendants, best effort. The kill loop has its own
+	 * 5 s cap for re-enumerating descendants; the wait phase shares a single 5 s deadline
+	 * between the process and each descendant. Returns whether the process and every known
+	 * descendant were observed dead, so the caller only removes .git/index.lock when safe.
+	 */
 	private static boolean killProcessTree(Process process) throws InterruptedException {
 		long killDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
 		List<ProcessHandle> descendants = new ArrayList<>(process.descendants().toList());
@@ -1732,6 +1739,7 @@ public final class CheckpointStore {
 			descendant.destroyForcibly();
 		}
 		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+		// The waitFor result is ignored on purpose; isAlive() below decides allDead.
 		process.waitFor(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
 		boolean allDead = !process.isAlive();
 		for (ProcessHandle descendant : seen) {
