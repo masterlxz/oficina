@@ -2254,9 +2254,20 @@ public final class CheckpointStore {
 
 	private static void ensureCheckpointMetaDirectory(Path dotGit) {
 		Path meta = dotGit.resolve(META_DIR_NAME);
+		if (Files.exists(meta, LinkOption.NOFOLLOW_LINKS)) {
+			if (Files.isSymbolicLink(meta) || !Files.isDirectory(meta, LinkOption.NOFOLLOW_LINKS)) {
+				throw new IllegalArgumentException(
+						"The checkpoint timeline metadata folder is not a normal directory; the checkpoint mod does not touch it.");
+			}
+			return;
+		}
 		try {
-			ensureNormalDirectory(meta,
-					"The checkpoint timeline metadata folder is not a normal directory; the checkpoint mod does not touch it.");
+			Files.createDirectory(meta);
+		} catch (FileAlreadyExistsException e) {
+			if (Files.isSymbolicLink(meta) || !Files.isDirectory(meta, LinkOption.NOFOLLOW_LINKS)) {
+				throw new IllegalArgumentException(
+						"The checkpoint timeline metadata folder is not a normal directory; the checkpoint mod does not touch it.");
+			}
 		} catch (IOException e) {
 			throw new GitException("Could not prepare the world's Git repository: " + e.getMessage(), e);
 		}
