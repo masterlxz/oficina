@@ -454,7 +454,7 @@ public final class CheckpointStore {
 	}
 
 	private static void ensureNormalDirectory(Path path, String message) throws IOException {
-		for (int attempt = 0; attempt < MAX_DIRECTORY_CREATE_ATTEMPTS; attempt++) {
+		for (int attempt = 0; attempt <= MAX_DIRECTORY_CREATE_ATTEMPTS; attempt++) {
 			if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
 				requireNormalDirectory(path, message);
 				return;
