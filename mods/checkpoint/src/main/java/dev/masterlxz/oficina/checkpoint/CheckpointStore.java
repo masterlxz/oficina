@@ -88,6 +88,7 @@ public final class CheckpointStore {
 	private static final int MAX_PACKED_REFS_BYTES = 65_536;
 	private static final int MAX_SCAN_ENTRIES = 4096;
 	private static final int MAX_OBJECT_ROOT_ENTRIES = 512;
+	// Total create attempts, including the initial one.
 	private static final int MAX_DIRECTORY_CREATE_ATTEMPTS = 3;
 
 	private static String canonicalConfig(boolean sha256) {
@@ -462,6 +463,7 @@ public final class CheckpointStore {
 				createDirectory.create(path);
 				return;
 			} catch (FileAlreadyExistsException e) {
+				// Validate an existing winner now; otherwise retry if it vanished before revalidation.
 				if (Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
 					requireNormalDirectory(path, message);
 					return;
