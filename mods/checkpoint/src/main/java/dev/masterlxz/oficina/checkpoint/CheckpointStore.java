@@ -1867,7 +1867,7 @@ public final class CheckpointStore {
 			String parsed = value.substring(0, significant);
 			if (section != null && section.equalsIgnoreCase("extensions")
 					&& key.equalsIgnoreCase("objectformat")) {
-				objectFormat = parsed;
+				objectFormat = null;
 			}
 		}
 		return objectFormat;
