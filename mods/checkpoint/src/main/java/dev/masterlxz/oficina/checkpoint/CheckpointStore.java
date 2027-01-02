@@ -86,6 +86,7 @@ public final class CheckpointStore {
 	private static final int MAX_CONFIG_BYTES = 65_536;
 	private static final int MAX_REF_BYTES = 256;
 	private static final int MAX_PACKED_REFS_BYTES = 65_536;
+	private static final int MAX_SCAN_ENTRIES = 4096;
 
 	private static String canonicalConfig(boolean sha256) {
 		List<String> lines = new ArrayList<>();
@@ -1516,12 +1517,16 @@ public final class CheckpointStore {
 				}
 			}
 		}
+		int[] scanBudget = {MAX_SCAN_ENTRIES};
 		Path timelines = dotGit.resolve("refs").resolve("checkpoint").resolve("timelines");
 		if (Files.isDirectory(timelines, LinkOption.NOFOLLOW_LINKS)) {
 			String bestName = null;
 			Boolean bestFormat = null;
 			try (DirectoryStream<Path> refs = Files.newDirectoryStream(timelines)) {
 				for (Path ref : refs) {
+					if (!spendScanEntry(scanBudget)) {
+						return null;
+					}
 					String name = ref.getFileName().toString();
 					if (!TIMELINE_ID_PATTERN.matcher(name).matches()
 							|| !Files.isRegularFile(ref, LinkOption.NOFOLLOW_LINKS)) {
@@ -1546,10 +1551,16 @@ public final class CheckpointStore {
 		Boolean bestLooseFormat = null;
 		try (DirectoryStream<Path> entries = Files.newDirectoryStream(objects)) {
 			for (Path entry : entries) {
+				if (!spendScanEntry(scanBudget)) {
+					return null;
+				}
 				String name = entry.getFileName().toString();
 				if (name.equals("pack") && Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
 					try (DirectoryStream<Path> files = Files.newDirectoryStream(entry)) {
 						for (Path file : files) {
+							if (!spendScanEntry(scanBudget)) {
+								return null;
+							}
 							if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
 								continue;
 							}
@@ -1565,6 +1576,9 @@ public final class CheckpointStore {
 						&& Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
 					try (DirectoryStream<Path> files = Files.newDirectoryStream(entry)) {
 						for (Path file : files) {
+							if (!spendScanEntry(scanBudget)) {
+								return null;
+							}
 							if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
 								continue;
 							}
@@ -1583,6 +1597,14 @@ public final class CheckpointStore {
 			return bestPackFormat;
 		}
 		return bestLooseFormat;
+	}
+
+	private static boolean spendScanEntry(int[] budget) {
+		if (budget[0] <= 0) {
+			return false;
+		}
+		budget[0]--;
+		return true;
 	}
 
 	private static Boolean hashFormatFromPackName(String fileName) {
@@ -1677,12 +1699,14 @@ public final class CheckpointStore {
 					return null;
 				}
 				int headerSpace = indexOfConfigWhitespace(header);
+				String sectionName = headerSpace < 0 ? header : header.substring(0, headerSpace);
+				if (!isValidConfigSectionName(sectionName)) {
+					return null;
+				}
 				if (headerSpace < 0) {
-					section = header;
+					section = sectionName;
 				} else {
-					String subsection = header.substring(headerSpace).stripLeading();
-					if (!subsection.startsWith("\"") || !subsection.endsWith("\"")
-							|| subsection.length() < 2 || isEscapedQuoteAtEnd(subsection)) {
+					if (!isValidConfigSubsection(header.substring(headerSpace).stripLeading())) {
 						return null;
 					}
 					section = null;
@@ -1695,7 +1719,7 @@ public final class CheckpointStore {
 				i++;
 			}
 			String key = config.substring(keyStart, i);
-			if (key.isEmpty()) {
+			if (!isValidConfigKey(key)) {
 				return null;
 			}
 			while (i < length && (config.charAt(i) == ' ' || config.charAt(i) == '\t')) {
@@ -1754,6 +1778,9 @@ public final class CheckpointStore {
 						i++;
 						continue;
 					}
+					if (v == '\n' || v == '\r') {
+						return null;
+					}
 					value.append(v);
 					significant = value.length();
 					i++;
@@ -1809,17 +1836,69 @@ public final class CheckpointStore {
 		return objectFormat;
 	}
 
-	private static boolean isEscapedQuoteAtEnd(String subsection) {
-		int backslashes = 0;
-		for (int i = subsection.length() - 2; i >= 0 && subsection.charAt(i) == '\\'; i--) {
-			backslashes++;
+	private static boolean isValidConfigKey(String key) {
+		if (key.isEmpty()) {
+			return false;
 		}
-		return backslashes % 2 == 1;
+		for (int i = 0; i < key.length(); i++) {
+			char c = key.charAt(i);
+			boolean letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+			boolean digit = c >= '0' && c <= '9';
+			if (!letter && !digit && c != '-') {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static boolean isValidConfigSectionName(String name) {
+		if (name.isEmpty()) {
+			return false;
+		}
+		for (int i = 0; i < name.length(); i++) {
+			char c = name.charAt(i);
+			boolean letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+			boolean digit = c >= '0' && c <= '9';
+			if (!letter && !digit && c != '-' && c != '.') {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static boolean isValidConfigSubsection(String text) {
+		if (text.length() < 2 || text.charAt(0) != '"') {
+			return false;
+		}
+		int i = 1;
+		while (i < text.length()) {
+			char c = text.charAt(i);
+			if (c == '\\') {
+				if (i + 1 >= text.length()) {
+					return false;
+				}
+				char escaped = text.charAt(i + 1);
+				if (escaped != 'n' && escaped != 't' && escaped != 'b'
+						&& escaped != '"' && escaped != '\\') {
+					return false;
+				}
+				i += 2;
+				continue;
+			}
+			if (c == '"') {
+				return i == text.length() - 1;
+			}
+			if (c == '\n' || c == '\r') {
+				return false;
+			}
+			i++;
+		}
+		return false;
 	}
 
 	private static int skipConfigComment(String config, int from) {
 		int i = from;
-		while (i < config.length() && config.charAt(i) != '\n' && config.charAt(i) != '\r') {
+		while (i < config.length() && config.charAt(i) != '\n') {
 			i++;
 		}
 		return i;
@@ -1975,10 +2054,7 @@ public final class CheckpointStore {
 			String current = "";
 			if (Files.exists(exclude, LinkOption.NOFOLLOW_LINKS)) {
 				String existing = readBoundedString(exclude, MAX_CONFIG_BYTES);
-				if (existing == null) {
-					return;
-				}
-				current = existing;
+				current = existing == null ? "" : existing;
 			}
 			if (current.lines().anyMatch("session.lock"::equals)) {
 				return;

@@ -1658,6 +1658,21 @@ class CheckpointStoreTest {
 				{"empty-key", "[extensions]\n= sha256\nobjectformat = sha256", null},
 				{"backslash-newline-header",
 						"[user \"a\\\nb\"]\n[extensions]\n\tobjectformat = sha256", null},
+				{"cr-in-comment",
+						"[extensions]\nobjectformat = sha1 # c\r[extensions]\robjectformat = sha256\r",
+						"sha1"},
+				{"cr-in-semicolon-comment",
+						"[extensions];c\r[extensions]\robjectformat = sha256\r", null},
+				{"raw-newline-in-quoted-value",
+						"[user]\nname = \"x\ny\"\n[extensions]\nobjectformat = sha256", null},
+				{"extra-bracket-after-header",
+						"[user]]\n[extensions]\nobjectformat = sha256", null},
+				{"double-bom-line",
+						"\uFEFF\uFEFF\n[extensions]\nobjectformat = sha256", null},
+				{"invalid-key-character",
+						"[extensions]\nobject:format = x\nobjectformat = sha256", null},
+				{"two-subsections",
+						"[user \"a\" \"b\"]\n[extensions]\nobjectformat = sha256", null},
 				{"trailing-space-header", "[extensions ]\n\tobjectformat = sha256", null},
 				{"tab-header", "[extensions\t]\n\tobjectformat = sha256", null},
 				{"newline-header", "[extensions\n]\n\tobjectformat = sha256", null},
@@ -1701,6 +1716,7 @@ class CheckpointStoreTest {
 		write(timelines.resolve("t2"), "f".repeat(40) + "\n");
 		assertEquals(Boolean.TRUE, CheckpointStore.objectFormatFromRepository(dotGit));
 		write(timelines.resolve("t1"), "c".repeat(40) + "\n");
+		write(timelines.resolve("t2"), "f".repeat(64) + "\n");
 		assertEquals(Boolean.FALSE, CheckpointStore.objectFormatFromRepository(dotGit));
 
 		dotGit = evidenceSkeleton("evidence-loose-object");
@@ -1718,8 +1734,22 @@ class CheckpointStoreTest {
 		dotGit = evidenceSkeleton("evidence-pack-sha1");
 		write(dotGit.resolve("objects").resolve("pack").resolve("pack-" + "d".repeat(40) + ".idx"), "");
 		assertEquals(Boolean.FALSE, CheckpointStore.objectFormatFromRepository(dotGit));
+		dotGit = evidenceSkeleton("evidence-pack-rev");
+		write(dotGit.resolve("objects").resolve("pack").resolve("pack-" + "d".repeat(64) + ".rev"), "");
+		assertEquals(Boolean.TRUE, CheckpointStore.objectFormatFromRepository(dotGit));
+		dotGit = evidenceSkeleton("evidence-pack-conflict");
+		write(dotGit.resolve("objects").resolve("pack").resolve("pack-" + "a".repeat(40) + ".pack"), "");
+		write(dotGit.resolve("objects").resolve("pack").resolve("pack-" + "b".repeat(64) + ".idx"), "");
+		assertEquals(Boolean.FALSE, CheckpointStore.objectFormatFromRepository(dotGit));
+		dotGit = evidenceSkeleton("evidence-pack-beats-loose");
+		write(dotGit.resolve("objects").resolve("pack").resolve("pack-" + "a".repeat(40) + ".pack"), "");
+		write(dotGit.resolve("objects").resolve("ab").resolve("c".repeat(62)), "");
+		assertEquals(Boolean.FALSE, CheckpointStore.objectFormatFromRepository(dotGit));
 
 		dotGit = evidenceSkeleton("evidence-mixed-main-wins");
+		write(dotGit.resolve("refs").resolve("heads").resolve("main"), "e".repeat(64) + "\n");
+		write(dotGit.resolve("packed-refs"), "b".repeat(40) + " refs/heads/other\n");
+		assertEquals(Boolean.TRUE, CheckpointStore.objectFormatFromRepository(dotGit));
 		write(dotGit.resolve("refs").resolve("heads").resolve("main"), "e".repeat(40) + "\n");
 		write(dotGit.resolve("objects").resolve("ab").resolve("c".repeat(62)), "");
 		assertEquals(Boolean.FALSE, CheckpointStore.objectFormatFromRepository(dotGit));
@@ -1731,6 +1761,14 @@ class CheckpointStoreTest {
 		assertNull(CheckpointStore.objectFormatFromRepository(dotGit));
 		write(dotGit.resolve("refs").resolve("heads").resolve("main"), "e".repeat(40) + "\n");
 		assertEquals(Boolean.FALSE, CheckpointStore.objectFormatFromRepository(dotGit));
+
+		dotGit = evidenceSkeleton("evidence-scan-cap");
+		Path capTimelines = dotGit.resolve("refs").resolve("checkpoint").resolve("timelines");
+		write(capTimelines.resolve("t1"), "e".repeat(64) + "\n");
+		for (int i = 2; i <= 4097; i++) {
+			Files.createFile(capTimelines.resolve("t" + i));
+		}
+		assertNull(CheckpointStore.objectFormatFromRepository(dotGit));
 	}
 
 	@Test
@@ -1764,7 +1802,7 @@ class CheckpointStoreTest {
 	}
 
 	@Test
-	void oversizedConfigIsRewrittenCanonical() throws Exception {
+	void oversizedConfigAndExcludeAreRewrittenCanonical() throws Exception {
 		writeWorldFiles();
 		CheckpointStore store = new CheckpointStore(worldDir);
 		assertTrue(store.saveCheckpoint("Base").isPresent());
@@ -1772,6 +1810,25 @@ class CheckpointStoreTest {
 		Files.writeString(config, "x".repeat(70_000), StandardCharsets.UTF_8);
 
 		assertEquals(List.of("Base"), store.listCheckpoints().stream().map(Checkpoint::message).toList());
+		assertEquals(EXPECTED_CANONICAL_CONFIG_SHA1, read(config));
+
+		Path exclude = worldDir.resolve(".git").resolve("info").resolve("exclude");
+		Files.writeString(exclude, "x".repeat(70_000), StandardCharsets.UTF_8);
+		write(worldDir.resolve("level.dat"), "second");
+		assertTrue(store.saveCheckpoint("Later").isPresent());
+		assertEquals("session.lock\n", read(exclude));
+	}
+
+	@Test
+	void oversizedConfigInEmptySha256RepoFallsBackToSha1() throws Exception {
+		Path sha256World = createSha256World("sha256-oversized-config");
+		Path config = sha256World.resolve(".git").resolve("config");
+		Files.writeString(config, "[extensions]\n\tobjectformat = sha256\n[core]\n"
+				+ "\trepositoryformatversion = 1\n#" + "x".repeat(70_000) + "\n",
+				StandardCharsets.UTF_8);
+		CheckpointStore store = new CheckpointStore(sha256World);
+
+		assertTrue(store.listCheckpoints().isEmpty());
 		assertEquals(EXPECTED_CANONICAL_CONFIG_SHA1, read(config));
 	}
 
