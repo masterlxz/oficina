@@ -1306,7 +1306,7 @@ public final class CheckpointStore {
 		try {
 			Path dir = dotGit.resolve(META_DIR_NAME);
 			ensureNormalDirectory(dir,
-					"The checkpoint name metadata folder is not a normal directory; the checkpoint mod does not touch it.");
+					"The checkpoint timeline metadata folder is not a normal directory; the checkpoint mod does not touch it.");
 			Path file = dir.resolve(NAME_META_FILE);
 			if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)
 					&& (Files.isSymbolicLink(file) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))) {
