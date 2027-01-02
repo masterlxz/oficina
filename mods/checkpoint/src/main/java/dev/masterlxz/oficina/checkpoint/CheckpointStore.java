@@ -1476,7 +1476,7 @@ public final class CheckpointStore {
 			validateEmptyOptionalDir(dotGit, LEGACY_HOOKS_DIR_NAME);
 			Path config = dotGit.resolve("config");
 			String currentConfig = readBoundedString(config, MAX_CONFIG_BYTES);
-			Boolean repositoryFormat = objectFormatFromRepository(dotGit);
+			Boolean repositoryFormat = null;
 			boolean sha256 = repositoryFormat != null
 					? repositoryFormat
 					: (currentConfig != null && "sha256".equals(declaredObjectFormat(currentConfig)));
