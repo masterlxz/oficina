@@ -53,7 +53,7 @@ public record PendingRestore(Action action, String target) {
 	private static final String HASH_PREFIX = "hash=";
 	private static final String ACTION_PREFIX = "action=";
 	private static final String TIMELINE_PREFIX = "timeline=";
-	private static final Pattern HASH_PATTERN = Pattern.compile("[0-9a-f]{40}(?:[0-9a-f]{24})?");
+	private static final Pattern HASH_PATTERN = Pattern.compile("[0-9a-f]{40}");
 	private static final String FILE_NAME = "pending-restore.txt";
 	private static final String TEMP_SUFFIX = ".tmp";
 	private static final int MAX_FILE_BYTES = 256;
