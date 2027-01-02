@@ -106,10 +106,16 @@ public final class CheckpointStore {
 
 	private final Path worldDir;
 	private final ReentrantLock lock;
+	private final long gitTimeoutSeconds;
 
 	public CheckpointStore(Path worldDir) {
+		this(worldDir, GIT_TIMEOUT_SECONDS);
+	}
+
+	CheckpointStore(Path worldDir, long gitTimeoutSeconds) {
 		this.worldDir = worldDir.toAbsolutePath().normalize();
 		this.lock = WORLD_LOCKS.computeIfAbsent(this.worldDir, ignored -> new ReentrantLock());
+		this.gitTimeoutSeconds = gitTimeoutSeconds;
 	}
 
 	static boolean isValidTimelineId(String id) {
@@ -1672,7 +1678,7 @@ public final class CheckpointStore {
 			Thread stdoutReader = Thread.ofVirtual().start(() -> copy(process.getInputStream(), stdout));
 			Thread stderrReader = Thread.ofVirtual().start(() -> copy(process.getErrorStream(), stderr));
 
-			if (!process.waitFor(GIT_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+			if (!process.waitFor(gitTimeoutSeconds, TimeUnit.SECONDS)) {
 				process.destroyForcibly();
 				process.waitFor(5, TimeUnit.SECONDS);
 				throw new GitException("Git took too long to respond and was interrupted. "
