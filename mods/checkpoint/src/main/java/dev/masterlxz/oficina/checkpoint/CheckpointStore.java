@@ -1718,7 +1718,7 @@ public final class CheckpointStore {
 
 	private static boolean killProcessTree(Process process) throws InterruptedException {
 		long killDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-		List<ProcessHandle> descendants = new ArrayList<>(process.descendants().toList());
+		List<ProcessHandle> descendants = new ArrayList<>(process.children().toList());
 		process.destroyForcibly();
 		Set<ProcessHandle> seen = new HashSet<>();
 		for (int i = 0; i < descendants.size(); i++) {
@@ -1727,7 +1727,7 @@ public final class CheckpointStore {
 				continue;
 			}
 			if (System.nanoTime() < killDeadline) {
-				descendants.addAll(descendant.descendants().toList());
+				// re-snapshot desligado pela mutação
 			}
 			descendant.destroyForcibly();
 		}
