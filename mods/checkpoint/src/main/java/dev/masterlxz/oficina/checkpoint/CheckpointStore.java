@@ -1511,6 +1511,10 @@ public final class CheckpointStore {
 		return Boolean.TRUE.equals(declared);
 	}
 
+	static String declaredObjectFormat(String config) {
+		return declaresSha256ObjectFormat(config) ? "sha256" : null;
+	}
+
 	private static boolean hasOwnMarker(Path marker, String expectedContent) throws IOException {
 		if (Files.isSymbolicLink(marker)
 				|| !Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS)) {

@@ -1545,6 +1545,85 @@ class CheckpointStoreTest {
 	}
 
 	@Test
+	void sha256WorldWithMissingExtensionsConfigKeepsSha256FromRepository() throws Exception {
+		Path sha256World = createSha256World("sha256-missing-extensions");
+		CheckpointStore store = new CheckpointStore(sha256World);
+		String base = store.saveCheckpoint("Base").orElseThrow();
+		assertEquals(64, base.length());
+		Path config = sha256World.resolve(".git").resolve("config");
+		Files.writeString(config, "[core]\n\trepositoryformatversion = 1\n", StandardCharsets.UTF_8);
+
+		assertEquals(List.of("Base"), store.listCheckpoints().stream().map(Checkpoint::message).toList());
+		String repaired = read(config);
+		assertTrue(repaired.contains("[extensions]\n\tobjectformat = sha256"), repaired);
+		assertTrue(repaired.contains("[core]\n\trepositoryformatversion = 1"), repaired);
+		write(sha256World.resolve("level.dat"), "second");
+		String later = store.saveCheckpoint("Later").orElseThrow();
+		assertEquals(64, later.length());
+		assertEquals("sha256", gitAt(sha256World, "rev-parse", "--show-object-format").strip());
+	}
+
+	@Test
+	void sha1WorldWithConfigClaimingSha256KeepsSha1FromRepository() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String base = store.saveCheckpoint("Base").orElseThrow();
+		assertEquals(40, base.length());
+		Path config = worldDir.resolve(".git").resolve("config");
+		Files.writeString(config, "[extensions]\n\tobjectformat = sha256\n" + read(config),
+				StandardCharsets.UTF_8);
+
+		assertEquals(List.of("Base"), store.listCheckpoints().stream().map(Checkpoint::message).toList());
+		String repaired = read(config);
+		assertFalse(repaired.contains("[extensions]"), repaired);
+		assertTrue(repaired.contains("[core]\n\trepositoryformatversion = 0"), repaired);
+		write(worldDir.resolve("level.dat"), "second");
+		String later = store.saveCheckpoint("Later").orElseThrow();
+		assertEquals(40, later.length());
+		assertEquals("sha1", gitAt(worldDir, "rev-parse", "--show-object-format").strip());
+	}
+
+	@Test
+	void configObjectFormatParserFollowsGitSyntax() {
+		String[][] cases = {
+				{"canonical", "[extensions]\n\tobjectformat = sha256\n[core]\n\trepositoryformatversion = 1",
+						"sha256"},
+				{"bom", "\uFEFF[extensions]\n\tobjectformat = sha256\n[core]\n\trepositoryformatversion = 1",
+						"sha256"},
+				{"double-bom", "\uFEFF\uFEFF[extensions]\n\tobjectformat = sha256", "sha256"},
+				{"quoted", "[extensions]\n\tobjectformat = \"sha256\"", "sha256"},
+				{"hash-comment", "[extensions]\n\tobjectformat = sha256 # comentario", "sha256"},
+				{"semicolon-comment", "[extensions]\n\tobjectformat = sha256 ; comentario", "sha256"},
+				{"section-comment", "[extensions] # comentario\n\tobjectformat = sha256", "sha256"},
+				{"continuation", "[extensions]\n\tobjectformat = sha\\\n256", "sha256"},
+				{"duplicate-last-sha256",
+						"[extensions]\n\tobjectformat = sha1\n[extensions]\n\tobjectformat = sha256",
+						"sha256"},
+				{"duplicate-last-sha1",
+						"[extensions]\n\tobjectformat = sha256\n[extensions]\n\tobjectformat = sha1",
+						"sha1"},
+				{"sha1", "[extensions]\n\tobjectformat = sha1", "sha1"},
+				{"subsection", "[extensions \"sub\"]\n\tobjectformat = sha256", null},
+				{"other-section", "[user]\n\tobjectformat = sha256", null},
+				{"commented-section", "# [extensions]\nobjectformat = sha256", null},
+				{"multiline-quoted-value",
+						"[user]\n\tname = \"x\n[extensions]\nobjectformat = sha256\n\"", null},
+				{"uppercase-value", "[extensions]\n\tobjectformat = SHA256", "SHA256"},
+				{"crlf", "[extensions]\r\n\tobjectformat = sha256\r\n", "sha256"},
+				{"case-insensitive-name", "[Extensions]\n\tObjectFormat = sha256", "sha256"},
+				{"spaces-around-equals", "[extensions]\n\tobjectformat   =   sha256   ", "sha256"},
+		};
+		List<String> failures = new ArrayList<>();
+		for (String[] c : cases) {
+			String actual = CheckpointStore.declaredObjectFormat(c[1]);
+			if (!java.util.Objects.equals(c[2], actual)) {
+				failures.add(c[0] + ": expected " + c[2] + " got " + actual);
+			}
+		}
+		assertTrue(failures.isEmpty(), failures.toString());
+	}
+
+	@Test
 	void sha1RepoKeepsSha1CanonicalConfigWithoutExtensions() throws Exception {
 		writeWorldFiles();
 		CheckpointStore store = new CheckpointStore(worldDir);
