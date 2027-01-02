@@ -10,12 +10,14 @@ import java.io.InputStreamReader;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -69,6 +71,12 @@ class CheckpointStoreTest {
 			"[gc]",
 			"\tautoDetach = false",
 			"");
+	private static final String META_NOT_NORMAL_MESSAGE =
+			"The checkpoint timeline metadata folder is not a normal directory; the checkpoint mod does not touch it.";
+	private static final String SCREENSHOTS_NOT_NORMAL_MESSAGE =
+			"The checkpoint screenshots folder is not a normal directory; the checkpoint mod does not touch it.";
+	private static final String NAMES_NOT_NORMAL_MESSAGE =
+			"The checkpoint name metadata folder is not a normal directory; the checkpoint mod does not touch it.";
 
 	@TempDir
 	Path root;
@@ -2770,6 +2778,242 @@ class CheckpointStoreTest {
 		assertFalse(read(namesFile()).contains(hashC));
 		assertTrue(read(namesFile()).contains(hashA + "\tPortal A\n"));
 		assertTrue(read(namesFile()).contains(hashB + "\tPortal B\n"));
+	}
+
+	@Test
+	void saveCheckpointReusesConcurrentlyCreatedMetaDirectory() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String base = store.saveCheckpoint("Base").orElseThrow();
+		deleteCheckpointMeta(worldDir);
+		write(worldDir.resolve("level.dat"), "later");
+		List<Path> attempts = new ArrayList<>();
+		CheckpointStore.DirectoryCreator original = CheckpointStore.createDirectory;
+		CheckpointStore.createDirectory = dir -> {
+			attempts.add(dir);
+			Files.createDirectory(dir);
+			throw new FileAlreadyExistsException(dir.toString());
+		};
+		String later;
+		try {
+			later = store.saveCheckpoint("Later").orElseThrow();
+		} finally {
+			CheckpointStore.createDirectory = original;
+		}
+
+		assertEquals(40, later.length());
+		assertFalse(later.equals(base));
+		assertEquals(List.of(worldDir.resolve(".git").resolve("checkpoint-meta")), attempts);
+		assertEquals(List.of("Later", "Base"),
+				store.listCheckpoints().stream().map(Checkpoint::message).toList());
+	}
+
+	@Test
+	void saveScreenshotReusesConcurrentlyCreatedMetaAndScreenshotsDirectories() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+		deleteCheckpointMeta(worldDir);
+		byte[] png = pngBytes("race");
+		List<Path> attempts = new ArrayList<>();
+		CheckpointStore.DirectoryCreator original = CheckpointStore.createDirectory;
+		CheckpointStore.createDirectory = dir -> {
+			attempts.add(dir);
+			Files.createDirectory(dir);
+			throw new FileAlreadyExistsException(dir.toString());
+		};
+		try {
+			store.saveScreenshot(hash, png);
+		} finally {
+			CheckpointStore.createDirectory = original;
+		}
+
+		assertArrayEquals(png, store.readScreenshot(hash).orElseThrow());
+		Path meta = worldDir.resolve(".git").resolve("checkpoint-meta");
+		assertEquals(List.of(meta, meta.resolve("screenshots")), attempts);
+	}
+
+	@Test
+	void restoreReusesConcurrentlyCreatedMetaDirectoryForTimelineMetadata() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		store.saveCheckpoint("Base").orElseThrow();
+		write(worldDir.resolve("level.dat"), "later");
+		store.saveCheckpoint("Later").orElseThrow();
+		deleteCheckpointMeta(worldDir);
+		List<Path> attempts = new ArrayList<>();
+		CheckpointStore.DirectoryCreator original = CheckpointStore.createDirectory;
+		CheckpointStore.createDirectory = dir -> {
+			attempts.add(dir);
+			Files.createDirectory(dir);
+			throw new FileAlreadyExistsException(dir.toString());
+		};
+		try {
+			store.restoreCheckpoint("Base");
+		} finally {
+			CheckpointStore.createDirectory = original;
+		}
+
+		Path meta = worldDir.resolve(".git").resolve("checkpoint-meta");
+		assertEquals(List.of(meta), attempts);
+		assertEquals("t1\tTimeline 1\n", read(meta.resolve("timelines")));
+		assertEquals(List.of("Main", "Timeline 1"),
+				store.listTimelines().stream().map(Timeline::name).toList());
+	}
+
+	@Test
+	void editCheckpointNameReusesConcurrentlyCreatedMetaDirectoryForNameMetadata() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+		deleteCheckpointMeta(worldDir);
+		List<Path> attempts = new ArrayList<>();
+		CheckpointStore.DirectoryCreator original = CheckpointStore.createDirectory;
+		CheckpointStore.createDirectory = dir -> {
+			attempts.add(dir);
+			Files.createDirectory(dir);
+			throw new FileAlreadyExistsException(dir.toString());
+		};
+		try {
+			store.editCheckpointName(hash, "Portal");
+		} finally {
+			CheckpointStore.createDirectory = original;
+		}
+
+		Path meta = worldDir.resolve(".git").resolve("checkpoint-meta");
+		assertEquals(List.of(meta), attempts);
+		assertEquals(hash + "\tPortal\n", read(meta.resolve("names")));
+		assertEquals("Portal", store.listCheckpoints().get(0).message());
+	}
+
+	@Test
+	void concurrentSymlinkCreationIsRejectedAtEveryCheckpointMetaDirectory() throws Exception {
+		List<String> failures = new ArrayList<>();
+		CheckpointStore.DirectoryCreator original = CheckpointStore.createDirectory;
+		try {
+			Path saveWorld = root.resolve("race-symlink-save").resolve("world");
+			writeWorldFiles(saveWorld);
+			CheckpointStore saveStore = new CheckpointStore(saveWorld);
+			saveStore.saveCheckpoint("Base").orElseThrow();
+			deleteCheckpointMeta(saveWorld);
+			write(saveWorld.resolve("level.dat"), "later");
+			Path saveTarget = Files.createDirectories(root.resolve("outside-symlink-save"));
+			CheckpointStore.createDirectory = symlinkRacingCreator(saveTarget);
+			expectIllegalArgumentMessage(() -> saveStore.saveCheckpoint("Later"), META_NOT_NORMAL_MESSAGE,
+					"save meta", failures);
+			assertEmptyDirectory(saveTarget, "save meta", failures);
+			CheckpointStore.createDirectory = original;
+
+			Path restoreWorld = root.resolve("race-symlink-restore").resolve("world");
+			writeWorldFiles(restoreWorld);
+			CheckpointStore restoreStore = new CheckpointStore(restoreWorld);
+			restoreStore.saveCheckpoint("Base").orElseThrow();
+			write(restoreWorld.resolve("level.dat"), "later");
+			restoreStore.saveCheckpoint("Later").orElseThrow();
+			deleteCheckpointMeta(restoreWorld);
+			Path restoreTarget = Files.createDirectories(root.resolve("outside-symlink-restore"));
+			CheckpointStore.createDirectory = symlinkRacingCreator(restoreTarget);
+			expectIllegalArgumentMessage(() -> restoreStore.restoreCheckpoint("Base"), META_NOT_NORMAL_MESSAGE,
+					"restore meta", failures);
+			assertEmptyDirectory(restoreTarget, "restore meta", failures);
+			CheckpointStore.createDirectory = original;
+
+			Path editWorld = root.resolve("race-symlink-edit").resolve("world");
+			writeWorldFiles(editWorld);
+			CheckpointStore editStore = new CheckpointStore(editWorld);
+			String editHash = editStore.saveCheckpoint("Base").orElseThrow();
+			deleteCheckpointMeta(editWorld);
+			Path editTarget = Files.createDirectories(root.resolve("outside-symlink-edit"));
+			CheckpointStore.createDirectory = symlinkRacingCreator(editTarget);
+			expectIllegalArgumentMessage(() -> editStore.editCheckpointName(editHash, "Portal"),
+					NAMES_NOT_NORMAL_MESSAGE, "edit meta", failures);
+			assertEmptyDirectory(editTarget, "edit meta", failures);
+			CheckpointStore.createDirectory = original;
+
+			Path screenshotWorld = root.resolve("race-symlink-screenshot").resolve("world");
+			writeWorldFiles(screenshotWorld);
+			CheckpointStore screenshotStore = new CheckpointStore(screenshotWorld);
+			String screenshotHash = screenshotStore.saveCheckpoint("Base").orElseThrow();
+			Path screenshotTarget = Files.createDirectories(root.resolve("outside-symlink-screenshot"));
+			CheckpointStore.createDirectory = symlinkRacingCreator(screenshotTarget);
+			expectIllegalArgumentMessage(() -> screenshotStore.saveScreenshot(screenshotHash, pngBytes("x")),
+					SCREENSHOTS_NOT_NORMAL_MESSAGE, "screenshots dir", failures);
+			assertEmptyDirectory(screenshotTarget, "screenshots dir", failures);
+		} finally {
+			CheckpointStore.createDirectory = original;
+		}
+		assertTrue(failures.isEmpty(), failures.toString());
+	}
+
+	@Test
+	void concurrentFileCreationIsRejectedForCheckpointMetaDirectory() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String hash = store.saveCheckpoint("Base").orElseThrow();
+		deleteCheckpointMeta(worldDir);
+		CheckpointStore.DirectoryCreator original = CheckpointStore.createDirectory;
+		CheckpointStore.createDirectory = dir -> {
+			Files.writeString(dir, "not a directory\n", StandardCharsets.UTF_8);
+			throw new FileAlreadyExistsException(dir.toString());
+		};
+		try {
+			IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+					() -> store.saveScreenshot(hash, pngBytes("x")));
+			assertEquals(META_NOT_NORMAL_MESSAGE, error.getMessage());
+		} finally {
+			CheckpointStore.createDirectory = original;
+		}
+		Path meta = worldDir.resolve(".git").resolve("checkpoint-meta");
+		assertTrue(Files.isRegularFile(meta));
+		assertFalse(Files.exists(meta.resolve("screenshots")));
+	}
+
+	private static CheckpointStore.DirectoryCreator symlinkRacingCreator(Path target) {
+		return dir -> {
+			Files.createSymbolicLink(dir, target);
+			throw new FileAlreadyExistsException(dir.toString());
+		};
+	}
+
+	private static void deleteCheckpointMeta(Path world) throws IOException {
+		Path meta = world.resolve(".git").resolve("checkpoint-meta");
+		if (!Files.exists(meta)) {
+			return;
+		}
+		try (var paths = Files.walk(meta)) {
+			for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
+				Files.delete(path);
+			}
+		}
+	}
+
+	private static void expectIllegalArgumentMessage(ThrowingRunnable action, String expected, String caseName,
+			List<String> failures) {
+		try {
+			action.run();
+			failures.add(caseName + ": accepted");
+		} catch (IllegalArgumentException e) {
+			if (!expected.equals(e.getMessage())) {
+				failures.add(caseName + ": unexpected message: " + e.getMessage());
+			}
+		} catch (Exception e) {
+			failures.add(caseName + ": unexpected exception: " + e);
+		}
+	}
+
+	private static void assertEmptyDirectory(Path directory, String caseName, List<String> failures) {
+		try (var entries = Files.list(directory)) {
+			if (entries.findAny().isPresent()) {
+				failures.add(caseName + ": outside target was modified");
+			}
+		} catch (IOException e) {
+			failures.add(caseName + ": could not inspect outside target: " + e);
+		}
+	}
+
+	@FunctionalInterface
+	private interface ThrowingRunnable {
+		void run() throws Exception;
 	}
 
 	private Path namesFile() {
