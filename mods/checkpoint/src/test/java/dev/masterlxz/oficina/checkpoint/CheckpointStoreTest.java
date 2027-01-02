@@ -1296,11 +1296,22 @@ class CheckpointStoreTest {
 				"GIT_CEILING_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM",
 				"GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_NOSYSTEM", "GIT_TEMPLATE_DIR",
 				"GIT_EXTERNAL_DIFF", "GIT_ATTR_SOURCE", "GIT_PAGER", "GIT_EDITOR",
-				"GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0");
+				"GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0", "GIT_CONFIG_KEY_1", "GIT_CONFIG_VALUE_1");
+		// The fixture list mirrors GIT_ENV_TO_CLEAR; a new name in production must enter here.
+		java.lang.reflect.Field clearField = CheckpointStore.class.getDeclaredField("GIT_ENV_TO_CLEAR");
+		clearField.setAccessible(true);
+		@SuppressWarnings("unchecked")
+		List<String> productionClearList = (List<String>) clearField.get(null);
+		List<String> missingFromFixture = productionClearList.stream()
+				.filter(name -> !inherited.contains(name)).toList();
+		assertTrue(missingFromFixture.isEmpty(), "fixture missing GIT_ENV_TO_CLEAR names: " + missingFromFixture);
 		String decoy = "decoy-inherited-";
 		for (String name : inherited) {
 			builder.environment().put(name, decoy + name);
 		}
+		String outsideListName = "GIT_SSH_COMMAND";
+		String outsideListValue = "keep-outside-list";
+		builder.environment().put(outsideListName, outsideListValue);
 		String oldPath = builder.environment().getOrDefault("PATH", "");
 		builder.environment().put("PATH", fakeDir + java.io.File.pathSeparator + oldPath);
 		builder.environment().put("FAKE_GIT_ENV_LOG", envLog.toString());
@@ -1311,13 +1322,13 @@ class CheckpointStoreTest {
 			String output = Files.exists(outputFile) ? Files.readString(outputFile, StandardCharsets.UTF_8) : "";
 			assertTrue(finished, "env runner timed out; output=" + output);
 			assertEquals(0, child.exitValue(), "env runner failed: " + output);
-			assertTrue(output.contains("CHILD_GIT_DIR=" + decoy + "GIT_DIR"), output);
-			assertTrue(output.contains("CHILD_GIT_SENTINEL=keep-me"), output);
-			String hash = output.lines().filter(line -> line.startsWith("HASH="))
-					.map(line -> line.substring("HASH=".length()).strip()).findFirst().orElse("");
+			assertEquals("CHILD_GIT_DIR=" + decoy + "GIT_DIR", lineStartingWith(output, "CHILD_GIT_DIR="), output);
+			assertEquals("CHILD_GIT_SENTINEL=keep-me", lineStartingWith(output, "CHILD_GIT_SENTINEL="), output);
+			String hash = lineStartingWith(output, "HASH=").substring("HASH=".length()).strip();
 			assertEquals(40, hash.length(), output);
-			assertTrue(output.contains("COUNT=1"), output);
-			assertTrue(output.contains("MESSAGE=Base"), output);
+			assertEquals("COUNT=1", lineStartingWith(output, "COUNT="), output);
+			assertEquals("MESSAGE=Base", lineStartingWith(output, "MESSAGE="), output);
+			assertTrue(Files.isRegularFile(envLog), "fake git log missing; output=" + output);
 
 			List<String> commands = new ArrayList<>();
 			List<List<String>> environments = new ArrayList<>();
@@ -1339,7 +1350,7 @@ class CheckpointStoreTest {
 			assertTrue(commands.contains("gc"), "gc should run: " + commands);
 			Set<String> allowedGitVariables = Set.of(
 					"GIT_INDEX_FILE", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM", "GIT_ATTR_NOSYSTEM",
-					"GIT_TERMINAL_PROMPT", "GIT_OPTIONAL_LOCKS");
+					"GIT_TERMINAL_PROMPT", "GIT_OPTIONAL_LOCKS", outsideListName);
 			String privateIndex = privateIndexFile().toString();
 			List<String> failures = new ArrayList<>();
 			for (int i = 0; i < commands.size(); i++) {
@@ -1354,6 +1365,10 @@ class CheckpointStoreTest {
 				}
 				if (!"keep-me".equals(values.get("FAKE_GIT_SENTINEL"))) {
 					failures.add(command + ": sentinel missing from logged environment");
+				}
+				if (!outsideListValue.equals(values.get(outsideListName))) {
+					failures.add(command + ": " + outsideListName + "=" + values.get(outsideListName)
+							+ " expected " + outsideListValue);
 				}
 				for (String line : env) {
 					if (line.contains(decoy)) {
@@ -1381,6 +1396,12 @@ class CheckpointStoreTest {
 				String globalConfig = values.get("GIT_CONFIG_GLOBAL");
 				if (globalConfig == null || globalConfig.isBlank()) {
 					failures.add(command + ": GIT_CONFIG_GLOBAL=" + globalConfig);
+				} else {
+					Path globalConfigName = Path.of(globalConfig).getFileName();
+					String name = globalConfigName == null ? "" : globalConfigName.toString();
+					if (!name.startsWith("checkpoint-empty-") || !name.endsWith(".cfg")) {
+						failures.add(command + ": unexpected GIT_CONFIG_GLOBAL=" + globalConfig);
+					}
 				}
 				if ("init".equals(command)) {
 					if (values.containsKey("GIT_INDEX_FILE")) {
@@ -2348,6 +2369,10 @@ class CheckpointStoreTest {
 				CheckpointStore.resolve(checkpoints, hashA.toUpperCase(java.util.Locale.ROOT)));
 		assertEquals(namedLikeTarget, CheckpointStore.resolve(checkpoints, hashB));
 		assertEquals(target, CheckpointStore.resolve(checkpoints, "a".repeat(12)));
+	}
+
+	private static String lineStartingWith(String output, String prefix) {
+		return output.lines().filter(line -> line.startsWith(prefix)).findFirst().orElse("");
 	}
 
 	private static void write(Path path, String content) throws IOException {
