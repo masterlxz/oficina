@@ -116,6 +116,8 @@ public final class CheckpointStore {
 	private static final Logger LOGGER = LoggerFactory.getLogger(CheckpointStore.class);
 	private static final ConcurrentHashMap<Path, ReentrantLock> WORLD_LOCKS = new ConcurrentHashMap<>();
 	private static final Path EMPTY_CONFIG_FILE = createEmptyConfigFile();
+	// Package-private seam for tests (the JUnit suite runs sequentially); production uses Files::createDirectory.
+	static DirectoryCreator createDirectory = Files::createDirectory;
 	private static final List<String> GIT_ENV_TO_CLEAR = List.of(
 			"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
 			"GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_NAMESPACE",
@@ -2240,6 +2242,11 @@ public final class CheckpointStore {
 
 	private static Path checkpointIndexFile(Path dotGit) {
 		return dotGit.resolve(META_DIR_NAME).resolve(CHECKPOINT_INDEX_FILE);
+	}
+
+	@FunctionalInterface
+	interface DirectoryCreator {
+		void create(Path directory) throws IOException;
 	}
 
 	private static void ensureCheckpointMetaDirectory(Path dotGit) {
