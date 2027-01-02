@@ -57,8 +57,12 @@ public record PendingRestore(Action action, String target) {
 	private static final String FILE_NAME = "pending-restore.txt";
 	private static final String TEMP_SUFFIX = ".tmp";
 	private static final int MAX_FILE_BYTES = 256;
+	// Total create attempts, including the initial one.
+	private static final int MAX_DIRECTORY_CREATE_ATTEMPTS = 3;
 	// Package-private seam for tests (the JUnit suite runs sequentially); production uses Files::move.
 	static MoveOperation writeMove = Files::move;
+	// Package-private seam for tests (the JUnit suite runs sequentially); production uses Files::createDirectory.
+	static DirectoryCreator createDirectory = Files::createDirectory;
 
 	public PendingRestore {
 		if (action == null) {
@@ -133,6 +137,11 @@ public record PendingRestore(Action action, String target) {
 		void move(Path source, Path target, CopyOption... options) throws IOException;
 	}
 
+	@FunctionalInterface
+	interface DirectoryCreator {
+		void create(Path directory) throws IOException;
+	}
+
 	private static String serialize(PendingRestore pending) {
 		if (pending.action() == Action.RESTORE) {
 			return HEADER_V2 + "\n" + ACTION_PREFIX + Action.RESTORE.fileValue() + "\n"
@@ -163,18 +172,22 @@ public record PendingRestore(Action action, String target) {
 	}
 
 	private static void ensureDirectory(Path directory) throws IOException {
-		if (Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
-			if (isUnsafeDirectory(directory)) {
-				throw new IllegalArgumentException("The pending action folder is not a normal directory.");
+		for (int attempt = 0; attempt < MAX_DIRECTORY_CREATE_ATTEMPTS; attempt++) {
+			if (Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
+				if (isUnsafeDirectory(directory)) {
+					throw new IllegalArgumentException("The pending action folder is not a normal directory.");
+				}
+				return;
 			}
-			return;
+			try {
+				createDirectory.create(directory);
+				return;
+			} catch (FileAlreadyExistsException e) {
+				// Retry if the winner vanished before revalidation; otherwise validate it on the next check.
+			}
 		}
-		try {
-			Files.createDirectory(directory);
-		} catch (FileAlreadyExistsException e) {
-			if (isUnsafeDirectory(directory)) {
-				throw new IllegalArgumentException("The pending action folder is not a normal directory.");
-			}
+		if (isUnsafeDirectory(directory)) {
+			throw new IllegalArgumentException("The pending action folder is not a normal directory.");
 		}
 	}
 
