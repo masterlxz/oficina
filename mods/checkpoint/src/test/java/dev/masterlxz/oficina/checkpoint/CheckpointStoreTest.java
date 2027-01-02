@@ -1175,6 +1175,61 @@ class CheckpointStoreTest {
 	}
 
 	@Test
+	void legacyWorldWithoutPrivateIndexRestoresAndSaves() throws Exception {
+		writeWorldFiles();
+		CheckpointStore store = new CheckpointStore(worldDir);
+		String base = store.saveCheckpoint("Base").orElseThrow();
+		write(worldDir.resolve("level.dat"), "later");
+		String later = store.saveCheckpoint("Later").orElseThrow();
+		Path metaDir = worldDir.resolve(".git").resolve("checkpoint-meta");
+		Files.deleteIfExists(metaDir.resolve("index"));
+		Files.delete(metaDir);
+		Path legacyIndex = worldDir.resolve(".git").resolve("index");
+		git("read-tree", later);
+		byte[] legacyBytes = Files.readAllBytes(legacyIndex);
+		assertFalse(Files.exists(privateIndexFile()));
+		assertFalse(Files.exists(metaDir));
+
+		RestoreResult sameHead = store.restoreCheckpoint(later);
+		assertEquals(later, sameHead.target().hash());
+		assertEquals("later", read(worldDir.resolve("level.dat")));
+		assertTrue(Files.isRegularFile(privateIndexFile()));
+		assertArrayEquals(legacyBytes, Files.readAllBytes(legacyIndex));
+
+		RestoreResult older = store.restoreCheckpoint(base);
+		assertEquals(base, older.target().hash());
+		assertEquals("world", read(worldDir.resolve("level.dat")));
+		assertArrayEquals(legacyBytes, Files.readAllBytes(legacyIndex));
+
+		write(worldDir.resolve("level.dat"), "legacy save");
+		assertTrue(store.saveCheckpoint("After legacy").isPresent());
+		assertEquals("legacy save", read(worldDir.resolve("level.dat")));
+		assertArrayEquals(legacyBytes, Files.readAllBytes(legacyIndex));
+	}
+
+	@Test
+	void indexFilePreparationOnlyCoversIndexCommands() {
+		List<String> prepared = List.of("add", "commit", "read-tree", "diff", "clean");
+		List<String> notPrepared = List.of("log", "rev-parse", "gc", "update-ref", "init", "rev-list",
+				"for-each-ref");
+		List<String> wrong = new ArrayList<>();
+		for (String command : prepared) {
+			if (!CheckpointStore.commandUsesIndexFile(command)) {
+				wrong.add("should use index: " + command);
+			}
+		}
+		for (String command : notPrepared) {
+			if (CheckpointStore.commandUsesIndexFile(command)) {
+				wrong.add("should not use index: " + command);
+			}
+		}
+		if (CheckpointStore.commandUsesIndexFile()) {
+			wrong.add("empty args should not use index");
+		}
+		assertTrue(wrong.isEmpty(), wrong.toString());
+	}
+
+	@Test
 	void privateIndexMetadataRejectsNonNormalFiles() throws Exception {
 		List<String> failures = new ArrayList<>();
 

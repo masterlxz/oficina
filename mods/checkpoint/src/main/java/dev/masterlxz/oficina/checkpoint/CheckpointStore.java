@@ -15,6 +15,7 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.DirectoryStream;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -1441,7 +1442,6 @@ public final class CheckpointStore {
 			readNameMetadata(dotGit);
 			Path metaDir = dotGit.resolve(META_DIR_NAME);
 			if (Files.exists(metaDir, LinkOption.NOFOLLOW_LINKS)) {
-				requireCommonDir(metaDir);
 				requireOptionalCommonFile(metaDir.resolve(CHECKPOINT_INDEX_FILE));
 				requireOptionalCommonFile(metaDir.resolve(CHECKPOINT_INDEX_FILE + ".lock"));
 			}
@@ -1730,12 +1730,12 @@ public final class CheckpointStore {
 		};
 	}
 
-	private static boolean commandUsesIndexFile(String... args) {
+	static boolean commandUsesIndexFile(String... args) {
 		if (args.length == 0) {
 			return false;
 		}
 		return switch (args[0]) {
-			case "add", "commit", "read-tree", "diff" -> true;
+			case "add", "commit", "read-tree", "diff", "clean" -> true;
 			default -> false;
 		};
 	}
@@ -1755,6 +1755,11 @@ public final class CheckpointStore {
 		}
 		try {
 			Files.createDirectory(meta);
+		} catch (FileAlreadyExistsException e) {
+			if (Files.isSymbolicLink(meta) || !Files.isDirectory(meta, LinkOption.NOFOLLOW_LINKS)) {
+				throw new IllegalArgumentException(
+						"The checkpoint timeline metadata folder is not a normal directory; the checkpoint mod does not touch it.");
+			}
 		} catch (IOException e) {
 			throw new GitException("Could not prepare the world's Git repository: " + e.getMessage(), e);
 		}
