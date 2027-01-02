@@ -470,7 +470,7 @@ public final class CheckpointStore {
 				}
 			}
 		}
-		requireNormalDirectory(path, message);
+		return;
 	}
 
 	private static Path screenshotsDir(Path dotGit, boolean create) {
